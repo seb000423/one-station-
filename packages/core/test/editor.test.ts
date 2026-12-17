@@ -116,7 +116,12 @@ describe('factory edit API', () => {
     e.exec('add_opening', { kind: 'shutter', position: [3000, 0], wall: w });
     e.exec('add_marking', { kind: 'aisle', polyline: [[0, 2000], [20000, 2000]], params: { width: 2500 } });
     e.exec('add_mover', { kind: 'amr', position: [1000, 2000] });
-    e.exec('add_path', { kind: 'amr', points: [[0, 2000], [20000, 2000]] });
+    const r = e.exec('add_path', { kind: 'amr', points: [[0, 2000], [20000, 2000]] }) as string;
+    e.exec('move', { id: r, by: [0, 1000] });
+    expect(e.doc.nav.paths[0]!.points).toEqual([[0, 3000], [20000, 3000]]);
+    e.exec('set_path', { id: r, points: [[0, 3000], [10000, 3000], [10000, 8000]], oneway: true });
+    expect(e.doc.nav.paths[0]!.oneway).toBe(true);
+    expect(e.doc.nav.paths[0]!.points).toHaveLength(3);
     e.exec('add_storage', { kind: 'rack', position: [18000, 10000], capacity: 40 });
     e.exec('add_drop', { kind: 'air', position: [5000, 5000] });
     e.exec('add_block', { type: 'safety-fence', position: [8000, 8000], params: { length: 3000 } });
@@ -127,7 +132,7 @@ describe('factory edit API', () => {
     e.exec('delete', { id: w });
     expect(e.doc.building.openings[0]!.wall).toBeNull();
     e.validate();
-    expect(e.log()).toHaveLength(13);
+    expect(e.log()).toHaveLength(15);
   });
   it('edits on a converted saved layout still save back to the old format', () => {
     const ex = JSON.parse(readFileSync(new URL('../../schema/test/fixtures/legacy-layout.json', import.meta.url), 'utf8')) as LegacyDoc;

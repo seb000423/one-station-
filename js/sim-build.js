@@ -180,6 +180,24 @@
     k.car = { kind, g, p, yaw: Math.atan2(od[1], od[0]) * 180 / Math.PI, state: mv ? 'back' : 'idle', part: null, speed: kind === 'worker' ? 1000 : kind === 'forklift' ? 1500 : 1200, lift: kind === 'worker' ? 1000 : kind === 'forklift' ? 150 : 400, reach: kind === 'forklift' ? 1200 : kind === 'worker' ? 350 : 0 };
     placeCar(k.car);
   }
+  /* AMR 경로 network (Factory Builder nav.paths, kind amr): every route point is a node (points within 300 mm are one node,
+     so routes drawn through a shared point join), every segment an edge (one-way routes only in drawing order). An AMR
+     goes straight to the nearest node, takes the shortest way through the network and leaves it at the node nearest its
+     goal. No routes → it drives straight, as before. */
+  const NET = (() => { const nodes = [], adj = [], at = q => { let i = nodes.findIndex(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300); if (i < 0) { i = nodes.length; nodes.push([q[0], q[1]]); adj.push([]); } return i; };
+    for (const r of fdoc.nav?.paths || []) { if (r.kind !== 'amr') continue; const ids = r.points.map(at);
+      for (let k = 1; k < ids.length; k++) { const a = ids[k - 1], b = ids[k]; if (a === b) continue; const w = Math.hypot(nodes[a][0] - nodes[b][0], nodes[a][1] - nodes[b][1]); adj[a].push([b, w]); if (!r.oneway) adj[b].push([a, w]); } }
+    return nodes.length ? { nodes, adj } : null; })();
+  const nearNode = (q, from) => { let best = -1, bd = Infinity; NET.nodes.forEach((n, i) => { const d = Math.hypot(n[0] - q[0], n[1] - q[1]); if (d < bd && (!from || NET.adj[i].length)) { bd = d; best = i; } }); return best; };
+  function netWay(from, to) { const s0 = nearNode(from, true), t0 = nearNode(to), N = NET.nodes.length, dist_ = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false); dist_[s0] = 0;
+    for (;;) { let u = -1; for (let i = 0; i < N; i++) if (!done[i] && dist_[i] < Infinity && (u < 0 || dist_[i] < dist_[u])) u = i; if (u < 0 || u === t0) break; done[u] = true;
+      for (const [v, w] of NET.adj[u]) if (dist_[u] + w < dist_[v]) { dist_[v] = dist_[u] + w; prev[v] = u; } }
+    if (dist_[t0] === Infinity) return [to]; const way = []; for (let v = t0; v >= 0; v = prev[v]) way.unshift(NET.nodes[v].slice()); way.push(to); return way; }
+  // drive to `to`, along the AMR route network when there is one (the way is planned once per goal)
+  function travel(c, to, dt) { if (c.kind !== 'amr' || !NET) return driveTo(c, to, dt);
+    if (!c.way || c.wayTo !== to) { c.way = netWay(c.p, to); c.wayTo = to; }
+    if (c.way.length > 1) { if (driveTo(c, c.way[0], dt)) c.way.shift(); return false; }
+    const ok = driveTo(c, to, dt); if (ok) c.way = null; return ok; }
   function placeCar(c) { SC.placeObj(c.g, [c.p[0], c.p[1], 0], c.yaw); }
   const carryPoint = c => { const r = c.yaw * Math.PI / 180; return [c.p[0] + Math.cos(r) * c.reach, c.p[1] + Math.sin(r) * c.reach, c.lift]; };
   function driveTo(c, to, dt) { const dx = to[0] - c.p[0], dy = to[1] - c.p[1], dd = Math.hypot(dx, dy); if (dd < 1) return true;
@@ -236,10 +254,10 @@
         if (moving) { k.belt = (k.belt || 0) + k.v * dt; for (const b of k.belts) b.bd.pose(b.g, {}, { BELT: k.belt }); }
         continue; }
       const c = k.car;
-      if (c.state === 'idle') { const pt = k.from.outQ; if (!driveTo(c, k.pick, dt)) continue; if (pt && pt.link === k && free(k.to)) { k.from.outQ = null; k.to.inRes = true; c.part = pt; c.state = 'load'; c.t = 0;
+      if (c.state === 'idle') { const pt = k.from.outQ; if (!travel(c, k.pick, dt)) continue; if (pt && pt.link === k && free(k.to)) { k.from.outQ = null; k.to.inRes = true; c.part = pt; c.state = 'load'; c.t = 0;
           const cp = carryPoint(c); animate(pt, [pt.p, [cp[0], cp[1], Math.max(pt.p[2], cp[2]) + 150], cp], 2, () => { c.state = 'go'; }); } }
-      else if (c.state === 'go') { if (driveTo(c, k.drop, dt)) { c.state = 'unload'; const pt = c.part, to = k.to.P.inlet; animate(pt, [pt.p, [pt.p[0], pt.p[1], Math.max(pt.p[2], to[2]) + 150], to], 2, () => { k.to.inRes = false; k.to.inQ = pt; c.part = null; c.state = 'back'; }); } }
-      else if (c.state === 'back') { if (driveTo(c, k.pick, dt)) c.state = 'idle'; }
+      else if (c.state === 'go') { if (travel(c, k.drop, dt)) { c.state = 'unload'; const pt = c.part, to = k.to.P.inlet; animate(pt, [pt.p, [pt.p[0], pt.p[1], Math.max(pt.p[2], to[2]) + 150], to], 2, () => { k.to.inRes = false; k.to.inQ = pt; c.part = null; c.state = 'back'; }); } }
+      else if (c.state === 'back') { if (travel(c, k.pick, dt)) c.state = 'idle'; }
       if (c.part && c.state === 'go') setPos(c.part, carryPoint(c));
     }
   }

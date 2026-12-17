@@ -118,6 +118,15 @@ export const factoryCommands = {
     args: z.object({ kind: z.enum(['amr', 'walk', 'forklift']), points: z.array(Vec2).min(2), oneway: z.boolean().default(false), name: z.string().optional() }),
     run: (d: Factory, a, ctx) => { const id = ctx.newId(); d.nav.paths.push({ id, name: a.name ?? '', kind: a.kind, points: a.points, oneway: a.oneway, params: {} }); return id; },
   }),
+  set_path: def({
+    scope: 'factory', description: '동선 점 · 단방향 변경',
+    args: z.object({ id: z.string(), points: z.array(Vec2).min(2).optional(), oneway: z.boolean().optional() }),
+    run: (d: Factory, a) => {
+      const p = d.nav.paths.find(x => x.id === a.id); if (!p) throw new CommandError(`no path ${a.id}`);
+      if (a.points) p.points = a.points.map(q => [roundMm(q[0]), roundMm(q[1])] as [number, number]);
+      if (a.oneway !== undefined) p.oneway = a.oneway;
+    },
+  }),
   add_storage: def({
     scope: 'factory', description: '랙 · 바닥 보관 · 버퍼',
     args: z.object({ kind: z.enum(['rack', 'floor', 'buffer']), position: Vec2, yaw: Yaw.optional(), capacity: z.number().int().nonnegative().nullable().default(null), params: Params.optional(), name: z.string().optional() }),
@@ -195,7 +204,17 @@ export const factoryCommands = {
         w.from = [roundMm(c[0] + dx - hx), roundMm(c[1] + dy - hy)]; w.to = [roundMm(c[0] + dx + hx), roundMm(c[1] + dy + hy)];
         return;
       }
-      if (path === 'nav.paths' || path === 'flows' || path === 'building.slabs') throw new CommandError(`${path} objects are edited point by point, not moved`);
+      if (path === 'nav.paths') {
+        // a drawn route moves as a whole: its points shift with the centre, a yaw turns them about the centre (params.yaw keeps the turn)
+        const r_ = item as unknown as Factory['nav']['paths'][number], pts = r_.points;
+        const c: [number, number] = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
+        const target = a.position ? [a.position[0], a.position[1]] : a.by ? [c[0] + a.by[0], c[1] + a.by[1]] : c;
+        const y0 = Number(r_.params.yaw ?? 0), dr = a.yaw !== undefined ? ((a.yaw - y0) * Math.PI) / 180 : 0, cs = Math.cos(dr), sn = Math.sin(dr);
+        r_.points = pts.map(q => { const dx = q[0] - c[0], dy = q[1] - c[1]; return [roundMm(target[0]! + dx * cs - dy * sn), roundMm(target[1]! + dx * sn + dy * cs)] as [number, number]; });
+        if (a.yaw !== undefined) r_.params.yaw = a.yaw;
+        return;
+      }
+      if (path === 'flows' || path === 'building.slabs') throw new CommandError(`${path} objects are edited point by point, not moved`);
       const t = (item as unknown as { transform: Transform }).transform, p0: [number, number, number] = [t.position[0], t.position[1], t.position[2]], yaw0 = t.rotation[2];
       if (a.position) t.position = [roundMm(a.position[0]), roundMm(a.position[1]), roundMm(a.position[2] ?? t.position[2])];
       if (a.by) t.position = [roundMm(t.position[0] + a.by[0]), roundMm(t.position[1] + a.by[1]), roundMm(t.position[2] + (a.by[2] ?? 0))];

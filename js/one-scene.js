@@ -19,6 +19,7 @@
     for (const m of doc.machines) { const lr = /^lib:([a-z0-9-]+)@/.exec(m.ref), loc = /^local:([^@]+)@(\d+)/.exec(m.ref); push(m, 'machines', lr ? lr[1] : null, { local: loc ? { id: loc[1], v: +loc[2] } : null }); }
     for (const s of doc.storage) push(s, 'storage', STOR[s.kind]);
     for (const m of doc.movers) push(m, 'movers', MOV[m.kind]);
+    for (const r of doc.nav?.paths || []) push(r, 'nav.paths', r.kind === 'amr' ? 'amr-route' : null);
     for (const d of doc.utilities.drops) push(d, 'utilities.drops', d.kind === 'air' ? 'air-drop' : 'power-drop');
     for (const b of doc.blocks) push(b, 'blocks', b.type);
     return out;
@@ -34,10 +35,22 @@
     }
     if (it.path === 'building.roofs') { const r = slabRect(doc), w = (x.params.w || r.x1 - r.x0) / 1000, d = (x.params.d || r.y1 - r.y0) / 1000; const o = L.special.roof(x.params, w, d, (x.params.eave || lvH * 1000) / 1000); placeObj(o, x.transform.position, x.transform.rotation[2]); o.userData.roof = true; return o; }
     if (it.path === 'building.columns') { const o = L.special.column({ size: x.size[0], h: x.height ? x.height / 1000 : lvH }); placeObj(o, x.transform.position); return o; }
+    if (it.path === 'nav.paths') return routeObj(x.points, x.kind === 'amr' ? 0x38c6d9 : 0x9ad36a, x.oneway);
     if (it.path === 'markings') { const o = L.special.marking(x.kind, x.params); placeObj(o, x.transform.position, x.transform.rotation[2]); return o; }
     if (it.local) { const o = x.params?.exploded ? cellOutline(it.local, x.params) : buildLocalMachine(it.local); placeObj(o, x.transform.position, x.transform.rotation[2]); return o; }
     const params = Object.assign({}, x.params, it.path === 'storage' || it.path === 'movers' ? {} : {});
     const o = L.buildFactory(it.def, params); placeObj(o, x.transform.position, x.transform.rotation[2]); return o;
+  }
+  /* a drawn route (nav.paths): a flat band on the floor through its points, a dot on every point (where routes join),
+     chevrons in drawing order when it is one-way. Built in factory coordinates (the group stays at the origin). */
+  function routeObj(pts, color, oneway) {
+    const g = new T.Group(), m = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false }), W = 0.35, y = 0.012;
+    for (let i = 1; i < pts.length; i++) { const a = toS(pts[i - 1]), b = toS(pts[i]), L2 = a.distanceTo(b); if (L2 < 1e-3) continue;
+      const band = new T.Mesh(new T.PlaneGeometry(L2, W).rotateX(-Math.PI / 2), m); band.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2); band.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); g.add(band);
+      if (oneway) { const n = Math.max(1, Math.floor(L2 / 1.5)), cg = new T.ConeGeometry(0.16, 0.3, 3).rotateZ(-Math.PI / 2);
+        for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, c = new T.Mesh(cg, new T.MeshBasicMaterial({ color: 0x14161a })); c.position.set(a.x + (b.x - a.x) * t, y + 0.01, a.z + (b.z - a.z) * t); c.rotation.y = band.rotation.y; c.scale.y = 0.15; g.add(c); } } }
+    const dg = new T.CircleGeometry(0.28, 20).rotateX(-Math.PI / 2); for (const p of pts) { const d = new T.Mesh(dg, m); d.position.copy(toS(p)); d.position.y = y + 0.002; g.add(d); }
+    g.userData.route = true; return g;
   }
   // a cell split into its objects (params.exploded): the objects are factory blocks of their own; the cell keeps its card,
   // ports and flows and shows only its footprint on the floor
@@ -117,7 +130,7 @@
     /** The machine route in factory mm (inlet → outlet), or null. */
     function instancePath(it) { const doc = it.local && localDoc(it.local); if (doc) return machinePath(doc, it.item.params).map(p => toFactory(p, it.item));
       const P = instancePorts(it); return P ? [P.inlet, P.outlet] : null; }
-    return { factoryItems, slabRect, placeObj, buildFactoryObj, buildLocalMachine, toS, portCandidates, portAt, portsOf, instancePorts, machinePath, instancePath, localDoc, cellArea };
+    return { factoryItems, slabRect, placeObj, buildFactoryObj, routeObj, buildLocalMachine, toS, portCandidates, portAt, portsOf, instancePorts, machinePath, instancePath, localDoc, cellArea };
   }
   window.OneScene = { create };
 })();
