@@ -206,7 +206,7 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
       </section>
     </aside>
     <div class="page" id="pg-cmp" hidden><div class="wrap">
-      <div><h1>시나리오 비교</h1><p class="lead">두 안을 같은 난수 시드로 여러 번 돌려 평균과 95% 신뢰구간을 냅니다. 같은 시드를 쓰므로 차이는 조건을 바꾼 효과만 남고, 판정은 시드별 차이로 합니다. 손계산 상한(가장 느린 공정, 팔레트 1회전)도 함께 보여 줍니다.</p></div>
+      <div><h1>시나리오 비교</h1><p class="lead">Factory Builder에서 그린 공장으로 두 안을 같은 난수 시드로 여러 번 돌려 평균과 95% 신뢰구간을 냅니다. 같은 시드를 쓰므로 차이는 조건을 바꾼 효과만 남고, 판정은 시드별 차이로 합니다. 설비마다 사이클·양품률·앞 대기 자리를 바꿔 볼 수 있고, 손계산 상한(가장 느린 공정)도 함께 봅니다.</p></div>
       <div class="card"><div class="bar"><span class="busy">B안 예시</span><div class="presets" id="presets"></div></div></div>
       <div class="grid2" id="scnForms"></div>
       <div class="card"><div class="bar">
@@ -224,7 +224,7 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
       </div>
     </div></div>
     <div class="page" id="pg-opt" hidden><div class="wrap">
-      <div><h1>최적화 (유전 알고리즘)</h1><p class="lead">팔레트 수와 공정 개선(사이클 단축) 조합을 찾습니다. 점수 = 시간당 생산 − 투자 비용(시간당 생산으로 환산)입니다. 세대마다 후보 전체를 시뮬레이션하고, 가장 좋은 안이 어떻게 좋아지는지 보여 줍니다.</p></div>
+      <div><h1>최적화 (유전 알고리즘)</h1><p class="lead">설비 사이클 단축과 앞 대기 자리 조합을 찾습니다. 점수 = 시간당 생산 − 투자 비용(시간당 생산으로 환산)입니다. 세대마다 후보 전체를 시뮬레이션하고, 가장 좋은 안이 어떻게 좋아지는지 보여 줍니다.</p></div>
       <div class="grid2">
         <div class="card"><h3>찾을 항목과 비용</h3><div class="fields" id="genes"></div></div>
         <div class="card"><h3>탐색 설정</h3><div class="fields" id="gaSet"></div>
@@ -264,7 +264,7 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
 // The old welding-module demo line (sim-run / sim-lab) is gone.
 (() => {
   // ?vr=<6 digits>: this is the headset following a desktop (js/sim-link.js): its ONE BUILDER data arrives first
-  const list = ['sim-link', 'one-twin', 'one-library', 'plant-data', 'plant-machines', 'one-scene', 'one-run', 'sim-build', 'sim-vr'];
+  const list = ['sim-link', 'one-twin', 'one-library', 'plant-data', 'plant-machines', 'one-scene', 'one-run', 'sim-build', 'sim-lab', 'sim-vr'];
   // /vr (the headset, no code): connect to the PC that is waiting with 'VR 연결'
   const vr = new URLSearchParams(location.search).get('vr'), loading = document.getElementById('loading');
   const follow = /^\d{6}$/.test(vr || '') || location.pathname.replace(/\/$/, '') === '/vr';
@@ -273,7 +273,10 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
     el.onload = () => { if (list[i] !== 'sim-link' || !follow) return next(i + 1);
       const L = window.OneLink; (/^\d{6}$/.test(vr || '') ? Promise.resolve(vr) : L.findDesktop(status)).then(code => L.join(code, status))
         .then(() => next(i + 1), e => { status('error', `${e.message} · 이 기기에서 혼자 재생`); next(i + 1); }); };
-    el.onerror = () => console.error('load', list[i]); document.body.appendChild(el); };
+    el.onerror = () => { console.error('load', list[i]); stuck(`${list[i]}.js를 불러오지 못했습니다 · 새로고침해 주세요`); next(i + 1); }; document.body.appendChild(el); };
+  // the old screen must never sit on '불러오는 중…': a script error shows what went wrong instead
+  function stuck(msg) { if (!loading.hidden && /불러오는 중/.test(loading.textContent)) loading.innerHTML = `<div style="text-align:center;line-height:1.8">시뮬레이션을 열지 못했습니다<br><small style="color:var(--dim)">${String(msg).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</small><br><a class="btn" href="/build" style="text-decoration:none;display:inline-block;margin-top:8px">ONE BUILDER로 가기</a></div>`; }
+  addEventListener('error', e => stuck(e.message || 'script error'));
   next(0);
 })();
 </script>

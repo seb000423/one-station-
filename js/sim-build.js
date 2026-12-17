@@ -392,7 +392,16 @@
     else if (playing) { acc += real * speed; while (acc >= H) { step(H); acc -= H; } }
     updateFx(); stage.render(); updateTags(); if (live && (fr++ % 10 === 0)) { drawPanel(); drawSeek(); } };
   stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
-  window.ONE_SIMB = { st, links, parts, patrols, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
+  /* the line as plain data for scenario compare / optimisation (js/sim-lab.js, engine buildFactoryLine): the same
+     machines, storages and flows this run animates, with the conveyor lengths and carrier drives measured here */
+  const graph = { name: fdoc.meta.name || '공장', pitch: 420,
+    stations: [...stations.map(s => ({ id: s.id, name: s.name, code: s.code, kind: s.kind, ct: s.kind === 'mach' ? s.ct : undefined, ok: s.kind === 'mach' ? s.ok : undefined, assumed: !!s.assumed })),
+      ...cellLinks.map(k => { const mc = machines.find(x => x.it.id === k.cell.id); return { id: k.cell.id, name: mc ? `${mc.code} ${mc.name}` : '셀', code: k.from.code, kind: 'cell', ct: mc?.ct || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct }; })],
+    links: [...cellLinks.map(k => ({ from: k.cell.id, to: k.to.id, kind: 'conv', len: k.len || 1000, speed: k.v || 300, ratio: 1 })),
+      ...links.map(k => k.kind === 'direct' ? { from: k.from.id, to: k.to.id, kind: 'direct', len: 0, speed: 1, ratio: k.ratio }
+        : k.kind === 'conv' ? { from: k.from.id, to: k.to.id, kind: 'conv', len: k.len, speed: k.v, ratio: k.ratio }
+        : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: 4 })] };
+  window.ONE_SIMB = { st, links, graph, parts, patrols, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,

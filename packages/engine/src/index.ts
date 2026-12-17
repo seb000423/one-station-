@@ -7,3 +7,4 @@ export * from './nav';
 export * from './scenario';
 export * from './optimize';
 export * from './layout-line';
+export * from './factory-line';
