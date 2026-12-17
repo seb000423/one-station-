@@ -1212,13 +1212,16 @@
         if (P[side + 'f']) fold(side, false);
         drag = { x: e.clientX, w: as.getBoundingClientRect().width, key: side === 'l' ? 'lw' : mn.classList.contains('teach') ? 'rwt' : 'rw' };
         bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); document.body.classList.add('splitting'); e.preventDefault(); });
-      bar.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, total = mn.getBoundingClientRect().width;
-        // keep the 3D view at least 320 px wide and each panel between 180 px and 60 % of the window
+      bar.addEventListener('pointermove', e => { if (!drag) return; if (!(e.buttons & 1)) { end(); return; } // the button came up without a pointerup reaching us
+        const dx = e.clientX - drag.x, total = mn.getBoundingClientRect().width;
+        // keep the 3D view at least 240 px wide and each panel between 140 px and 75 % of the window
         const other = document.querySelector('aside.' + (side === 'l' ? 'r' : 'l')).getBoundingClientRect().width;
-        const max = Math.max(180, Math.min(total * 0.6, total - other - 320 - 24));
-        P[drag.key] = Math.round(Math.max(180, Math.min(max, drag.w + (side === 'l' ? dx : -dx)))); css(); });
-      const end = () => { if (!drag) return; drag = null; bar.classList.remove('drag'); document.body.classList.remove('splitting'); save(); };
-      bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+        const max = Math.max(140, Math.min(total * 0.75, total - other - 240 - 24));
+        P[drag.key] = Math.round(Math.max(140, Math.min(max, drag.w + (side === 'l' ? dx : -dx)))); css(); });
+      function end(e) { if (!drag) return; drag = null; bar.classList.remove('drag'); document.body.classList.remove('splitting'); if (e && e.pointerId != null && bar.hasPointerCapture?.(e.pointerId)) bar.releasePointerCapture(e.pointerId); save(); }
+      // a drag always ends: on the bar, anywhere in the window, when the capture is lost or the window loses focus
+      bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end); bar.addEventListener('lostpointercapture', end);
+      addEventListener('pointerup', end, true); addEventListener('mouseup', end, true); addEventListener('blur', end);
       bar.addEventListener('dblclick', () => fold(side)); }
     css();
     // the canvas follows its box whatever changed it (panel drag, fold, bottom panel, window)
@@ -1229,8 +1232,10 @@
     const apply = h => { h0 = Math.max(120, Math.min(innerHeight * 0.7, h)); b.style.height = h0 + 'px'; stage.resize(); };
     b.style.height = h0 + 'px';
     g.addEventListener('pointerdown', e => { if (b.classList.contains('fold')) { $('bFold').click(); return; } drag = { y: e.clientY, h: b.getBoundingClientRect().height }; g.setPointerCapture(e.pointerId); e.preventDefault(); });
-    g.addEventListener('pointermove', e => { if (drag) apply(drag.h - (e.clientY - drag.y)); });
-    g.addEventListener('pointerup', () => { if (drag) { drag = null; LS.set('one.build.bottomH', h0); } });
+    const endB = () => { if (drag) { drag = null; LS.set('one.build.bottomH', h0); } };
+    g.addEventListener('pointermove', e => { if (!drag) return; if (!(e.buttons & 1)) { endB(); return; } apply(drag.h - (e.clientY - drag.y)); });
+    g.addEventListener('pointerup', endB); g.addEventListener('pointercancel', endB); g.addEventListener('lostpointercapture', endB);
+    addEventListener('pointerup', endB, true); addEventListener('mouseup', endB, true); addEventListener('blur', endB);
     g.addEventListener('dblclick', () => $('bFold').click()); })();
   $('bFold').onclick = () => { const b = $('bottom'); b.classList.toggle('fold'); b.style.height = b.classList.contains('fold') ? '' : LS.get('one.build.bottomH', 300) + 'px'; $('bFold').textContent = b.classList.contains('fold') ? '▴ 펼치기' : '▾ 접기'; setTimeout(stage.resize, 0); };
   // each part of the bottom panel folds on its own (객체별 ON / OFF, 신호 목록, 동작 순서); remembered per browser

@@ -20,7 +20,10 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:13px;overflow:hidden;word-break:keep-all}
 button,select,input{font:inherit;color:inherit}
 [hidden]{display:none!important}
-.app{height:100%;display:grid;grid-template-rows:52px 46px minmax(0,1fr) auto;background:#0a0a0c}
+.app{height:100%;display:grid;grid-template-rows:52px 46px minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);background:#0a0a0c}
+/* the page never gets wider than the window: a header or tool bar too long for it scrolls sideways on its own instead of
+   pushing the right panel (and its » button and resize bar) off the screen */
+header{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}header>*:not(.crumb):not(.sp){flex-shrink:0}.views .chip{white-space:nowrap}.views{flex-wrap:wrap;max-width:calc(100% - 200px)}.bar{overflow-x:auto;scrollbar-width:thin}main{min-width:0}
 header{display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg)}
 .home{color:var(--mute);text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:5px 10px;font-size:12px}
 .home:hover{color:var(--fg);border-color:var(--line2)}
@@ -62,16 +65,17 @@ main{display:grid;grid-template-columns:var(--lw,290px) minmax(0,1fr) var(--rw,3
 /* 패널 접기·크기 조절: 머리줄의 « » 로 접고, 패널과 3D 사이 세로 막대를 끌어 폭을 바꿉니다 (두 번 누르면 접기/펼치기) */
 .phead{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:6px 8px 6px 14px;background:var(--panel);border-bottom:1px solid var(--line);font-size:11.5px;color:var(--mute);font-weight:600;letter-spacing:.02em}
 .phead b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pfold{background:var(--panel2);border:1px solid var(--line2);border-radius:4px;color:var(--fg);cursor:pointer;font-size:12px;line-height:1;padding:4px 7px}.pfold:hover{border-color:var(--amber);color:var(--amber)}
+.pfold{background:var(--panel2);border:1px solid var(--line2);border-radius:4px;color:var(--fg);cursor:pointer;font-size:14px;font-weight:600;line-height:1;padding:5px 10px;min-width:30px}.pfold:hover{border-color:var(--amber);color:var(--amber)}
 main.lfold{--lw:34px!important}main.rfold{--rw:34px!important;--rwt:34px!important}
 main.lfold aside.l>:not(.phead),main.rfold aside.r>:not(.phead){display:none!important}
 main.lfold aside.l,main.rfold aside.r{overflow:hidden}
 main.lfold aside.l>.phead,main.rfold aside.r>.phead{flex-direction:column;padding:6px 0;border:0;height:100%;cursor:pointer}
 main.lfold aside.l>.phead b,main.rfold aside.r>.phead b{writing-mode:vertical-rl;flex:none;margin-top:6px}
-.split{position:absolute;top:0;bottom:0;width:8px;z-index:5;cursor:col-resize;grid-row:1}
-.split.l{grid-column:2;left:-7px}.split.r{grid-column:2;right:-7px}
-.split::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:2px;border-radius:1px;background:transparent;transition:background .12s}
-.split:hover::after,.split.drag::after{background:var(--amber)}
+/* an absolutely placed grid item needs both lines (2 / 3): with only a start line its area runs to main's right edge */
+.split{position:absolute;top:0;bottom:0;width:12px;z-index:5;cursor:col-resize;grid-row:1;touch-action:none}
+.split.l{grid-column:2/3;left:-9px}.split.r{grid-column:2/3;right:-9px}
+.split::after{content:"";position:absolute;left:5px;top:calc(50% - 22px);height:44px;width:2px;border-radius:1px;background:var(--line2);transition:background .12s,top .12s,height .12s}
+.split:hover::after,.split.drag::after{background:var(--amber);top:0;height:100%}
 body.splitting{cursor:col-resize;user-select:none}body.splitting canvas{pointer-events:none}
 aside{background:var(--panel);min-height:0;overflow-y:auto;border:1px solid var(--line);border-radius:6px}
 aside.l{border-right:1px solid var(--line)}
