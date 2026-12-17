@@ -58,6 +58,14 @@ describe('a Factory Builder layout as a DES model', () => {
     expect(ids).toContain('BUF_m2');
   });
 
+  it('waiting places set on the factory count by default, and a scenario can replace them (also with 0)', () => {
+    const g = line(); g.stations[2]!.buf = 2;
+    const buf = (p = {}) => buildFactoryLine(g, p).nodes.find(n => n.id === 'BUF_m2');
+    expect(buf()).toMatchObject({ cap: 2 });
+    expect(buf({ extraBuffer: { m2: 4 } })).toMatchObject({ cap: 4 });
+    expect(buf({ extraBuffer: { m2: 0 } })).toBeUndefined();
+  });
+
   it('the optimiser finds a faster M02 worth its cost', () => {
     const g: FactoryGraph = { ...line(), links: line().links.map(k => (k.kind === 'car' ? { ...k, len: 3000 } : k)) };
     const gens = optimize({ genes: [ctGene('m2', 'M02', 30), bufferGene('m2', 'M02 앞')], build: p => buildFactoryLine(g, p), population: 8, generations: 4, horizon: 4 * 3600, warmup: 3600, evalSeeds: [11], costPerUnit: { ct_m2: 1, buf_m2: 0.2 } });

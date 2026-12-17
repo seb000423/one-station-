@@ -27,6 +27,7 @@ export interface FactoryStation {
   kind: 'mach' | 'cell' | 'store';
   /** cycle time, s (machines and cells) */ ct?: number;
   /** OK rate 0..1 */ ok?: number;
+  /** waiting places in front of it set on the factory (params.buffer_in); a scenario's extraBuffer replaces it */ buf?: number;
 }
 export interface FactoryLink {
   from: string; to: string;
@@ -49,8 +50,8 @@ export const carrierCycle = (k: FactoryLink): number => (2 * k.len) / Math.max(1
 export const linkId = (k: FactoryLink): string => `${k.kind === 'car' ? 'CAR' : 'CV'}_${k.from}_${k.to}`;
 
 /** the stations a scenario can change: machines and cells (id, name, cycle, OK rate) */
-export function factoryTunables(g: FactoryGraph): { id: string; code: string; name: string; ct: number; ok: number }[] {
-  return g.stations.filter(s => s.kind !== 'store').map(s => ({ id: s.id, code: s.code, name: s.name, ct: s.ct ?? 30, ok: s.ok ?? 1 }));
+export function factoryTunables(g: FactoryGraph): { id: string; code: string; name: string; ct: number; ok: number; buf: number }[] {
+  return g.stations.filter(s => s.kind !== 'store').map(s => ({ id: s.id, code: s.code, name: s.name, ct: s.ct ?? 30, ok: s.ok ?? 1, buf: s.buf ?? 0 }));
 }
 
 export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel {
@@ -79,7 +80,7 @@ export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel
     // raw material for a machine / cell with nothing flowing in
     if (!hasIn || s.kind === 'cell') { const src = `SRC_${s.id}`; add({ kind: 'source', id: src, name: `${s.code} 원자재` }); routes.push({ from: src, to: s.id }); }
     if (!hasOut) { const snk = `FIN_${s.id}`; add({ kind: 'sink', id: snk, name: `${s.code} 완성품` }); routes.push({ from: s.id, to: snk }); }
-    const extra = Math.round(p.extraBuffer?.[s.id] ?? 0);
+    const extra = Math.round(p.extraBuffer?.[s.id] ?? s.buf ?? 0);
     if (extra > 0) { const b = `BUF_${s.id}`; add({ kind: 'buffer', id: b, name: `${s.code} 앞 대기`, cap: extra }); routes.push({ from: b, to: s.id }); entry.set(s.id, b); }
     else entry.set(s.id, s.id);
   }

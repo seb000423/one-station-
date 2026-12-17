@@ -1836,6 +1836,20 @@
   L.onModel(g => { updateSelMark(); if (xray) stage.addTwin(g); if (mode === 'run' && g.userData.rig && $('pend')?.hidden) drawPend(); }); // a robot that arrives after 동작 시험 began opens the pendant
   dirty = { factory: false, machine: false };
   switchTab(tab);
+  /* a plan applied from ONE SIMULATION (시나리오 비교 · 최적화 → 공장에 적용): its cycle times, OK rates and waiting places
+     go onto the factory's machines as one step (set_card · set_param buffer_in), so one Ctrl+Z takes it back */
+  (() => { const P = LS.get('one.build.applyScn', null); if (!P) return; try { localStorage.removeItem('one.build.applyScn'); } catch { /* private mode */ }
+    if (!P.changes?.length || Date.now() - (P.at || 0) > 10 * 60 * 1000) return;
+    if (P.factory && P.factory !== ED.factory.doc.meta.id) { setTimeout(() => toast('시뮬레이션에서 적용하려던 공장이 지금 공장과 달라 적용하지 않았습니다', true), 0); return; }
+    if (tab !== 'factory') switchTab('factory');
+    let n = 0; const ids = [];
+    ED.factory.batch(`시나리오 적용: ${P.name}`, () => { for (const c of P.changes) { if (!ED.factory.doc.machines.some(m => m.id === c.id)) continue; let hit = false;
+      if (c.card && Object.keys(c.card).length) { ED.factory.exec('set_card', { id: c.id, card: c.card }); hit = true; }
+      if (c.buf !== undefined && c.buf !== null) { ED.factory.exec('set_param', { id: c.id, key: 'buffer_in', value: c.buf > 0 ? c.buf : null }); hit = true; }
+      if (hit) { n++; ids.push(c.id); } } });
+    log(`시나리오 적용 '${P.name}' · 설비 ${n}곳`);
+    if (ids.length) selectMany(ids);
+    setTimeout(() => toast(n ? `'${P.name}'을 공장에 적용했습니다 · 설비 ${n}곳 · Ctrl+Z로 되돌립니다` : '적용할 설비를 찾지 못했습니다', !n), 0); })();
   requestAnimationFrame(loop);
   window.ONE_BUILD = { ED, stage, get tcpBall() { return tcpBall; }, select, selectMany, moveSelBy, switchTab, setMode, RUN, addBlock, startPlace, commitPlace, get placing() { return placing; }, get objs() { return objs; }, camera, addShape: (id, at, yaw) => ed().batch('add', () => addShape(id, at, yaw)), joined: id => [...joinedConveyors(ED.machine.doc, [id])], issues: () => issues, get sel() { return sel; }, logLines: () => logLines.map(x => x.txt), runStep: dt => { if (mode !== 'run' || tab !== 'machine') return; stepAuto(dt); stepRun(dt); stepRobots(dt); stepWorkers(dt); }, WK, ROB };
 })();

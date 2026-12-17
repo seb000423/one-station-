@@ -29,6 +29,7 @@
   // one stage for the page: a run started again (the time bar going back, ONE_SIMB.reset) keeps the renderer, the camera
   // and a VR session; the previous run takes its objects, chips, labels and loop away first
   const again = !!window.ONE_SIMB_STAGE, NEXT = window.ONE_SIMB_NEXT || {}; window.ONE_SIMB_NEXT = null;
+  const SCN = NEXT.scn || null; // { name, params } from js/sim-lab.js
   if (window.ONE_SIMB && window.ONE_SIMB.dispose) window.ONE_SIMB.dispose();
   const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'))), { camera } = stage;
   let disposed = false; const mine = [];   // DOM nodes this run added (chips, labels)
@@ -61,8 +62,10 @@
     let card = {}, name = x.name;
     if (it.local) { const doc = SC.localDoc(it.local); card = doc?.card || {}; name = name || lib[it.local.id]?.name; }
     else if (def) { card = { cycle_time: x.params?.cycle_time ?? def.params.cycle_time, ok_rate: x.params?.ok_rate ?? def.params.ok_rate }; name = name || def.name; }
-    const ct = ov.cycle_time ?? card.cycle_time ?? null, ok = ov.ok_rate ?? card.ok_rate ?? 1;
-    return { it, code: x.tagPrefix.split('.').pop(), name: name || '설비', ct, ok, uph: ct ? 3600 / ct * ok : null };
+    const ct0 = ov.cycle_time ?? card.cycle_time ?? null, ok0 = ov.ok_rate ?? card.ok_rate ?? 1;
+    // a scenario played in 3D (시나리오 비교 · 최적화 → 3D로 보기) runs this machine at its cycle / OK rate; the factory is not changed
+    const so = SCN?.params?.stations?.[it.id] || {}, ct = so.ct ?? ct0, ok = so.okRate ?? ok0;
+    return { it, code: x.tagPrefix.split('.').pop(), name: name || '설비', ct, ok, ct0, ok0, uph: ct ? 3600 / ct * ok : null };
   });
   const rated = machines.filter(x => x.uph), bn = rated.length ? rated.reduce((a, b) => (b.uph < a.uph ? b : a)) : null;
   // the bottleneck: its cell outline on the floor in glowing amber (a thick frame just outside the cell's footprint)
@@ -406,7 +409,7 @@
     if (t >= simT) { seekTo = t; return; }
     reset({ seekTo: t }); }
   let resetting = false;
-  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, far: Math.max(far, simT), ...o };
+  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, far: Math.max(far, simT), scn: SCN, ...o };
     const el = document.createElement('script'); el.src = 'js/sim-build.js'; document.body.appendChild(el); }
   if (live) { seek.hidden = false; seek.step = 1;
     seek.oninput = () => { dragging = true; $('clock').textContent = fmt(+seek.value); };
@@ -429,9 +432,11 @@
   stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
   /* the line as plain data for scenario compare / optimisation (js/sim-lab.js, engine buildFactoryLine): the same
      machines, storages and flows this run animates, with the conveyor lengths and carrier drives measured here */
-  const graph = { name: fdoc.meta.name || '공장', pitch: 420,
-    stations: [...stations.map(s => ({ id: s.id, name: s.name, code: s.code, kind: s.kind, ct: s.kind === 'mach' ? s.ct : undefined, ok: s.kind === 'mach' ? s.ok : undefined, assumed: !!s.assumed })),
-      ...cellLinks.map(k => { const mc = machines.find(x => x.it.id === k.cell.id); return { id: k.cell.id, name: mc ? `${mc.code} ${mc.name}` : '셀', code: k.from.code, kind: 'cell', ct: mc?.ct || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct }; })],
+  // always the factory's own values (ct0 / ok0), also while a scenario is played in 3D
+  const base = id => { const mc = machines.find(x => x.it.id === id); return mc ? { ct: mc.ct0 || DEF_CT, ok: mc.ok0, buf: +(mc.it.item.params?.buffer_in || 0) } : {}; };
+  const graph = { id: fdoc.meta.id, name: fdoc.meta.name || '공장', pitch: 420, scn: SCN ? SCN.name : null,
+    stations: [...stations.map(s => ({ id: s.id, name: s.name, code: s.code, kind: s.kind, ...(s.kind === 'mach' ? { ct: s.ct, ok: s.ok, ...base(s.id) } : {}), assumed: !!s.assumed })),
+      ...cellLinks.map(k => { const mc = machines.find(x => x.it.id === k.cell.id); return { id: k.cell.id, name: mc ? `${mc.code} ${mc.name}` : '셀', code: k.from.code, kind: 'cell', ct: mc?.ct0 || DEF_CT, ok: mc ? mc.ok0 : 1, buf: +(mc?.it.item.params?.buffer_in || 0), assumed: !mc?.ct0 }; })],
     links: [...cellLinks.map(k => ({ from: k.cell.id, to: k.to.id, kind: 'conv', len: k.len || 1000, speed: k.v || 300, ratio: 1 })),
       ...links.map(k => k.kind === 'direct' ? { from: k.from.id, to: k.to.id, kind: 'direct', len: 0, speed: 1, ratio: k.ratio }
         : k.kind === 'conv' ? { from: k.from.id, to: k.to.id, kind: 'conv', len: k.len, speed: k.v, ratio: k.ratio }

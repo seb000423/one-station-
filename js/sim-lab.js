@@ -26,7 +26,12 @@
   setInterval(() => {
     const g = window.ONE_SIMB && window.ONE_SIMB.graph, ok = !!(g && g.links.length && E.factoryTunables(g).length);
     $('modes').hidden = !ok; if (!ok) { if (mode !== 'run') setMode('run'); return; }
-    const s = JSON.stringify(g); if (s !== sig) { sig = s; try { adopt(JSON.parse(s)); } catch (e) { console.error('sim-lab', e); $('modes').hidden = true; } }
+    const s = JSON.stringify({ ...g, scn: null }); if (s !== sig) { sig = s; try { adopt(JSON.parse(s)); } catch (e) { console.error('sim-lab', e); $('modes').hidden = true; } }
+    // the 3D run playing a scenario says so, with the way back
+    const sc = $('scn'), want = g.scn ? `3D: ${g.scn}` : '';
+    if (sc.dataset.on !== want) { sc.dataset.on = want; sc.hidden = !want; sc.style.pointerEvents = 'auto';
+      sc.innerHTML = want ? `${esc(want)} · 사이클·양품률 반영 <button class="btn" id="scnOff" style="margin-left:8px;padding:2px 8px;font-size:11px">원래 공장으로</button>` : '';
+      if (want) $('scnOff').onclick = () => play3D(null); }
   }, 500);
 
   /* ---------------------------------------------------------------- modes */
@@ -73,11 +78,11 @@
   const SIDES = [{ key: 'A', color: C_A, name: '현재안' }, { key: 'B', color: C_B, name: '개선안' }];
   const slowest = () => TUN.slice().sort((a, b) => b.ct / Math.max(0.01, b.ok) - a.ct / Math.max(0.01, a.ok));
   function formHtml(side) {
-    let h = `<div class="card"><h3><span class="sw" style="background:${side.color}"></span><input id="nm${side.key}" value="${esc(side.name)}" style="background:transparent;border:0;border-bottom:1px solid var(--line);font-weight:600;font-size:13.5px;flex:1;min-width:0"></h3><div class="fields">`;
+    let h = `<div class="card"><h3><span class="sw" style="background:${side.color}"></span><input id="nm${side.key}" value="${esc(side.name)}" style="background:transparent;border:0;border-bottom:1px solid var(--line);font-weight:600;font-size:13.5px;flex:1;min-width:0"><button class="btn" data-v3d="${side.key}" title="이 안의 사이클·양품률로 3D 실행 화면을 돌립니다 (공장은 그대로)">3D로 보기</button><button class="btn" data-apply="${side.key}" title="바뀐 값을 Factory Builder의 공장에 적용합니다 (Ctrl+Z로 되돌리기)">공장에 적용</button></h3><div class="fields">`;
     for (const s of TUN) {
       h += `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>${esc(s.name)} 사이클 (s)</span><input type="number" min="0.5" step="0.5" data-k="ct" data-id="${esc(s.id)}" data-def="${s.ct}" value="${s.ct}">`;
       h += `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>양품률 (%)</span><input type="number" min="50" max="100" step="0.5" data-k="ok" data-id="${esc(s.id)}" data-def="${+(s.ok * 100).toFixed(2)}" value="${+(s.ok * 100).toFixed(2)}">`;
-      h += `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>앞 대기 자리 (개)</span><input type="number" min="0" max="20" step="1" data-k="buf" data-id="${esc(s.id)}" data-def="0" value="0">`;
+      h += `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>앞 대기 자리 (개)</span><input type="number" min="0" max="20" step="1" data-k="buf" data-id="${esc(s.id)}" data-def="${s.buf}" value="${s.buf}">`;
     }
     return h + '</div></div>';
   }
@@ -86,6 +91,7 @@
   function readSide(k) {
     const p = { stations: {}, extraBuffer: {} };
     for (const el of inputs(k)) {
+      if (el.dataset.k === 'buf') { const v = +el.value, b0 = byId[el.dataset.id]?.buf ?? 0; if (Number.isFinite(v) && Math.round(v) !== b0) p.extraBuffer[el.dataset.id] = Math.max(0, Math.min(20, Math.round(v))); continue; }
       const v = +el.value; if (!Number.isFinite(v) || Math.abs(v - +el.dataset.def) < 1e-9) continue;
       const id = el.dataset.id;
       if (el.dataset.k === 'buf') p.extraBuffer[id] = Math.max(0, Math.min(20, Math.round(v)));
@@ -96,12 +102,14 @@
   function writeSide(k, p) {
     for (const el of inputs(k)) {
       const st = p.stations?.[el.dataset.id], b = p.extraBuffer?.[el.dataset.id];
-      el.value = el.dataset.k === 'ct' ? (st?.ct ?? el.dataset.def) : el.dataset.k === 'ok' ? (st?.okRate !== undefined ? +(st.okRate * 100).toFixed(1) : el.dataset.def) : (b ?? 0);
+      el.value = el.dataset.k === 'ct' ? (st?.ct ?? el.dataset.def) : el.dataset.k === 'ok' ? (st?.okRate !== undefined ? +(st.okRate * 100).toFixed(1) : el.dataset.def) : (b ?? el.dataset.def);
       mark(el);
     }
   }
   function buildCompareForms() {
     $('scnForms').innerHTML = SIDES.map(formHtml).join('');
+    $('scnForms').querySelectorAll('[data-v3d]').forEach(b => (b.onclick = () => { const k = b.dataset.v3d; play3D({ name: $('nm' + k).value || k, params: readSide(k) }); }));
+    $('scnForms').querySelectorAll('[data-apply]').forEach(b => (b.onclick = () => { const k = b.dataset.apply; applyToFactory($('nm' + k).value || k, readSide(k)); }));
     document.querySelectorAll('#scnForms input[data-k]').forEach(el => el.addEventListener('input', () => mark(el)));
     const sl = slowest(), b0 = sl[0], b1 = sl[1], r1 = v => +v.toFixed(1);
     const presets = [];
@@ -180,6 +188,37 @@
     $('ub').style.gridTemplateColumns = '160px 1fr 1fr'; $('ub').innerHTML = ub;
   }
 
+  /* ================================================================ 3D view and applying a plan */
+  // play a plan in the 3D run view: the run restarts with that plan's cycle times / OK rates (the factory is not changed)
+  function play3D(scn) { setMode('run'); if (window.ONE_SIMB && window.ONE_SIMB.reset) window.ONE_SIMB.reset({ scn, far: 0, seekTo: null }); }
+  // what a plan changes against the factory as it is: [{ id, code, name, card: { cycle_time, ok_rate }, buf, rows: [text] }]
+  function planChanges(p) {
+    const out = [];
+    for (const s of TUN) {
+      const o = p.stations?.[s.id] || {}, card = {}, rows = []; let buf;
+      if (o.ct !== undefined && Math.abs(o.ct - s.ct) > 1e-9) { card.cycle_time = +o.ct; rows.push(`사이클 ${s.ct} → ${+o.ct} s`); }
+      if (o.okRate !== undefined && Math.abs(o.okRate - s.ok) > 1e-9) { card.ok_rate = +o.okRate; rows.push(`양품률 ${+(s.ok * 100).toFixed(2)} → ${+(o.okRate * 100).toFixed(2)} %`); }
+      const b = p.extraBuffer?.[s.id]; if (b !== undefined && Math.round(b) !== s.buf) { buf = Math.round(b); rows.push(`앞 대기 자리 ${s.buf} → ${buf}개`); }
+      if (rows.length) out.push({ id: s.id, code: s.code, name: s.name, card, buf, rows });
+    }
+    return out;
+  }
+  // confirm, then hand the change to Factory Builder: it applies it there as one undoable step (Ctrl+Z) when it opens
+  function applyToFactory(name, p) {
+    const ch = planChanges(p), dlg = document.createElement('div');
+    dlg.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+    dlg.innerHTML = `<div class="card" style="width:min(520px,100%);max-height:80vh;overflow:auto;background:var(--panel);border:1px solid var(--line);padding:16px 18px">
+      <h3 style="margin:0 0 10px">'${esc(name)}'을 공장에 적용</h3>
+      ${ch.length ? `<p class="note" style="margin:0 0 10px">Factory Builder의 '${esc(G.name)}'에서 아래 값이 바뀝니다. 한 번에 적용되고 Ctrl+Z 한 번으로 되돌릴 수 있습니다.</p>
+        <div style="display:grid;gap:8px;font-size:12.5px">${ch.map(c => `<div><b style="font-family:var(--mono)">${esc(c.code)}</b> ${esc(c.name)}<div style="color:var(--mute);margin-top:2px">${c.rows.map(esc).join('<br>')}</div></div>`).join('')}</div>`
+        : '<p class="note">지금 공장과 달라진 값이 없습니다.</p>'}
+      <div class="bar" style="margin-top:14px;justify-content:flex-end"><button class="btn" data-x>취소</button>${ch.length ? '<button class="btn pri" data-ok>적용하고 Factory Builder 열기</button>' : ''}</div></div>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-x]')) dlg.remove();
+      if (e.target.closest('[data-ok]')) { try { localStorage.setItem('one.build.applyScn', JSON.stringify({ factory: G.id, name, at: Date.now(), changes: ch.map(({ id, card, buf }) => ({ id, card, buf })) })); } catch (err) { alert('브라우저 저장소에 쓸 수 없습니다: ' + err.message); return; }
+        location.href = '/build.html'; } });
+  }
+
   /* ================================================================ optimisation (GA) */
   let GENES = [];
   function buildGenes() {
@@ -241,7 +280,9 @@
     const best = lb.best, base = [...ga.all.values()].find(c => c.genes.every(v => v === 0));
     $('bestBox').innerHTML = `<div class="gv">${ga.sel.map((g, i) => `<span>${esc(g.gene.label)}</span><span>${esc(g.show(best.genes[i]))}</span>`).join('')}</div>
       <div class="gv" style="border-top:1px solid var(--line);padding-top:6px"><span>시간당 생산</span><span>${f1(best.throughput)} 개/h</span><span>투자 비용 (환산)</span><span>${f1(best.cost)}</span><span>점수</span><span style="color:var(--accent)">${f1(best.score)}</span>${base ? `<span>현재안 (개선 없음)</span><span>${f1(base.throughput)} 개/h · 점수 ${f1(base.score)}</span>` : ''}</div>
-      <div class="bar" style="margin-top:6px"><button class="btn pri" id="bestCmp">시나리오 비교에 넣기</button></div>`;
+      <div class="bar" style="margin-top:6px;flex-wrap:wrap"><button class="btn pri" id="bestCmp">시나리오 비교에 넣기</button><button class="btn" id="best3d">이 안을 3D로 보기</button><button class="btn" id="bestApply">이 안을 공장에 적용</button></div>`;
+    $('best3d').onclick = () => play3D({ name: '최적화 최고안', params: paramsOf(ga.sel, best.genes) });
+    $('bestApply').onclick = () => applyToFactory('최적화 최고안', paramsOf(ga.sel, best.genes));
     $('bestCmp').onclick = () => { writeSide('A', {}); $('nmA').value = '현재안'; writeSide('B', paramsOf(ga.sel, best.genes)); $('nmB').value = '최적화 최고안'; setMode('cmp'); };
 
     const all = [...ga.all.values()], xx = nice(0, Math.max(1, ...all.map(c => c.cost))), ty = nice(Math.min(...all.map(c => c.throughput)), Math.max(...all.map(c => c.throughput)));
