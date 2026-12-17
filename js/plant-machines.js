@@ -117,29 +117,34 @@
     return out;
   }
   /* The default factory: the four stations in the order the work goes (1 조립 → 2 페이스트 도포 → 3 브레이징 → 4 검사) on a
-     64 × 28 m floor in a U; cells hand parts on by conveyor. Between 1 조립 and 4 검사 (the free aisle on the left) an AMR
-     demo: two raw-material racks A · B, AMRs take from both along drawn AMR routes and stack everything into rack C.
+     64 × 48 m floor: the line in a U on the front 28 m (cells hand parts on by conveyor), and behind it an AMR area where
+     four AMRs carry from four raw-material racks to two stacking racks over shared one-way lanes.
      Built with the edit API like any user edit. */
   function defaultFactory() {
     const { schema: S, core: C } = window.OneTwin;
     const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 · 감마 라인', levels: [{ id: 'L1', name: '1F', height: 7000 }] },
-      building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [64000, 0], [64000, 28000], [0, 28000]] }] } }));
+      building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [64000, 0], [64000, 48000], [0, 48000]] }] } }));
     // a U along the process order: 1 조립 → 2 도포 along the back (left → right), then 3 브레이징 → 4 검사 along the front
     // (right → left, turned 180° so each inlet faces the cell before it)
     const at = { 'plant-assembly': [11500, 20500, 0], 'plant-paste': [36000, 20500, 0], 'plant-brazing': [44000, 6500, 180], 'plant-inspection': [11500, 6500, 180] };
     const order = STATIONS.map(st => e.exec('place_machine', { ref: `local:${st.id}@1`, name: st.name, position: at[st.id].slice(0, 2), yaw: at[st.id][2] }));
     for (const id of order) explode(e, id);
     for (let i = 0; i + 1 < order.length; i++) e.exec('connect_flow', { from: `${order[i]}.outlet`, to: `${order[i + 1]}.inlet`, via: 'conveyor' });
-    // AMR demo (x 3–19 m, y 10–15.5 m, clear of the cells): A (y 14.5) and B (y 11) → C (y 12.75); the routes meet at (11, 12.75) m
-    const rack = (name, x, y) => e.exec('add_storage', { kind: 'rack', name, position: [x, y], params: { variant: 'pallet', bays: 1, levels: 3 } });
-    const rA = rack('원자재 랙 A', 5000, 14500), rB = rack('원자재 랙 B', 5000, 11000), rC = rack('적재 랙 C', 17500, 12750);
-    const pA = e.exec('add_path', { kind: 'amr', name: 'AMR 경로 A → C', points: [[8500, 14500], [11000, 14500], [11000, 12750], [14000, 12750]] });
-    const pB = e.exec('add_path', { kind: 'amr', name: 'AMR 경로 B → C', points: [[8500, 11000], [11000, 11000], [11000, 12750]] });
-    // each AMR runs its own route (다닐 경로): assign_path puts it on the route's start, facing along it
-    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 1', position: [8500, 14500], params: { variant: 'amr' } }), path: pA, follow: 'shuttle', dwell: 3 });
-    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 2', position: [8500, 11000], params: { variant: 'amr' } }), path: pB, follow: 'shuttle', dwell: 3 });
-    e.exec('connect_flow', { from: `${rA}.outlet`, to: `${rC}.inlet`, via: 'amr' });
-    e.exec('connect_flow', { from: `${rB}.outlet`, to: `${rC}.inlet`, via: 'amr' });
+    /* AMR 구역 (beside the line, y 30–47 m): 4 raw-material racks on the left, 2 stacking racks under the main lane on the
+       right, 4 AMRs, one per raw-material rack. One-way lanes make a loop: each AMR loads on its own spur, joins the
+       collector (x 16 m) and the main lane (y 38 m) east, drops at its stacking rack, and comes back along the return lane
+       (y 46 m, then x 13 m south) past the other spurs. Where the lanes meet, the AMRs take turns (교통 관리 in sim-build). */
+    const rack = (name, x, y, yaw = 0) => e.exec('add_storage', { kind: 'rack', name, position: [x, y], yaw, params: { variant: 'pallet', bays: 1, levels: 3 } });
+    const src = [['A', 44000], ['B', 40000], ['C', 36000], ['D', 32000]].map(([k, y]) => ({ k, y, id: rack(`원자재 랙 ${k}`, 8000, y) }));
+    const dst = [rack('적재 랙 1', 36000, 34500, -90), rack('적재 랙 2', 46000, 34500, -90)];
+    const P = y => [11500, y], J = y => [13000, y], K = y => [16000, y], path = (name, points, oneway) => e.exec('add_path', { kind: 'amr', name, points, oneway });
+    const spur = {}; for (const s_ of src) spur[s_.k] = path(`AMR 픽업 ${s_.k}`, [P(s_.y), J(s_.y)], false);
+    path('AMR 출고 A·B', [J(44000), K(44000), K(40000), K(38000)], true); path('AMR 출고 B', [J(40000), K(40000)], true);
+    path('AMR 출고 C·D', [J(32000), K(32000), K(36000), K(38000)], true); path('AMR 출고 C', [J(36000), K(36000)], true);
+    path('AMR 본선 (동쪽)', [K(38000), [26000, 38000], [31000, 38000], [36000, 38000], [41000, 38000], [46000, 38000], [52000, 38000], [52000, 46000]], true);
+    path('AMR 복귀선', [[52000, 46000], [30000, 46000], [13000, 46000], J(44000), J(40000), J(36000), J(32000)], true);
+    src.forEach((s_, i) => { const mv = e.exec('add_mover', { kind: 'amr', name: `AMR ${i + 1}`, position: P(s_.y), params: { variant: 'amr' } }); e.exec('assign_path', { id: mv, path: spur[s_.k] });
+      e.exec('connect_flow', { from: `${s_.id}.outlet`, to: `${dst[i % 2]}.inlet`, via: 'amr' }); });
     return e.doc;
   }
   /** A placed cell → its objects as factory blocks of their own (모델 객체, params.cell = the cell), the cell keeps its card,

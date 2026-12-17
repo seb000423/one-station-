@@ -199,11 +199,30 @@
     for (;;) { let u = -1; for (let i = 0; i < N; i++) if (!done[i] && dist_[i] < Infinity && (u < 0 || dist_[i] < dist_[u])) u = i; if (u < 0 || u === t0) break; done[u] = true;
       for (const [v, w] of NET.adj[u]) if (dist_[u] + w < dist_[v]) { dist_[v] = dist_[u] + w; prev[v] = u; } }
     if (dist_[t0] === Infinity) return [to]; const way = []; for (let v = t0; v >= 0; v = prev[v]) way.unshift(NET.nodes[v].slice()); way.push(to); return way; }
+  /* 교통 관리: route points are the network's nodes; an AMR holds the node it stands on and must claim the next node of
+     its way before it drives on, first come first served. A node held by another AMR → it stops where it is (amber ring
+     = 대기) and goes on once that AMR has moved 1.5 m clear. So AMRs whose routes meet or share a stretch pass one after
+     another and keep at least a node apart on a shared stretch. Head-on meetings are avoided by the layout (one-way
+     lanes, a spur per pick-up point); a mutual wait longer than 20 s is broken by letting the AMR with the lower number go. */
+  const holdBy = new Map(), nodeIdx = q => NET ? NET.nodes.findIndex(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300) : -1;
+  function claim(c, i) { const o = holdBy.get(i); if (o && o !== c) return false; holdBy.set(i, c); (c.held || (c.held = new Set())).add(i); return true; }
+  function releaseFar(c) { if (!c.held) return; for (const i of [...c.held]) { const n = NET.nodes[i]; if (i !== c.want && Math.hypot(n[0] - c.p[0], n[1] - c.p[1]) > 1500) { c.held.delete(i); if (holdBy.get(i) === c) holdBy.delete(i); } } }
+  const waitMat = new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.85, depthWrite: false });
+  function setWait(c, w) { if (w && !c.mark) { c.mark = new T.Mesh(new T.RingGeometry(0.7, 0.85, 32).rotateX(-Math.PI / 2), waitMat); c.mark.position.y = 0.02; c.g.add(c.mark); }
+    if (c.mark) c.mark.visible = !!w; if (!w) c.waitT = 0; c.waiting = !!w; }
+  let carNo = 0;
   // drive to `to`, along the AMR route network when there is one (the way is planned once per goal)
   function travel(c, to, dt) { if (c.kind !== 'amr' || !NET) return driveTo(c, to, dt);
+    if (c.no === undefined) c.no = carNo++;
     if (!c.way || c.wayTo !== to) { c.way = netWay(c.p, to); c.wayTo = to; }
-    if (c.way.length > 1) { if (driveTo(c, c.way[0], dt)) c.way.shift(); return false; }
-    const ok = driveTo(c, to, dt); if (ok) c.way = null; return ok; }
+    const here = nodeIdx(c.p); if (here >= 0) claim(c, here);
+    const tgt = c.way[0], ti = nodeIdx(tgt); c.want = ti;
+    if (ti >= 0 && !claim(c, ti)) { const o = holdBy.get(ti); c.waitT = (c.waitT || 0) + dt; setWait(c, true); releaseFar(c);
+      if (!(c.waitT > 20 && o.waiting && o.want >= 0 && holdBy.get(o.want) === c && c.no < o.no)) return false;
+      holdBy.set(ti, c); c.held.add(ti); }
+    setWait(c, false); const got = driveTo(c, tgt, dt); releaseFar(c); if (!got) return false;
+    if (c.way.length > 1) { c.way.shift(); return false; }
+    c.way = null; return true; }
   function placeCar(c) { SC.placeObj(c.g, [c.p[0], c.p[1], 0], c.yaw); }
   const carryPoint = c => { const r = c.yaw * Math.PI / 180; return [c.p[0] + Math.cos(r) * c.reach, c.p[1] + Math.sin(r) * c.reach, c.lift]; };
   function driveTo(c, to, dt) { const dx = to[0] - c.p[0], dy = to[1] - c.p[1], dd = Math.hypot(dx, dy); if (dd < 1) return true;
