@@ -122,6 +122,14 @@ describe('factory edit API', () => {
     e.exec('set_path', { id: r, points: [[0, 3000], [10000, 3000], [10000, 8000]], oneway: true });
     expect(e.doc.nav.paths[0]!.oneway).toBe(true);
     expect(e.doc.nav.paths[0]!.points).toHaveLength(3);
+    const mv = e.doc.movers[0]!.id;
+    e.exec('assign_path', { id: mv, path: r });
+    expect(e.doc.movers[0]!.params.path).toBe(r);
+    expect(e.doc.movers[0]!.transform.position.slice(0, 2)).toEqual([0, 3000]);
+    expect(e.doc.movers[0]!.transform.rotation[2]).toBe(0);
+    e.exec('assign_path', { id: mv, path: null });
+    expect(e.doc.movers[0]!.params.path).toBeUndefined();
+    expect(() => e.exec('assign_path', { id: mv, path: 'nope' })).toThrow();
     e.exec('add_storage', { kind: 'rack', position: [18000, 10000], capacity: 40 });
     e.exec('add_drop', { kind: 'air', position: [5000, 5000] });
     e.exec('add_block', { type: 'safety-fence', position: [8000, 8000], params: { length: 3000 } });
@@ -132,7 +140,7 @@ describe('factory edit API', () => {
     e.exec('delete', { id: w });
     expect(e.doc.building.openings[0]!.wall).toBeNull();
     e.validate();
-    expect(e.log()).toHaveLength(15);
+    expect(e.log()).toHaveLength(17);
   });
   it('edits on a converted saved layout still save back to the old format', () => {
     const ex = JSON.parse(readFileSync(new URL('../../schema/test/fixtures/legacy-layout.json', import.meta.url), 'utf8')) as LegacyDoc;

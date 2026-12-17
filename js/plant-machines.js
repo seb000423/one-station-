@@ -133,10 +133,11 @@
     // AMR demo (x 3–19 m, y 10–15.5 m, clear of the cells): A (y 14.5) and B (y 11) → C (y 12.75); the routes meet at (11, 12.75) m
     const rack = (name, x, y) => e.exec('add_storage', { kind: 'rack', name, position: [x, y], params: { variant: 'pallet', bays: 1, levels: 3 } });
     const rA = rack('원자재 랙 A', 5000, 14500), rB = rack('원자재 랙 B', 5000, 11000), rC = rack('적재 랙 C', 17500, 12750);
-    e.exec('add_path', { kind: 'amr', name: 'AMR 경로 A → C', points: [[8500, 14500], [11000, 14500], [11000, 12750], [14000, 12750]] });
-    e.exec('add_path', { kind: 'amr', name: 'AMR 경로 B → C', points: [[8500, 11000], [11000, 11000], [11000, 12750]] });
-    e.exec('add_mover', { kind: 'amr', name: 'AMR 1', position: [8500, 14500], params: { variant: 'amr' } });
-    e.exec('add_mover', { kind: 'amr', name: 'AMR 2', position: [8500, 11000], params: { variant: 'amr' } });
+    const pA = e.exec('add_path', { kind: 'amr', name: 'AMR 경로 A → C', points: [[8500, 14500], [11000, 14500], [11000, 12750], [14000, 12750]] });
+    const pB = e.exec('add_path', { kind: 'amr', name: 'AMR 경로 B → C', points: [[8500, 11000], [11000, 11000], [11000, 12750]] });
+    // each AMR runs its own route (다닐 경로): assign_path puts it on the route's start, facing along it
+    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 1', position: [8500, 14500], params: { variant: 'amr' } }), path: pA });
+    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 2', position: [8500, 11000], params: { variant: 'amr' } }), path: pB });
     e.exec('connect_flow', { from: `${rA}.outlet`, to: `${rC}.inlet`, via: 'amr' });
     e.exec('connect_flow', { from: `${rB}.outlet`, to: `${rC}.inlet`, via: 'amr' });
     return e.doc;

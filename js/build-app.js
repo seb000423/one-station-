@@ -481,6 +481,9 @@
         html += `<span class="k">이름</span><input data-k="name" value="${esc(x.name || '')}" placeholder="${esc(d.name || '')}">`;
         html += `<span class="k">위치 X · Y</span><span class="v">${(pos[0] / 1000).toFixed(2)} · ${(pos[1] / 1000).toFixed(2)} m</span>`;
         if (x.transform) html += `<span class="k">방향</span><span class="v">${x.transform.rotation[2]}°</span>`;
+        if (it.path === 'movers' && x.kind === 'amr') { const rs = doc.nav.paths.filter(r => r.kind === 'amr'), cur = x.params.path || '';
+          html += `<span class="k">다닐 경로</span><select data-k="mover.path"><option value=""${cur ? '' : ' selected'}>자동 (가까운 경로·공정 흐름)</option>${rs.map(r => `<option value="${r.id}"${r.id === cur ? ' selected' : ''}>${esc(r.name || 'AMR 경로')}</option>`).join('')}</select>`;
+          if (!rs.length) html += `<span class="k"></span><span class="v" style="font-family:var(--sans);color:var(--mute)">물류·보관 → AMR 경로로 먼저 그립니다</span>`; }
         if (it.path === 'nav.paths') html += `<span class="k">점 · 길이</span><span class="v">${x.points.length}개 · ${(routeLen(x.points) / 1000).toFixed(1)} m</span><span class="k">한 방향</span><label class="v"><input type="checkbox" data-k="route.oneway"${x.oneway ? ' checked' : ''}> 그린 순서로만 다님</label>`;
         if (it.path === 'building.walls') html += field(num('length', '길이', 'm', 0.5), (Math.hypot(x.to[0] - x.from[0], x.to[1] - x.from[1]) / 1000).toFixed(2), 'wall.length');
         else if (it.path !== 'building.columns') for (const f of typeof d.fields === 'function' ? d.fields(Object.assign({}, d.params, x.params)) : d.fields || []) { const pv = x.params[f.key] ?? d.params[f.key]; html += field(f, pv, 'p.' + f.key); }
@@ -762,6 +765,7 @@
     if (k.startsWith('card.')) { const ck = k.slice(5); exec('set_card', { [ck]: ck === 'inlet' || ck === 'outlet' ? (raw || null) : v }); return; }
     if (k === 'slab.w' || k === 'slab.d') { const r = slabRect(doc), w = k === 'slab.w' ? v * 1000 : r.x1 - r.x0, d = k === 'slab.d' ? v * 1000 : r.y1 - r.y0; if (w > 0 && d > 0) exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w, r.y0], [r.x0 + w, r.y0 + d], [r.x0, r.y0 + d]] }); return; }
     if (k === 'name') { exec('rename', { id: sel, name: raw }); return; }
+    if (k === 'mover.path') { try { ed().exec('assign_path', { id: sel, path: raw || null }); toast(raw ? 'AMR을 경로 출발점에 놓았습니다 · ▶ 시뮬레이션에서 여기서 출발해 이 경로를 다닙니다' : 'AMR 경로 지정을 풀었습니다 (자동)'); } catch (er) { toast(er.message || String(er), true); } return; }
     if (k === 'route.oneway') { exec('set_path', { id: sel, oneway: e.target.checked }); return; }
     if (k === 'wall.length') { const w = doc.building.walls.find(x => x.id === sel); if (!w || !(v > 0)) return; const cx = (w.from[0] + w.to[0]) / 2, cy = (w.from[1] + w.to[1]) / 2, a = Math.atan2(w.to[1] - w.from[1], w.to[0] - w.from[0]), h = v * 500;
       const nid = exec('draw_wall', { from: [cx - Math.cos(a) * h, cy - Math.sin(a) * h], to: [cx + Math.cos(a) * h, cy + Math.sin(a) * h], thickness: w.thickness, height: w.height }); if (nid) { exec('delete', { id: sel }); select(nid); } return; }

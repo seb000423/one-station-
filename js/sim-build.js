@@ -169,6 +169,7 @@
       const g = L.conveyorShape('belt', len / 1000, 0.5, h / 1000), yaw = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI; root.add(g);
       SC.placeObj(g, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0], yaw); k.belts.push({ g, bd }); }
   }
+  function pathOf(x) { const id = x.item.params?.path; return id ? (fdoc.nav?.paths || []).find(r => r.id === id && r.points.length >= 2) || null : null; }
   // a carrier (AMR, forklift or worker) that shuttles between the two ends; a placed mover of that kind is used first
   function buildCarrier(k) {
     const kind = k.via === 'worker' ? 'worker' : k.via === 'forklift' ? 'forklift' : 'amr';
@@ -176,7 +177,10 @@
     // at a store the raw / finished pallet stands 0.3–1.5 m out from its port: the carrier stops just past it, not on it
     const offA = k.from.kind === 'store' ? Math.max(off, 2300) : off, offB = k.to.kind === 'store' ? Math.max(off, 2300) : off;
     k.kind = 'car'; k.pick = [o[0] + od[0] * offA, o[1] + od[1] * offA]; k.drop = [i[0] - id[0] * offB, i[1] - id[1] * offB];
-    const mv = movers.find(x => x.item.kind === kind && !usedMover.has(x.id));
+    // a mover given a path in the builder (params.path, 다닐 경로) carries this flow only when its path starts at the pick-up point;
+    // otherwise it is kept for its own path and a mover without a path (or a new one) carries the flow
+    const own = movers.find(x => x.item.kind === kind && !usedMover.has(x.id) && pathOf(x) && Math.hypot(pathOf(x).points[0][0] - k.pick[0], pathOf(x).points[0][1] - k.pick[1]) < 1500);
+    const mv = own || movers.find(x => x.item.kind === kind && !usedMover.has(x.id) && !pathOf(x));
     let g, p; if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; }
     else { g = L.special.mover(kind, { variant: 'amr' }); root.add(g); p = k.pick.slice(); }
     k.car = { kind, g, p, yaw: Math.atan2(od[1], od[0]) * 180 / Math.PI, state: mv ? 'back' : 'idle', part: null, speed: kind === 'worker' ? 1000 : kind === 'forklift' ? 1500 : 1200, lift: kind === 'worker' ? 1000 : kind === 'forklift' ? 150 : 400, reach: kind === 'forklift' ? 1200 : kind === 'worker' ? 350 : 0 };
@@ -214,8 +218,12 @@
   const patrols = [];
   if (NET) { const flowNodes = []; for (const k of links) if (k.car?.kind === 'amr') flowNodes.push(...netWay(k.pick, k.drop));
     for (const r of fdoc.nav.paths) { if (r.kind !== 'amr' || r.points.length < 2) continue; const pts = r.points.map(q => [q[0], q[1]]);
+      // AMRs given this path in the builder (다닐 경로) run it from its start, one after another (5 s apart)
+      const mine = movers.filter(x => x.item.kind === 'amr' && !usedMover.has(x.id) && pathOf(x) === r);
+      if (mine.length) { mine.forEach((mv, j) => { usedMover.add(mv.id); const c = { kind: 'amr', g: objs.get(mv.id).o, p: [mv.item.transform.position[0], mv.item.transform.position[1]], yaw: mv.item.transform.rotation[2] || 0, state: 'run', part: null, speed: 1200, lift: 400, reach: 0 }; placeCar(c);
+          patrols.push({ r, c, pts, i: 0, dir: 1, wait: j * 5, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); }); continue; }
       if (pts.some(q => flowNodes.some(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300))) continue;
-      const mv = movers.find(x => x.item.kind === 'amr' && !usedMover.has(x.id) && Math.hypot(x.item.transform.position[0] - pts[0][0], x.item.transform.position[1] - pts[0][1]) < 3000);
+      const mv = movers.find(x => x.item.kind === 'amr' && !usedMover.has(x.id) && !pathOf(x) && Math.hypot(x.item.transform.position[0] - pts[0][0], x.item.transform.position[1] - pts[0][1]) < 3000);
       let g, p; if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; } else { g = L.special.mover('amr', { variant: 'amr' }); root.add(g); p = pts[0].slice(); }
       const c = { kind: 'amr', g, p, yaw: Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]) * 180 / Math.PI, state: 'run', part: null, speed: 1200, lift: 400, reach: 0 }; placeCar(c);
       patrols.push({ r, c, pts, i: mv ? 0 : 1, dir: 1, wait: 0, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); } }

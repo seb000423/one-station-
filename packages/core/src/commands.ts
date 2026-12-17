@@ -127,6 +127,20 @@ export const factoryCommands = {
       if (a.oneway !== undefined) p.oneway = a.oneway;
     },
   }),
+  assign_path: def({
+    scope: 'factory', description: '이동체가 다닐 동선 지정 (params.path) · 지정하면 그 동선의 출발점으로 옮기고 첫 구간 방향으로 돌림 · null = 자동',
+    args: z.object({ id: z.string(), path: z.string().nullable() }),
+    run: (d: Factory, a) => {
+      const m = d.movers.find(x => x.id === a.id); if (!m) throw new CommandError(`no mover ${a.id}`);
+      if (a.path === null) { delete m.params.path; return; }
+      const r = d.nav.paths.find(x => x.id === a.path); if (!r) throw new CommandError(`no path ${a.path}`);
+      const kinds: Record<string, string> = { amr: 'amr', worker: 'walk', forklift: 'forklift' };
+      if (kinds[m.kind] !== r.kind) throw new CommandError(`a ${m.kind} cannot run a ${r.kind} path`);
+      const [p0, p1] = [r.points[0]!, r.points[1]!];
+      m.params.path = r.id;
+      m.transform = { position: [roundMm(p0[0]), roundMm(p0[1]), m.transform.position[2]], rotation: [m.transform.rotation[0], m.transform.rotation[1], Math.round((Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI)] };
+    },
+  }),
   add_storage: def({
     scope: 'factory', description: '랙 · 바닥 보관 · 버퍼',
     args: z.object({ kind: z.enum(['rack', 'floor', 'buffer']), position: Vec2, yaw: Yaw.optional(), capacity: z.number().int().nonnegative().nullable().default(null), params: Params.optional(), name: z.string().optional() }),
