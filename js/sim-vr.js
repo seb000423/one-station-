@@ -73,10 +73,15 @@
   ray.params.Line = { threshold: 0 }; ray.params.Points = { threshold: 0 };
   // only objects whose footprint (re-measured every 4 s) is within reach of this step are tested
   const targets = (h, reach) => boxes.filter(q => h.x > q.x0 - reach && h.x < q.x1 + reach && h.z > q.z0 - reach && h.z < q.z1 + reach).map(q => q.o);
+  // a hit counts only on a face turned towards the walker: double-sided materials (many models) would otherwise let a
+  // wall's or a machine's inside face hold someone who starts or ends up inside it
+  const fn = new T.Vector3();
+  const facing = i => { if (!i.face) return true; fn.copy(i.face.normal).transformDirection(i.object.matrixWorld);
+    if (i.object.matrixWorld.determinant() < 0) fn.negate(); return fn.dot(rayD) < 0; };
   function free(h, dx, dz) { const len = Math.hypot(dx, dz); if (len < 1e-6) return true;
     rayD.set(dx / len, 0, dz / len); ray.far = len + BODY; const list = targets(h, len + BODY); if (!list.length) return true;
     for (const y of [0.35, 1.1]) { rayO.set(h.x, y, h.z); ray.set(rayO, rayD);
-      if (ray.intersectObjects(list, true).some(i => i.object.isMesh && i.object.visible && !((m => m && m.opacity < 0.2)(Array.isArray(i.object.material) ? i.object.material[0] : i.object.material)))) return false; }
+      if (ray.intersectObjects(list, true).some(i => i.object.isMesh && i.object.visible && facing(i) && !((m => m && m.opacity < 0.2)(Array.isArray(i.object.material) ? i.object.material[0] : i.object.material)))) return false; }
     return true; }
 
   /* ---------------------------------------------------------------- fewer draw calls in the headset */
@@ -166,11 +171,22 @@
     // 1.5 m before the infeed edge of the floor, halfway across, facing the flow direction (stored +X)
     const { SC, rect: r } = cur(), p = SC.toS([r.x0 - 1500, (r.y0 + r.y1) / 2, 0]);
     let x = p.x; while (blocked(x, p.z) && x > p.x - 20) x -= 0.5;
-    rig.position.set(x, 0, p.z); rig.rotation.set(0, -Math.PI / 2, 0);
+    rig.position.set(x, 0, p.z); rig.rotation.set(0, -Math.PI / 2, 0); startAt = { x, z: p.z };
     eye = EYE0; head0 = null;   // the wearer's own head height is read on the first tracked frame
   }
   // eye height: rig.y = eye − head0, head0 = the wearer's head height above their real floor when entering
-  let eye = EYE0, head0 = null;
+  let eye = EYE0, head0 = null, startAt = null;
+
+  /* ---------------------------------------------------------------- ?vrdebug readout */
+  // /sim?vrdebug (or /vr?vrdebug): a small panel under the view shows each controller's axes as the headset reports
+  // them and whether the last step walked or was blocked, to tell a stick that reads nothing from a step that is stopped
+  const hud = new URLSearchParams(location.search).has('vrdebug') ? (() => { const c = document.createElement('canvas'); c.width = 640; c.height = 170;
+    const tex = new T.CanvasTexture(c), s = new T.Mesh(new T.PlaneGeometry(0.42, 0.112), new T.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    s.renderOrder = 999; s.position.set(0, -0.2, -0.7); s.layers.enableAll(); s.raycast = () => {}; stage.xrCam.add(s); return { c, tex, n: 0 }; })() : null;
+  const hudSrc = []; let walkSay = '-';
+  const drawHud = () => { if (!hud || ++hud.n % 6) return; const x = hud.c.getContext('2d'); x.clearRect(0, 0, 640, 170); x.fillStyle = 'rgba(0,0,0,0.72)'; x.fillRect(0, 0, 640, 170);
+    x.fillStyle = '#fff'; x.font = '24px monospace'; hudSrc.slice(0, 4).forEach((t, i) => x.fillText(t, 14, 32 + i * 30));
+    x.fillStyle = '#ffc861'; x.fillText(`${walkSay}  rig ${rig.position.x.toFixed(1)} ${rig.position.z.toFixed(1)}`, 14, 158); hud.tex.needsUpdate = true; };
 
   /* ---------------------------------------------------------------- sticks */
   stage.onFrame.push(dt => {
@@ -181,10 +197,14 @@
     if (now - measured > 4000) { measure(); measured = now; if (batching && meshCount() !== batchN) batch(); }
     const ses = renderer.xr.getSession(); if (!ses) return;
     // thumbstick = axes 2/3 on Quest Touch (xr-standard), 0/1 on some pads
-    if (head0 == null && stage.xrCam.position.y > 0.3) head0 = stage.xrCam.position.y;
-    let mx = 0, my = 0, tx = 0, ty = 0;
+    if (head0 == null && stage.xrCam.position.y > 0.3) { head0 = stage.xrCam.position.y;
+      // the head, not the rig's origin, goes to the start point: someone standing 2 m from where the headset set its
+      // floor origin would otherwise start 2 m off, possibly inside a machine
+      if (startAt) { stage.xrCam.getWorldPosition(head); rig.position.x += startAt.x - head.x; rig.position.z += startAt.z - head.z; startAt = null; } }
+    let mx = 0, my = 0, tx = 0, ty = 0; hudSrc.length = 0;
     for (const src of ses.inputSources) { const g = src.gamepad; if (!g) continue;
-      const ax = g.axes.length >= 4 ? g.axes[2] : g.axes[0] || 0, ay = g.axes.length >= 4 ? g.axes[3] : g.axes[1] || 0;
+      const a = g.axes, hi = Math.hypot(a[2] || 0, a[3] || 0) >= Math.hypot(a[0] || 0, a[1] || 0), ax = (hi ? a[2] : a[0]) || 0, ay = (hi ? a[3] : a[1]) || 0;
+      if (hud) hudSrc.push(`${src.handedness || '?'} ${[...a].map(v => v.toFixed(2)).join(' ')}`);
       // only the stick pushed furthest on each side counts: Quest can list more input sources (hands, a second pad)
       // with idle sticks, and those must not reset the left stick to zero
       if (src.handedness === 'right') { if (Math.abs(ax) > Math.abs(tx)) tx = ax; if (Math.abs(ay) > Math.abs(ty)) ty = ay; }
@@ -196,14 +216,17 @@
     if (head0 != null) rig.position.y = eye - head0;
     // walk: along where the head looks, flattened to the floor
     const m = Math.hypot(mx, my);
-    if (m > DEAD) { const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m;
-      renderer.xr.getCamera().getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() < 1e-6) return; fwd.normalize();
+    renderer.xr.getCamera().getWorldDirection(fwd); fwd.y = 0;
+    if (m > DEAD && fwd.lengthSq() > 1e-6) { const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m; fwd.normalize();
       const rx = -fwd.z, rz = fwd.x;   // right of the view
       const step = WALK * dt * k, dx = (fwd.x * -my + rx * mx) * step, dz = (fwd.z * -my + rz * mx) * step;
       headPos(head);
-      if (free(head, dx, dz)) { rig.position.x += dx; rig.position.z += dz; }
-      else if (free(head, dx, 0)) rig.position.x += dx;     // slide along the obstacle
-      else if (free(head, 0, dz)) rig.position.z += dz; }
+      if (free(head, dx, dz)) { rig.position.x += dx; rig.position.z += dz; walkSay = 'walk'; }
+      else if (free(head, dx, 0)) { rig.position.x += dx; walkSay = 'slide'; }     // slide along the obstacle
+      else if (free(head, 0, dz)) { rig.position.z += dz; walkSay = 'slide'; }
+      else walkSay = 'blocked'; }
+    else walkSay = m > DEAD ? 'no view dir' : 'idle';
+    drawHud();
   });
 
   window.ONE_VR = { get eye() { return eye; }, start, measure, blocked, free, batch, unbatch, check, get batching() { return batching; }, set batching(v) { batching = !!v; }, get batches() { return batches; }, get stats() { return stats; }, get members() { return members; }, get boxes() { return boxes; } };
