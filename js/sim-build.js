@@ -173,7 +173,9 @@
   function buildCarrier(k) {
     const kind = k.via === 'worker' ? 'worker' : k.via === 'forklift' ? 'forklift' : 'amr';
     const o = k.from.P.outlet, i = k.to.P.inlet, od = k.from.P.dir, id = k.to.P.dir, off = kind === 'forklift' ? 2100 : 900;
-    k.kind = 'car'; k.pick = [o[0] + od[0] * off, o[1] + od[1] * off]; k.drop = [i[0] - id[0] * off, i[1] - id[1] * off];
+    // at a store the raw / finished pallet stands 0.3–1.5 m out from its port: the carrier stops just past it, not on it
+    const offA = k.from.kind === 'store' ? Math.max(off, 2300) : off, offB = k.to.kind === 'store' ? Math.max(off, 2300) : off;
+    k.kind = 'car'; k.pick = [o[0] + od[0] * offA, o[1] + od[1] * offA]; k.drop = [i[0] - id[0] * offB, i[1] - id[1] * offB];
     const mv = movers.find(x => x.item.kind === kind && !usedMover.has(x.id));
     let g, p; if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; }
     else { g = L.special.mover(kind, { variant: 'amr' }); root.add(g); p = k.pick.slice(); }

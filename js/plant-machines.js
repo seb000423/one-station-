@@ -117,8 +117,9 @@
     return out;
   }
   /* The default factory: the four stations in the order the work goes (1 조립 → 2 페이스트 도포 → 3 브레이징 → 4 검사) on a
-     64 × 28 m floor in a U, nothing but the process equipment (no walls, aisles,
-     movers or racks); cells hand parts on by conveyor. Built with the edit API like any user edit. */
+     64 × 28 m floor in a U; cells hand parts on by conveyor. Between 1 조립 and 4 검사 (the free aisle on the left) an AMR
+     demo: two raw-material racks A · B, AMRs take from both along drawn AMR routes and stack everything into rack C.
+     Built with the edit API like any user edit. */
   function defaultFactory() {
     const { schema: S, core: C } = window.OneTwin;
     const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 · 감마 라인', levels: [{ id: 'L1', name: '1F', height: 7000 }] },
@@ -129,6 +130,15 @@
     const order = STATIONS.map(st => e.exec('place_machine', { ref: `local:${st.id}@1`, name: st.name, position: at[st.id].slice(0, 2), yaw: at[st.id][2] }));
     for (const id of order) explode(e, id);
     for (let i = 0; i + 1 < order.length; i++) e.exec('connect_flow', { from: `${order[i]}.outlet`, to: `${order[i + 1]}.inlet`, via: 'conveyor' });
+    // AMR demo (x 3–19 m, y 10–15.5 m, clear of the cells): A (y 14.5) and B (y 11) → C (y 12.75); the routes meet at (11, 12.75) m
+    const rack = (name, x, y) => e.exec('add_storage', { kind: 'rack', name, position: [x, y], params: { variant: 'pallet', bays: 1, levels: 3 } });
+    const rA = rack('원자재 랙 A', 5000, 14500), rB = rack('원자재 랙 B', 5000, 11000), rC = rack('적재 랙 C', 17500, 12750);
+    e.exec('add_path', { kind: 'amr', name: 'AMR 경로 A → C', points: [[8500, 14500], [11000, 14500], [11000, 12750], [14000, 12750]] });
+    e.exec('add_path', { kind: 'amr', name: 'AMR 경로 B → C', points: [[8500, 11000], [11000, 11000], [11000, 12750]] });
+    e.exec('add_mover', { kind: 'amr', name: 'AMR 1', position: [8500, 14500], params: { variant: 'amr' } });
+    e.exec('add_mover', { kind: 'amr', name: 'AMR 2', position: [8500, 11000], params: { variant: 'amr' } });
+    e.exec('connect_flow', { from: `${rA}.outlet`, to: `${rC}.inlet`, via: 'amr' });
+    e.exec('connect_flow', { from: `${rB}.outlet`, to: `${rC}.inlet`, via: 'amr' });
     return e.doc;
   }
   /** A placed cell → its objects as factory blocks of their own (모델 객체, params.cell = the cell), the cell keeps its card,
