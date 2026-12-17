@@ -20,7 +20,7 @@
 | `add_mover` | 이동체 배치 (작업자 · AMR · 지게차) | `kind`, `position`, `yaw?`, `params?`, `name?` |
 | `add_path` | 동선(AMR · 보행 · 지게차) 폴리라인 | `kind`, `points`, `oneway?`, `name?` |
 | `set_path` | 동선 점 · 단방향 변경 | `id`, `points?`, `oneway?` |
-| `assign_path` | 이동체가 다닐 동선 지정 (params.path) · 지정하면 그 동선의 출발점으로 옮기고 첫 구간 방향으로 돌림 · null = 자동 | `id`, `path` |
+| `assign_path` | 이동체가 다닐 동선과 주행 방식 지정 (params.path · follow · reverse · dwell) · 지정하면 그 동선의 출발점(역방향이면 끝점)으로 옮기고 진행 방향으로 돌림 · null = 자동 | `id`, `path`, `follow?`, `reverse?`, `dwell?` |
 | `add_storage` | 랙 · 바닥 보관 · 버퍼 | `kind`, `position`, `yaw?`, `capacity?`, `params?`, `name?` |
 | `add_drop` | 유틸리티 드롭 (전원 · 에어 · 가스 · 물) | `kind`, `position`, `params?`, `name?` |
 | `connect_flow` | 자재 흐름: 설비 출구 → 설비 입구 ("인스턴스id.소켓id"), 분기 비율 | `from`, `to`, `ratio?`, `via?` |

@@ -128,16 +128,24 @@ export const factoryCommands = {
     },
   }),
   assign_path: def({
-    scope: 'factory', description: '이동체가 다닐 동선 지정 (params.path) · 지정하면 그 동선의 출발점으로 옮기고 첫 구간 방향으로 돌림 · null = 자동',
-    args: z.object({ id: z.string(), path: z.string().nullable() }),
+    scope: 'factory', description: '이동체가 다닐 동선과 주행 방식 지정 (params.path · follow · reverse · dwell) · 지정하면 그 동선의 출발점(역방향이면 끝점)으로 옮기고 진행 방향으로 돌림 · null = 자동',
+    args: z.object({ id: z.string(), path: z.string().nullable(),
+      follow: z.enum(['shuttle', 'once', 'loop']).optional().describe('왕복 (기본) · 한 번만 (끝점에서 멈춤) · 순환 (끝점에서 경로망으로 출발점에 돌아가 다시)'),
+      reverse: z.boolean().optional().describe('역방향: 마지막 점에서 출발 (한 방향 동선에는 안 됨)'),
+      dwell: z.number().min(0).max(600).optional().describe('끝점 대기, s (기본 3)') }),
     run: (d: Factory, a) => {
       const m = d.movers.find(x => x.id === a.id); if (!m) throw new CommandError(`no mover ${a.id}`);
-      if (a.path === null) { delete m.params.path; return; }
+      if (a.path === null) { for (const k of ['path', 'follow', 'reverse', 'dwell']) delete m.params[k]; return; }
       const r = d.nav.paths.find(x => x.id === a.path); if (!r) throw new CommandError(`no path ${a.path}`);
       const kinds: Record<string, string> = { amr: 'amr', worker: 'walk', forklift: 'forklift' };
       if (kinds[m.kind] !== r.kind) throw new CommandError(`a ${m.kind} cannot run a ${r.kind} path`);
-      const [p0, p1] = [r.points[0]!, r.points[1]!];
+      const reverse = a.reverse ?? (m.params.path === r.id && m.params.reverse === true);
+      if (reverse && r.oneway) throw new CommandError('a one-way path is driven in drawing order only');
+      const pts = reverse ? [...r.points].reverse() : r.points, [p0, p1] = [pts[0]!, pts[1]!];
       m.params.path = r.id;
+      if (a.follow !== undefined) { if (a.follow === 'shuttle') delete m.params.follow; else m.params.follow = a.follow; }
+      if (reverse) m.params.reverse = true; else delete m.params.reverse;
+      if (a.dwell !== undefined) m.params.dwell = a.dwell;
       m.transform = { position: [roundMm(p0[0]), roundMm(p0[1]), m.transform.position[2]], rotation: [m.transform.rotation[0], m.transform.rotation[1], Math.round((Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI)] };
     },
   }),

@@ -220,20 +220,26 @@
     for (const r of fdoc.nav.paths) { if (r.kind !== 'amr' || r.points.length < 2) continue; const pts = r.points.map(q => [q[0], q[1]]);
       // AMRs given this path in the builder (다닐 경로) run it from its start, one after another (5 s apart)
       const mine = movers.filter(x => x.item.kind === 'amr' && !usedMover.has(x.id) && pathOf(x) === r);
+      // 다니는 방식 (params.follow: 왕복 / 한 번만 / 순환), 출발 방향 (params.reverse: 마지막 점에서), 끝점 대기 (params.dwell, s)
       if (mine.length) { mine.forEach((mv, j) => { usedMover.add(mv.id); const c = { kind: 'amr', g: objs.get(mv.id).o, p: [mv.item.transform.position[0], mv.item.transform.position[1]], yaw: mv.item.transform.rotation[2] || 0, state: 'run', part: null, speed: 1200, lift: 400, reach: 0 }; placeCar(c);
-          patrols.push({ r, c, pts, i: 0, dir: 1, wait: j * 5, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); }); continue; }
+          const q = mv.item.params, my = q.reverse && !r.oneway ? pts.slice().reverse() : pts;
+          patrols.push({ r, c, pts: my, i: 0, dir: 1, wait: j * 5, mode: q.follow || 'shuttle', dwell: Number.isFinite(+q.dwell) ? +q.dwell : 3, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); }); continue; }
       if (pts.some(q => flowNodes.some(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300))) continue;
       const mv = movers.find(x => x.item.kind === 'amr' && !usedMover.has(x.id) && !pathOf(x) && Math.hypot(x.item.transform.position[0] - pts[0][0], x.item.transform.position[1] - pts[0][1]) < 3000);
       let g, p; if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; } else { g = L.special.mover('amr', { variant: 'amr' }); root.add(g); p = pts[0].slice(); }
       const c = { kind: 'amr', g, p, yaw: Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]) * 180 / Math.PI, state: 'run', part: null, speed: 1200, lift: 400, reach: 0 }; placeCar(c);
       patrols.push({ r, c, pts, i: mv ? 0 : 1, dir: 1, wait: 0, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); } }
-  function patrolStep(P, dt) { const c = P.c, n = P.pts.length; if (P.parked) return; if (P.wait > 0) { P.wait -= dt; return; }
-    if (P.back) { if (travel(c, P.pts[0], dt)) { P.back = false; P.i = 1; P.dir = 1; P.wait = 3; } return; }
+  function patrolStep(P, dt) { const c = P.c, n = P.pts.length, dwell = P.dwell ?? 3; if (P.parked) return; if (P.wait > 0) { P.wait -= dt; return; }
+    if (P.back) { if (travel(c, P.pts[0], dt)) { P.back = false; P.i = 1; P.dir = 1; P.wait = dwell; } return; }
     if (!driveTo(c, P.pts[P.i], dt)) return;
     const atEnd = P.dir > 0 ? P.i === n - 1 : P.i === 0; if (!atEnd) { P.i += P.dir; return; }
-    P.wait = 3; if (P.closed) { P.i = 1; return; }
-    if (!P.r.oneway) { P.dir = -P.dir; P.i += P.dir; return; }
-    const way = netWay(c.p, P.pts[0]); if (way.length > 1) P.back = true; else P.parked = true; }
+    P.wait = dwell; const mode = P.mode || (P.closed ? 'loop' : 'shuttle'); // a route nobody was given: closed → round, open → back and forth
+    if (mode === 'once') { P.parked = true; return; }
+    if (mode === 'loop' && P.closed) { P.i = 1; return; }
+    if (mode === 'shuttle' && !P.r.oneway) { P.dir = -P.dir; P.i += P.dir; return; }
+    // 순환 on an open route, or a one-way route: back to the start over the route network; no way back → 왕복 when allowed, else stay
+    if (P.dir > 0) { const way = netWay(c.p, P.pts[0]); if (way.length > 1) { P.back = true; return; } }
+    if (!P.r.oneway) { P.dir = -P.dir; P.i += P.dir; return; } P.parked = true; }
   // routing: split by ratio (smooth weighted round robin)
   function route(s) { if (s.outs.length < 2) return s.outs[0]; let best = null, tot = 0; for (const k of s.outs) { k.credit += k.ratio; tot += k.ratio; if (!best || k.credit > best.credit) best = k; } best.credit -= tot; return best; }
   const free = s => !s.inQ && !s.inRes && !(s.kind === 'store' && s.buf.length >= 40);

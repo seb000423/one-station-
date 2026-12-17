@@ -136,8 +136,8 @@
     const pA = e.exec('add_path', { kind: 'amr', name: 'AMR 경로 A → C', points: [[8500, 14500], [11000, 14500], [11000, 12750], [14000, 12750]] });
     const pB = e.exec('add_path', { kind: 'amr', name: 'AMR 경로 B → C', points: [[8500, 11000], [11000, 11000], [11000, 12750]] });
     // each AMR runs its own route (다닐 경로): assign_path puts it on the route's start, facing along it
-    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 1', position: [8500, 14500], params: { variant: 'amr' } }), path: pA });
-    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 2', position: [8500, 11000], params: { variant: 'amr' } }), path: pB });
+    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 1', position: [8500, 14500], params: { variant: 'amr' } }), path: pA, follow: 'shuttle', dwell: 3 });
+    e.exec('assign_path', { id: e.exec('add_mover', { kind: 'amr', name: 'AMR 2', position: [8500, 11000], params: { variant: 'amr' } }), path: pB, follow: 'shuttle', dwell: 3 });
     e.exec('connect_flow', { from: `${rA}.outlet`, to: `${rC}.inlet`, via: 'amr' });
     e.exec('connect_flow', { from: `${rB}.outlet`, to: `${rC}.inlet`, via: 'amr' });
     return e.doc;
