@@ -206,12 +206,25 @@
   /* ------------------------------------------------------------------ palette */
   const SAMPLE_GLB = { 'sample-egr-cooler': { name: 'EGR 쿨러 조립품', url: 'assets/models/samples/egr_cooler_assy.glb' } };
   let openCats = LS.get('one.build.cats', { building: true, structure: true, transport: true });
+  /* palette search: every category at once, case-insensitive, over name · code · id · description · category, with
+     Korean initial consonants (ㅂㅌㅋㅂㅇㅇ → 벨트 컨베이어); results ranked, ↑↓ picks, Enter places, Esc clears */
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const nrm = x => String(x ?? '').toLowerCase().replace(/\s+/g, '');
+  const cho = x => nrm(x).replace(/[가-힣]/g, c => CHO[Math.floor((c.charCodeAt(0) - 0xac00) / 588)]);
+  function palScore(i, toks) { let sc = 0; const nm = nrm(i.name), cd = nrm(i.code), id = nrm(i.key.split(':').slice(1).join(':')), ex = nrm(`${i.why || ''} ${i.cat}`);
+    for (const t of toks) { const isCho = /^[ㄱ-ㅎ]+$/.test(t);
+      if (nm.startsWith(t)) sc += 0; else if (nm.includes(t)) sc += 1; else if (isCho && cho(i.name).includes(t)) sc += 2; else if (cd.includes(t) || id.includes(t)) sc += 3; else if (ex.includes(t)) sc += 5; else return -1; }
+    return sc; }
+  const markHit = (name, toks) => { const t = toks.find(x => !/^[ㄱ-ㅎ]+$/.test(x)); if (!t) return esc(name); const i = name.toLowerCase().replace(/\s+/g, ' ').indexOf(t); if (i < 0) return esc(name); return esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + t.length)) + '</mark>' + esc(name.slice(i + t.length)); };
+  let palSel = 0, palHits = [];
+  const itemHtml = (i, extra = '', toks = null) => `<button class="item${extra}" draggable="true" data-add="${esc(i.key)}" title="${esc(i.why || i.name)}"><span class="code">${esc(i.code || '')}${i.grade ? `<i>${i.grade}차</i>` : ''}${i.mine ? `<i class="mine-ed" data-mine="${esc(i.mine)}" title="이름 바꾸기 · 열기 · 복제 · 삭제">⋯</i>` : ''}</span><b>${toks ? markHit(i.name, toks) : esc(i.name)}</b>${toks ? `<small class="incat">${esc(i.cat)}</small>` : ''}</button>`;
   function drawPalette() {
-    const q = $('search').value.trim(), box = $('pal'); let html = '';
+    const q = $('search').value.trim(), box = $('pal'); let html = ''; const all = [];
     const sec = (id, name, items) => {
-      const list = items.filter(i => !q || i.name.includes(q) || (i.code || '').toLowerCase().includes(q.toLowerCase())); if (!list.length) return;
-      html += `<div class="cat${openCats[id] || q ? ' open' : ''}" data-cat="${id}"><button><span>${esc(name)}</span><small>${list.length}</small></button><div class="items">`
-        + list.map(i => `<button class="item" draggable="true" data-add="${esc(i.key)}" title="${esc(i.why || i.name)}"><span class="code">${esc(i.code || '')}${i.grade ? `<i>${i.grade}차</i>` : ''}${i.mine ? `<i class="mine-ed" data-mine="${esc(i.mine)}" title="이름 바꾸기 · 열기 · 복제 · 삭제">⋯</i>` : ''}</span><b>${esc(i.name)}</b></button>`).join('') + '</div></div>';
+      for (const i of items) all.push({ ...i, cat: name });
+      if (q || !items.length) return;
+      html += `<div class="cat${openCats[id] ? ' open' : ''}" data-cat="${id}"><button><span>${esc(name)}</span><small>${items.length}</small></button><div class="items">`
+        + items.map(i => itemHtml(i)).join('') + '</div></div>';
     };
     if (tab === 'factory') {
       $('palTitle').innerHTML = '에셋 팔레트'; $('lFoldLab').textContent = '에셋 팔레트'; $('rFoldLab').textContent = '속성 (공장)';
@@ -230,12 +243,25 @@
       for (const c of L.MACHINE_CATS) { sec(c.id, c.name, Object.values(L.BLOCKS).filter(b => b.cat === c.id).map(b => ({ key: 'b:' + b.id, name: b.name, code: b.code, why: b.onTop ? '선택한 블록 위에 놓입니다' : '' })));
         if (c.id === 'transport') sec('shapes', '컨베이어 레이아웃 (전환·회송·2단)', Object.entries(SHAPES).map(([id, x]) => ({ key: 's:' + id, name: x.name, code: x.code, why: x.why }))); }
     }
+    if (q) {
+      const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+      palHits = all.map(i => ({ i, sc: palScore(i, toks) })).filter(x => x.sc >= 0).sort((a, b) => a.sc - b.sc || a.i.name.length - b.i.name.length).map(x => x.i);
+      palSel = Math.max(0, Math.min(palSel, palHits.length - 1));
+      html = palHits.length ? `<div class="sres"><h4>에셋 ${palHits.length}개 <small>↑↓ 고르기 · Enter 놓기 · Esc 지우기</small></h4><div class="items">${palHits.map((i, n) => itemHtml(i, n === palSel ? ' sel' : '', toks)).join('')}</div></div>`
+        : `<p class="why">'${esc(q)}'에 맞는 에셋이 없습니다. 이름 일부, ${tab === 'factory' ? '영문(예: amr), 초성(예: ㅈㄱㅊ)' : '코드(예: CV), 초성(예: ㅂㅌ)'}으로도 찾을 수 있습니다.</p>`;
+      // already placed: a separate list (picking one selects it in the view)
+      const placed = objRows().filter(r => toks.every(t => nrm(`${r.code} ${r.name}`).includes(t) || (/^[ㄱ-ㅎ]+$/.test(t) && cho(r.name).includes(t)))).slice(0, 12);
+      if (placed.length) html += `<div class="sres placed"><h4>이미 놓인 객체 ${placed.length}개 <small>누르면 골라 줍니다 · 전체는 3D 위 '객체 목록'</small></h4>${placed.map(r => `<button class="orow" data-oid="${r.id}"><b>${esc(r.code)}</b>${esc(r.name)}</button>`).join('')}</div>`;
+    } else palHits = [];
     box.innerHTML = html;
   }
+  const palPick = () => { const b = $('pal').querySelector('.sres .item.sel') || $('pal').querySelector('.sres .item'); if (b) b.click(); };
+  function openSearch() { if (document.querySelector('main').classList.contains('lfold')) $('lFold').click(); const el = $('search'); el.scrollIntoView({ block: 'nearest' }); el.focus(); el.select(); }
   $('pal').addEventListener('click', e => {
     const c = e.target.closest('.cat>button'); if (c) { const id = c.parentElement.dataset.cat; openCats[id] = !c.parentElement.classList.contains('open'); LS.set('one.build.cats', openCats); c.parentElement.classList.toggle('open'); return; }
     const me = e.target.closest('[data-mine]'); if (me) { e.stopPropagation(); mineMenu(me.dataset.mine, me); return; }
     const mm = e.target.closest('[data-mineact]'); if (mm) { mineAct(mm.dataset.mineact, mm.dataset.id); return; }
+    const ob = e.target.closest('[data-oid]'); if (ob) { select(ob.dataset.oid); focusSel(); return; }
     const b = e.target.closest('[data-add]'); if (!b) return; if (mode === 'run') setMode('edit'); if (xray) setXray(false);
     const [k, id] = b.dataset.add.split(/:(.*)/s);
     if (k === 'o') { mineAct('open', id); return; }
@@ -244,7 +270,18 @@
     if (k === 'f' && ['slab', 'add_roof'].includes(L.FACTORY[id]?.kind.cmd)) { addFactory(id); return; }
     startPlace(k, id);
   });
-  $('search').addEventListener('input', drawPalette);
+  $('search').addEventListener('input', () => { palSel = 0; drawPalette(); });
+  $('search').addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!palHits.length) return; palSel = (palSel + (e.key === 'ArrowDown' ? 1 : -1) + palHits.length) % palHits.length; drawPalette(); $('pal').querySelector('.sres .item.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); palPick(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if ($('search').value) { $('search').value = ''; palSel = 0; drawPalette(); } else $('search').blur(); }
+    e.stopPropagation();
+  });
+  $('lSearch').addEventListener('click', e => { e.stopPropagation(); openSearch(); });
+  // / or Ctrl+F (outside a text field) jumps to the palette search, opening the palette if it is folded
+  window.addEventListener('keydown', e => { if (e.target.closest?.('input, textarea, select') || e.isComposing) return;
+    if ((e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyF')) { e.preventDefault(); e.stopPropagation(); openSearch(); } }, true);
 
   // where a new object goes: the view centre, on the floor, snapped
   const viewPoint = step => { const t = controls.target, p = fromS(t); return [S.snap(p[0], step), S.snap(p[1], step)]; };
