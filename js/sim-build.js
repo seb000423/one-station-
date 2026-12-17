@@ -32,7 +32,7 @@
   if (window.ONE_SIMB && window.ONE_SIMB.dispose) window.ONE_SIMB.dispose();
   const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'))), { camera } = stage;
   let disposed = false; const mine = [];   // DOM nodes this run added (chips, labels)
-  if (!fdoc || (!fdoc.machines?.length && !fdoc.blocks?.length)) { $('loading').innerHTML = `ONE BUILDER의 공장이 비어 있습니다.<br>Factory Builder에서 설비를 놓거나 ‘예시 공정 불러오기’를 누르면 여기서 돌아갑니다.<br><br><a class="btn pri" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a>`; return; }
+  if (!fdoc || (!fdoc.machines?.length && !fdoc.blocks?.length && !fdoc.nav?.paths?.length)) { $('loading').innerHTML = `ONE BUILDER의 공장이 비어 있습니다.<br>Factory Builder에서 설비를 놓거나 ‘예시 공정 불러오기’를 누르면 여기서 돌아갑니다.<br><br><a class="btn pri" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a>`; return; }
 
   const SC = window.OneScene.create({ lib: () => lib }), root = new T.Group(); stage.world.add(root);
   const items = SC.factoryItems(fdoc), objs = new Map();
@@ -205,6 +205,25 @@
     let dy_ = ((want - c.yaw + 540) % 360) - 180; const turn = 180 * dt; if (Math.abs(dy_) > 2) { c.yaw += Math.sign(dy_) * Math.min(Math.abs(dy_), turn); if (Math.abs(dy_) > 30) { placeCar(c); return false; } }
     const st_ = Math.min(dd, c.speed * dt); c.p[0] += dx / dd * st_; c.p[1] += dy / dd * st_; placeCar(c); return dd - st_ < 1; }
 
+  /* 그린 AMR 경로마다 AMR 한 대가 스스로 다님 (흐름 설정 없이): 시작점에서 출발해 점을 차례로 지나 끝점까지 가고,
+     양 끝에서 3초 멈춘 뒤 되돌아옴 (왕복). 끝점이 시작점에 닿은 닫힌 경로는 한 방향으로 계속 돔. 한 방향인 열린 경로는
+     끝점에서 경로망을 따라 시작점으로 돌아가고, 돌아갈 길이 없으면 끝점에 서 있음. 시작점 3 m 안에 놓아 둔 AMR이 있으면
+     그 AMR이, 없으면 새 AMR이 다님. 공정 흐름을 나르는 AMR이 이미 지나는 경로에는 따로 붙이지 않음. */
+  const patrols = [];
+  if (NET) { const flowNodes = []; for (const k of links) if (k.car?.kind === 'amr') flowNodes.push(...netWay(k.pick, k.drop));
+    for (const r of fdoc.nav.paths) { if (r.kind !== 'amr' || r.points.length < 2) continue; const pts = r.points.map(q => [q[0], q[1]]);
+      if (pts.some(q => flowNodes.some(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300))) continue;
+      const mv = movers.find(x => x.item.kind === 'amr' && !usedMover.has(x.id) && Math.hypot(x.item.transform.position[0] - pts[0][0], x.item.transform.position[1] - pts[0][1]) < 3000);
+      let g, p; if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; } else { g = L.special.mover('amr', { variant: 'amr' }); root.add(g); p = pts[0].slice(); }
+      const c = { kind: 'amr', g, p, yaw: Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]) * 180 / Math.PI, state: 'run', part: null, speed: 1200, lift: 400, reach: 0 }; placeCar(c);
+      patrols.push({ r, c, pts, i: mv ? 0 : 1, dir: 1, wait: 0, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); } }
+  function patrolStep(P, dt) { const c = P.c, n = P.pts.length; if (P.parked) return; if (P.wait > 0) { P.wait -= dt; return; }
+    if (P.back) { if (travel(c, P.pts[0], dt)) { P.back = false; P.i = 1; P.dir = 1; P.wait = 3; } return; }
+    if (!driveTo(c, P.pts[P.i], dt)) return;
+    const atEnd = P.dir > 0 ? P.i === n - 1 : P.i === 0; if (!atEnd) { P.i += P.dir; return; }
+    P.wait = 3; if (P.closed) { P.i = 1; return; }
+    if (!P.r.oneway) { P.dir = -P.dir; P.i += P.dir; return; }
+    const way = netWay(c.p, P.pts[0]); if (way.length > 1) P.back = true; else P.parked = true; }
   // routing: split by ratio (smooth weighted round robin)
   function route(s) { if (s.outs.length < 2) return s.outs[0]; let best = null, tot = 0; for (const k of s.outs) { k.credit += k.ratio; tot += k.ratio; if (!best || k.credit > best.credit) best = k; } best.credit -= tot; return best; }
   const free = s => !s.inQ && !s.inRes && !(s.kind === 'store' && s.buf.length >= 40);
@@ -260,6 +279,7 @@
       else if (c.state === 'back') { if (travel(c, k.pick, dt)) c.state = 'idle'; }
       if (c.part && c.state === 'go') setPos(c.part, carryPoint(c));
     }
+    for (const P of patrols) patrolStep(P, dt);
   }
 
   /* ------------------------------------------------------------------ panel */
@@ -372,7 +392,7 @@
     else if (playing) { acc += real * speed; while (acc >= H) { step(H); acc -= H; } }
     updateFx(); stage.render(); updateTags(); if (live && (fr++ % 10 === 0)) { drawPanel(); drawSeek(); } };
   stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
-  window.ONE_SIMB = { st, links, parts, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
+  window.ONE_SIMB = { st, links, parts, patrols, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,

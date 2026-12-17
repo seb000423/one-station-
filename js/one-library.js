@@ -142,7 +142,7 @@
     build: () => { const g = new T.Group(); for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(g, 'rubber', 0.06, 0.04, sx * 0.4, 0.06, sz * 0.25, 'z'); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.12); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.6); legs(g, 1.0, 0.6, 0.62, 0.02, 0.025); bx(g, 'frame', 0.03, 0.4, 0.6, -0.5, 0.62); return g; } });
   fdef('amr', { name: 'AMR·AGV·RGV', group: 'logistics', grade: 2, kind: { cmd: 'add_mover', kind: 'amr' }, why: '구역 사이 물류 자동 이동', params: { variant: 'amr' }, fields: [sel('variant', '종류', [['amr', 'AMR'], ['agv', 'AGV'], ['rgv', 'RGV (레일)']])] });
   // drawn point by point on the floor (Factory Builder); stored in factory.json nav.paths, AMRs drive along it in the simulation
-  fdef('amr-route', { name: 'AMR 경로 (바닥에 점 찍어 그리기)', group: 'logistics', grade: 2, kind: { cmd: 'add_path', kind: 'amr' }, why: 'AMR이 다니는 길 · 시뮬레이션에서 AMR이 이 경로망을 따라 움직입니다' });
+  fdef('amr-route', { name: 'AMR 경로 (바닥에 점 찍어 그리기)', group: 'logistics', grade: 2, kind: { cmd: 'add_path', kind: 'amr' }, why: 'AMR이 다니는 길 · 시뮬레이션에서 AMR 한 대가 시작점과 끝점 사이를 자동으로 오갑니다 (닫힌 경로는 계속 돎) · 공정 흐름의 AMR도 이 경로망을 따라갑니다' });
   fdef('amr-dock', { name: 'AMR 도킹·픽업 스테이션 (설비 입출구)', group: 'logistics', grade: 1, kind: { cmd: 'add_block', type: 'amr-dock' }, why: 'AMR이 설비에 붙어 싣고 내리는 지점',
     build: () => { const g = new T.Group(); frameRect(g, 'mark', 1.4, 1.0, 0.05); bx(g, 'frame', 1.0, 0.65, 0.7, 0, 0, -0.85); const c = conveyorShape('roller', 1.0, 0.6, 0.65); c.position.z = -0.85; g.add(c); bx(g, 'glowA', 0.5, 0.01, 0.02, 0, 0.02, -0.47); return g; } });
   fdef('rack', { name: '랙 (파렛트랙·선반랙·캔틸레버)', group: 'logistics', grade: 1, kind: { cmd: 'add_storage', kind: 'rack' }, why: '원자재·완제품 보관',
