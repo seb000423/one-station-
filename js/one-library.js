@@ -258,7 +258,7 @@
     const a = new T.Mesh(new T.ConeGeometry(0.16, 0.3, 3), mat(kind === 'ng' ? 'glowR' : kind === 'source' ? 'glowG' : 'glowA')); a.rotation.z = -Math.PI / 2; a.rotation.x = -Math.PI / 2; a.position.set(kind === 'source' ? 0.1 : -0.1, 0.02, 0); a.scale.y = 0.2; g.add(a); return g; }
 
   /** an area's name painted on the floor (params.label of a 구역 marking): reads from the front, as large as fits the area */
-  function floorText(text, L, W) { // drawn like the name tags over the machines: a dark plate, a yellow mark, light text
+  function floorText(text, L, W, side) { // drawn like the name tags over the machines: a dark plate, a yellow mark, light text
     const cv = document.createElement('canvas'), x = cv.getContext('2d'), fs = 96, pad = 40, dot = 44, font = `700 ${fs}px sans-serif`; x.font = font;
     cv.width = Math.ceil(x.measureText(text).width) + pad * 3 + dot; cv.height = fs + pad * 1.4;
     const r = 18, w_ = cv.width - 6, h_ = cv.height - 6; x.beginPath(); x.moveTo(3 + r, 3); x.arcTo(3 + w_, 3, 3 + w_, 3 + h_, r); x.arcTo(3 + w_, 3 + h_, 3, 3 + h_, r); x.arcTo(3, 3 + h_, 3, 3, r); x.arcTo(3, 3, 3 + w_, 3, r); x.closePath();
@@ -266,9 +266,12 @@
     x.fillStyle = '#e2b84f'; x.fillRect(pad, (cv.height - dot) / 2, dot, dot);
     x.font = font; x.fillStyle = '#eceae4'; x.textBaseline = 'middle'; x.fillText(text, pad * 2 + dot, cv.height / 2 + 4);
     const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding; tex.anisotropy = 4; const asp = cv.width / cv.height;
-    let w = Math.min(L * 0.8, asp * Math.min(W * 0.18, 2.4)), h = w / asp;
+    /* one size for every area (1.4 m high plate); with labelSide 'front' / 'back' it sits just outside the area's line on that
+       side, left-aligned with the area (구역 표기 규칙), otherwise inside along the front line */
+    const h = 1.4, w = h * asp;
     const m = new T.Mesh(new T.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
-    m.position.set(0, 0.006, Math.max(0, W / 2 - h / 2 - 0.5)); return m; } // along the front line of the area, clear of what stands in it
+    const z = side === 'front' ? W / 2 + h / 2 + 0.15 : side === 'back' ? -W / 2 - h / 2 - 0.15 : Math.max(0, W / 2 - h / 2 - 0.5);
+    m.position.set(side ? -L / 2 + w / 2 : 0, 0.006, z); return m; }
   /* builders for items stored in dedicated collections */
   const special = {
     column: p => { const g = new T.Group(), s = mm(p.size || 500); bx(g, 'body', s, p.h || 7, s); bx(g, 'accent', s + 0.04, 1.0, s + 0.04, 0, 0); return g; },
@@ -284,7 +287,7 @@
     marking: (kind, p) => { const g = new T.Group(), L = mm(p.length || 8000), W = mm(p.width || 3000);
       if (kind === 'aisle') { flatRect(g, 'mark', L, 0.1, 0.004, 0, -W / 2); flatRect(g, 'mark', L, 0.1, 0.004, 0, W / 2); for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 3) { const a = new T.Mesh(new T.ConeGeometry(0.2, 0.5, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), mat('markw')); a.scale.y = 0.02; a.position.set(x, 0.004, 0); g.add(a); } }
       else { frameRect(g, kind === 'safety' ? 'accent' : p.line === 'yellow' ? 'mark' : 'markw', L, W, p.line === 'yellow' ? 0.15 : 0.1, 0.004); if (kind === 'safety') for (let x = -L / 2 + 0.3; x < L / 2; x += 0.6) { const s = flatRect(g, 'accent', 0.1, 0.4, 0.005, x, -W / 2 + 0.3); s.rotation.y = 0.6; } }
-      if (p.label) g.add(floorText(String(p.label), L, W));
+      if (p.label) g.add(floorText(String(p.label), L, W, p.labelSide));
       return g; },
     roof: (p, w, d, eave) => { const g = new T.Group(); if (p.type === 'flat') { bx(g, 'body', w, 0.3, d, 0, eave); return g; }
       const rise = Math.min(3, d * 0.12), half = Math.hypot(d / 2, rise), ang = Math.atan2(rise, d / 2);
