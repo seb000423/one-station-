@@ -161,7 +161,11 @@
   function buildConveyor(k) {
     const o = k.from.P.outlet, i = k.to.P.inlet, dir = k.from.P.dir, h = Math.max(300, Math.min(o[2], i[2]));
     const along_ = (i[0] - o[0]) * dir[0] + (i[1] - o[1]) * dir[1], side = -(i[0] - o[0]) * dir[1] + (i[1] - o[1]) * dir[0];
-    let pts; if (Math.abs(side) < 150 || along_ < 900) pts = [o, i];
+    // a cell may say how its outgoing conveyor runs (params.outConveyor: plan points in mm between its outlet and the next inlet),
+    // so the belt keeps to a free lane instead of the straight or Z-shaped line
+    const via = fdoc.machines.find(m => m.id === k.f.from.split('.')[0])?.params?.outConveyor;
+    let pts; if (Array.isArray(via) && via.length) pts = [o, ...via.map(q => [q[0], q[1], o[2]]), i];
+    else if (Math.abs(side) < 150 || along_ < 900) pts = [o, i];
     else { const a = [o[0] + dir[0] * along_ / 2, o[1] + dir[1] * along_ / 2, o[2]], b = [i[0] - dir[0] * along_ / 2, i[1] - dir[1] * along_ / 2, i[2]]; pts = [o, a, b, i]; }
     k.kind = 'conv'; k.pts = pts.map(p => [p[0], p[1], p[2] + 0]); k.len = polyLen(k.pts); k.v = 300; k.pitch = 420; k.on = []; k.belts = [];
     const bd = L.BLOCKS['belt-conveyor'];
