@@ -154,7 +154,8 @@
     if (!c || !b || !P) continue; const mc = machines.find(x => x.it.id === fid);
     /* a flow drawn with a carrier (AMR · forklift · worker) instead: each part the cell finishes waits at its outlet and that
        carrier takes it to the next machine, like any other carried flow (no conveyor is laid) */
-    if (['amr', 'forklift', 'worker'].includes(f.via)) { const a = { id: fid, kind: 'cell', P, outQ: null, outs: [], code: mc?.code || 'CELL', name: mc ? `${mc.code} ${mc.name}` : '셀' };
+    if (['amr', 'forklift', 'worker'].includes(f.via)) { const oa = objs.get(fid).it.item.params?.outAt; // where a finished part leaves the cell (else its outlet)
+      const a = { id: fid, kind: 'cell', P, outQ: null, outs: [], code: mc?.code || 'CELL', name: mc ? `${mc.code} ${mc.name}` : '셀', outAt: Array.isArray(oa) ? [oa[0], oa[1], 900] : null };
       const k = { f, from: a, to: b, via: f.via, ratio: 1, credit: 0, cell: c }; a.outs.push(k); b.ins.push(k); links.push(k); buildCarrier(k); c.out = k; c.sent = 0; cellCars.push(k); continue; }
     const k = { f, from: { P, code: mc?.code || 'CELL' }, to: b, via: 'conveyor', cell: c, q: [] };
     buildConveyor(k); b.cellIn = k; c.out = k; c.sent = 0; cellLinks.push(k); }
@@ -215,6 +216,7 @@
   function placeCart(cart) { SC.placeObj(cart.g, [cart.at[0], cart.at[1], cart.z], 0); cart.parts.forEach((pt, i) => { if (!pt.anim) setPos(pt, slotPos(cart, i)); }); }
   function setupCarts(k, cap) { const side = [-k.to.P.dir[1], k.to.P.dir[0]], n = cartSpotsAt.get(k.to.id) || 0; cartSpotsAt.set(k.to.id, n + 1);
     const by = m => [k.drop[0] + side[0] * 1400 * m, k.drop[1] + side[1] * 1400 * m]; // each flow into the same machine gets its own two spots, side by side
+    const ca = fdoc.machines.find(m => m.id === k.from.id)?.params?.cartAt; if (Array.isArray(ca)) k.pick = [ca[0], ca[1]]; // the cart may stand elsewhere than the outlet (params.cartAt)
     k.cap = cap; k.spots = { P: k.pick.slice(), D: by(2 * n), D2: by(2 * n + 1) };
     const mk = spot => { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }); root.add(g); const cart = { g, spot, at: k.spots[spot].slice(), z: 0, parts: [], cap }; allCarts.push(cart); placeCart(cart); return cart; };
     k.carts = [mk('P'), mk('D')]; k.car.state = 'wait'; k.car.p = k.pick.slice(); placeCar(k.car); }
@@ -316,7 +318,7 @@
     for (const k of cellLinks) { const c = k.cell; while (c.sent < (c.made || c.rounds) && (k.q.length + 1) * k.pitch < k.len) { c.sent++; const pt = newPart(k.pts[0]), n = k.q.length, u = Math.max(0, 1 - n * k.pitch / k.len); k.q.push(pt);
         animate(pt, [k.pts[0], ...k.pts.slice(1, -1), along(k.pts, u)], Math.max(1, k.len * u / k.v), () => { pt.ready = true; }); }
       const b = k.to; if (k.q.length && k.q[0].ready && !b.inQ && !b.inRes) { b.inQ = k.q.shift(); k.q.forEach((q, i) => { if (q.ready) { const u = Math.max(0, 1 - i * k.pitch / k.len); q.ready = false; animate(q, [q.p, along(k.pts, u)], 1.2, () => { q.ready = true; }); } }); } }
-    for (const k of cellCars) { const c = k.cell, a = k.from; if (c.sent < (c.made || c.rounds) && !a.outQ) { c.sent++; const pt = newPart(a.P.outlet); a.outQ = pt; pt.link = k; } }
+    for (const k of cellCars) { const c = k.cell, a = k.from; if (c.sent < (c.made || c.rounds) && !a.outQ) { c.sent++; const pt = newPart(a.outAt || a.P.outlet); a.outQ = pt; pt.link = k; } }
     for (const pt of parts) if (pt.anim) { const a = pt.anim; a.t += dt; setPos(pt, along(a.pts, a.t / a.d)); if (a.t >= a.d) { pt.anim = null; a.done && a.done(); } }
     for (const s of st.values()) {
       // sources pull the next part off the raw-material pallet
