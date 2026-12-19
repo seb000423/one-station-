@@ -168,37 +168,19 @@
     zone('자재 보관', 400, 6400, 15000, 26500);
     zone('수입 검사', 400, 27000, 15000, 33500);
     // middle row: eight cells; 4 감마 검사 and 1 감마 조립 in theirs, the other assembly lines left empty
+    /* 1-2 감마 조립 (user 2026-12-19): a second copy of 감마 조립 in the cell left of 1 (same turn), running its own program;
+       not linked to 2 yet — a conveyor from it would have to cross 1 */
     const cells = [['4. 감마 검사', 18000, 30000, 'plant-inspection', 4], ['조립 라인 A', 30500, 39500], ['조립 라인 B', 40000, 46500], ['조립 라인 C', 47000, 54500],
-      ['조립 라인 D', 55000, 63000], ['조립 라인 E', 67500, 79500], ['1. 감마 조립', 80000, 91000, 'plant-assembly', 1], ['조립 라인 F', 91500, 99500]];
+      ['조립 라인 D', 55000, 63000], ['1-2. 감마 조립', 67500, 79500, 'plant-assembly', 5], ['1. 감마 조립', 80000, 91000, 'plant-assembly', 1], ['조립 라인 F', 91500, 99500]];
     /* one naming rule for the floor and the tags (user 2026-12-19): each process machine is named like its area ("1. 감마 조립"), its
        tag code follows the process number (M01 … M04); objects tagged one by one are named by their area (브레이징 1–4 in 3,
        브레이징 C1–C4 in 구역 C) */
-    const ST = {}, station = (id, x, y, yaw, no, name) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw }); explode(e, m); return ST[id] = m; };
-    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms || name === '조립 라인 F' ? 'back' : null);
+    const ST = {}, station = (id, x, y, yaw, no, name) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw }); explode(e, m); if (no <= 4) ST[id] = m; return m; }; // ST = the process machines 1–4 (a copy keeps its own code)
+    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
       // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
       // its outlet at the front of the cell
       if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
-    /* 조립 라인 F (user 2026-12-19: "build it from our 1 감마 조립", redone after the user's photo of the line): made only of
-       objects of our example machines (감마 조립, the robots from 감마 검사), laid out like the line in the photo — one long enclosed cell (감마 조립's cell base,
-       shortened to 14 m and narrowed to 6 m) with three of 감마 검사's blue robots inside (as in the photo), a jig
-       beside each and two trays at the front, and along its right edge the red weld
-       power units and the round air filters taking turns, four of each; the operator monitor at the front end. Static objects
-       (no program yet). It stands back from the front 3 m of the cell, where the conveyor from 1 to 2 runs past. */
-    { const AS = ['plant-assembly', 'plant-inspection'].flatMap(id => builtins()[id].versions[1].nodes), at = nm => AS.find(n => n.params.node === nm);
-      const put = (nm, x, y, z, label, yaw = -90, size) => { const n = at(nm); if (!n) return; const params = Object.assign({}, n.params); delete params.tag; delete params.nest;
-        if (size) Object.assign(params, size);
-        X('add_block', { type: 'model-part', name: `조립 라인 F · ${label}`, position: [x, y, z], yaw, params }); };
-      const CX = 94800, CY = 26300, LEN = 14000, WID = 6000;
-      put('P_base', CX, CY, 0, '셀 베이스', -90, { w: LEN, d: WID });
-      // inside, one per section of the enclosure: the blue robot of 4 감마 검사 (설비 예시 4, as in the photo) with a jig and its
-      // guard plate beside it; two trays at the front
-      [-4700, 0, 4700].forEach((dy, i) => { put('P_OP90_robot', CX - 900, CY + dy, 6, `로봇 ${i + 1}`, 0);
-        put('P_JIG01', CX + 1700, CY + dy, 1425, `지그 ${i + 1}`); put('P_Cube', CX + 1700, CY + dy - 700, 1372, `가림판 ${i + 1}`); });
-      [-1500, 1000].forEach((dx, i) => put('P_tray_Blue_3', CX + dx, CY - LEN / 2 + 900, 2324, `트레이 ${i + 1}`));
-      // the right edge, just outside the enclosure: weld power unit, then air filter, four times
-      [21000, 24300, 27600, 30900].forEach((y, i) => { put('P_cmt_plate', 98500, y, 2, `용접 전원 ${i + 1}`, 0); put('P_airFilters', 98700, y + 1700, 6, `에어 필터 ${i + 1}`, 0); });
-      put('P_monitor03', CX - 2000, CY - LEN / 2 - 600, 1147, '모니터', 180); }
     /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area, so the conveyor from 1's outlet (front of its cell) runs
        nearly straight past the front of 조립 라인 F; 3 브레이징 투입 (설비 예시 3) in the front right corner, inlet on the left.
        2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east to x 132.5 m, down to y 16.5 m (between 2
