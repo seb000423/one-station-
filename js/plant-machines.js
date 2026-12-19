@@ -116,7 +116,7 @@
     for (const [id, m] of Object.entries(lib)) if (!out[id]) out[id] = m;
     return out;
   }
-  /* The default factory (예시 공정 · A동 1F): one building floor laid out like a real plant, 152 × 44 m inside the outer
+  /* 예시 공정 A (A동 1F, the default factory): one building floor laid out like a real plant, 152 × 44 m inside the outer
      walls (y 6–50 m) with an entrance lobby on the front (y 0.5–6 m). Yellow floor lines mark each area:
      · the example process on the four example machines (설비 예시 1–4), where the user marked them (2026-12-19):
        1 감마 조립 in the 7th cell → 2 수동 페이스트 도포 right of the cells → 3 브레이징 투입 in the front right corner →
@@ -132,7 +132,7 @@
      Built with the edit API like any user edit. */
   function defaultFactory() {
     const { schema: S, core: C } = window.OneTwin, W = 152000, Y0 = 6000, Y1 = 50000;
-    const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 · A동 1F', levels: [{ id: 'L1', name: 'A동 1F', height: 8000 }] },
+    const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 A · A동 1F', levels: [{ id: 'L1', name: 'A동 1F', height: 8000 }] },
       building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [W, 0], [W, Y1], [0, Y1]] }] } }));
     const X = (...a) => e.exec(...a);
     // outer walls, the lobby annex on the front, a shutter on each side wall and the lobby door
@@ -204,6 +204,10 @@
       X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } }); }
     return e.doc;
   }
+  /** 예시 공정 B: kept empty for now (user 2026-12-19, to be laid out later) — a bare floor named so it is told apart from A. */
+  function exampleB() { const S = window.OneTwin.schema;
+    return S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 B', levels: [{ id: 'L1', name: '1F', height: 8000 }] },
+      building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [60000, 0], [60000, 40000], [0, 40000]] }] } }); }
   /** A placed cell → its objects as factory blocks of their own (모델 객체, params.cell = the cell), the cell keeps its card,
       ports and flows (params.exploded). Works on any placed machine made of 모델 객체 blocks; returns the new block ids. */
   function explode(e, machineId, lib = withPlant(JSON.parse(localStorage.getItem('one.build.machines') || '{}'))) {
@@ -223,5 +227,5 @@
     out.unshift({ key: 'product:0', src: 'product', node: PRODUCT[0], kind: 'static', name: '제품 (낱개)', station: '작업 대상', size: PRODUCT[3], cls: 'work' });
     return out; }
   const splittable = doc => !!doc && doc.nodes.length > 0 && doc.nodes.every(n => n.blockType === 'model-part' || n.blockType === 'operator'); // a 작업자 stays with the machine (not a factory block)
-  window.OnePlant = { STATIONS, withPlant, builtins, defaultFactory, explode, splittable, partsCatalog, size: src => D[src].size };
+  window.OnePlant = { STATIONS, withPlant, builtins, defaultFactory, exampleA: defaultFactory, exampleB, explode, splittable, partsCatalog, size: src => D[src].size };
 })();
