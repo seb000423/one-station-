@@ -66,7 +66,7 @@
   /* ------------------------------------------------------------------ factory: what each placed object is */
   const SCN = window.OneScene.create({ lib: () => lib() }), { factoryItems, slabRect, placeObj, buildFactoryObj, buildLocalMachine } = SCN;
   // every object has its own name: a new one gets "<종류> N" (N = next free number); unnamed old ones are numbered on screen
-  const baseName = it => { if (it.local) { const m = lib()[it.local.id]; return m ? m.name : '내 설비'; } const d = L.FACTORY[it.def]; return (d ? d.name : it.item.type || '객체').replace(/\s*\(.*\)\s*$/, ''); };
+  const baseName = it => { if (it.local) { const m = lib()[it.local.id]; return m ? m.name : '설비'; } const d = L.FACTORY[it.def]; return (d ? d.name : it.item.type || '객체').replace(/\s*\(.*\)\s*$/, ''); };
   let nameCache = { doc: null, map: null };
   const itemName = it => { if (it.item.name) return it.item.name; const doc = ED.factory.doc;
     if (nameCache.doc !== doc) { const map = new Map(), n = {}; for (const x of factoryItems(doc)) { if (x.item.name) continue; const b = baseName(x); n[b] = (n[b] || 0) + 1; map.set(x.id, `${b} ${n[b]}`); } nameCache = { doc, map }; }
@@ -179,13 +179,13 @@
     selGrp.position.set(c.x, 0.006, c.z); selGrp.scale.set(Math.max(0.1, sz.x + pad), 1, Math.max(0.1, sz.z + pad));
   }
 
-  /* ---- 내 설비 편집: 이름 바꾸기 · Machine Builder에서 열기 · 복제 · 삭제 (a built-in partner station is reset instead) */
+  /* ---- 설비 예시 · 저장한 설비 편집: 이름 바꾸기 · Machine Builder에서 열기 · 복제 · 삭제 (a built-in partner station is reset instead) */
   function mineMenu(id, at) { document.querySelectorAll('.mine-menu').forEach(x => x.remove()); const m = lib()[id]; if (!m) return;
     const placed = ED.factory.doc.machines.filter(x => x.ref.startsWith(`local:${id}@`)).length, raw = LS.get(KEY.lib, {});
     const box = document.createElement('div'); box.className = 'mine-menu';
     box.innerHTML = `<b>${esc(m.name)}</b><small>버전 ${Object.keys(m.versions).join(', ')}${placed ? ` · 공장에 ${placed}대` : ''}</small>`
       + Object.keys(m.versions).map(Number).sort((a, b) => b - a).slice(0, 12).map(v => `<button data-mineact="open@${v}" data-id="${esc(id)}">v${v} 열기${v === Math.max(...Object.keys(m.versions).map(Number)) ? ' (최신)' : ''}</button>`).join('')
-      + [ ['rename', '이름 바꾸기'], ['dup', '복제'], m.builtin ? (raw[id] ? ['reset', '원래대로 (저장한 버전 지우기)'] : null) : ['del', '삭제'], m.builtin ? ['nodel', '삭제 없음 · 기본 설비는 지울 수 없습니다 (복제해서 고치면 내 설비가 됩니다)'] : null].filter(Boolean).map(([k, t]) => `<button data-mineact="${k}" data-id="${esc(id)}"${k === 'del' || k === 'reset' ? ' class="warn"' : ''}${k === 'nodel' ? ' disabled style="opacity:.55;cursor:default;white-space:normal;text-align:left"' : ''}>${t}</button>`).join('');
+      + [ ['rename', '이름 바꾸기'], ['dup', '복제'], m.builtin ? (raw[id] ? ['reset', '원래대로 (저장한 버전 지우기)'] : null) : ['del', '삭제'], m.builtin ? ['nodel', '삭제 없음 · 기본 설비는 지울 수 없습니다 (복제해서 고치면 저장한 설비가 됩니다)'] : null].filter(Boolean).map(([k, t]) => `<button data-mineact="${k}" data-id="${esc(id)}"${k === 'del' || k === 'reset' ? ' class="warn"' : ''}${k === 'nodel' ? ' disabled style="opacity:.55;cursor:default;white-space:normal;text-align:left"' : ''}>${t}</button>`).join('');
     at.closest('.item').after(box); setTimeout(() => addEventListener('click', function off(ev) { if (!box.contains(ev.target)) { box.remove(); removeEventListener('click', off, true); } }, true), 0); }
   function mineAct(k, id) { document.querySelectorAll('.mine-menu').forEach(x => x.remove()); const all = LS.get(KEY.lib, {}), m = lib()[id]; if (!m) return;
     const latest = Math.max(...Object.keys(m.versions).map(Number)), placed = ED.factory.doc.machines.filter(x => x.ref.startsWith(`local:${id}@`));
@@ -199,13 +199,13 @@
       all[nid] = { name: d.meta.name, versions: { 1: d } }; LS.set(KEY.lib, all); toast(`'${d.meta.name}'을(를) 만들었습니다`); drawPalette(); return; }
     if (k === 'del' && placed.length) { toast(`공장에 놓인 ${placed.length}대를 먼저 지워 주세요 · 지우면 그 셀이 가리킬 설비가 없어집니다`, true); return; }
     if (k === 'del' || k === 'reset') {
-      if (!confirm(k === 'reset' ? `${m.name}을(를) 원래 협력사 설비(v1)로 되돌릴까요? 저장한 v2~v${latest}와 바꾼 이름이 지워집니다.${placed.length ? `\n공장에 놓인 ${placed.length}대도 v1을 쓰게 됩니다.` : ''}` : `${m.name}을(를) 내 설비에서 지울까요? 되돌릴 수 없습니다.`)) return;
+      if (!confirm(k === 'reset' ? `${m.name}을(를) 원래 협력사 설비(v1)로 되돌릴까요? 저장한 v2~v${latest}와 바꾼 이름이 지워집니다.${placed.length ? `\n공장에 놓인 ${placed.length}대도 v1을 쓰게 됩니다.` : ''}` : `${m.name}을(를) 저장한 설비에서 지울까요? 되돌릴 수 없습니다.`)) return;
       if (k === 'reset' && placed.length) ED.factory.batch('set_machine_ref', () => { for (const x of placed) ED.factory.exec('set_machine_ref', { id: x.id, ref: `local:${id}@1` }); });
       if (k === 'reset' && ED.machine.doc.meta.id === id) { openDoc('machine', S.Machine.parse(JSON.parse(JSON.stringify(window.OnePlant.builtins()[id].versions[1])))); dirty.machine = false; }
-      delete all[id]; LS.set(KEY.lib, all); toast(k === 'reset' ? '원래 설비로 되돌렸습니다' : '내 설비에서 지웠습니다'); drawPalette(); refresh(); return; } }
+      delete all[id]; LS.set(KEY.lib, all); toast(k === 'reset' ? '원래 설비로 되돌렸습니다' : '저장한 설비에서 지웠습니다'); drawPalette(); refresh(); return; } }
   /* ------------------------------------------------------------------ palette */
-  const SAMPLE_GLB = { 'sample-egr-cooler': { name: 'EGR 쿨러 조립품', url: 'assets/models/samples/egr_cooler_assy.glb' } };
-  let openCats = LS.get('one.build.cats', { building: true, structure: true, transport: true });
+  const SAMPLE_GLB = {};
+  let openCats = Object.assign({ examples: true, saved: true }, LS.get('one.build.cats', {}));
   /* palette search: every category at once, case-insensitive, over name · code · id · description · category, with
      Korean initial consonants (ㅂㅌㅋㅂㅇㅇ → 벨트 컨베이어); results ranked, ↑↓ picks, Enter places, Esc clears */
   const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
@@ -228,20 +228,16 @@
     };
     if (tab === 'factory') {
       $('palTitle').innerHTML = '에셋 팔레트'; $('lFoldLab').textContent = '에셋 팔레트'; $('rFoldLab').textContent = '속성 (공장)';
-      for (const g of L.FACTORY_GROUPS) sec(g.id, g.name, Object.values(L.FACTORY).filter(d => d.group === g.id && !d.retired).map(d => ({ key: 'f:' + d.id, name: d.name, code: d.process ? d.process.split(' ')[0] : '', grade: d.grade, why: d.why })));
-      const mine = Object.entries(lib()).map(([id, m]) => ({ key: 'l:' + id, mine: id, name: m.name, code: 'v' + Math.max(...Object.keys(m.versions).map(Number)), why: m.builtin ? '협력사 설비 · 객체 하나하나의 크기·위치·속도를 Machine Builder에서 바꿀 수 있습니다' : 'Machine Builder에서 저장한 설비' }));
-      sec('mine', '내 설비 (Machine Builder에서 저장)', mine.length ? mine : []);
-      if (!mine.length && !q) html += '<p class="why">Machine Builder에서 만든 설비를 저장하면 여기에 나옵니다.</p>';
+      // palette = 설비 예시 1~4 only (the other factory assets stay defined so saved factories and 예시 공정 still load)
+      const mine = Object.entries(lib()).map(([id, m]) => ({ key: 'l:' + id, mine: id, builtin: m.builtin, name: m.name, code: 'v' + Math.max(...Object.keys(m.versions).map(Number)), why: m.builtin ? '설비 예시 · 객체 하나하나의 크기·위치·속도를 Machine Builder에서 바꿀 수 있습니다' : 'Machine Builder에서 저장한 설비' }));
+      sec('examples', '설비 예시', mine.filter(i => i.builtin));
+      sec('saved', '저장한 설비', mine.filter(i => !i.builtin));
     } else {
       $('palTitle').innerHTML = '블록 팔레트'; $('lFoldLab').textContent = '블록 팔레트'; $('rFoldLab').textContent = '속성 (설비)';
-      // 내 설비 불러오기: open a saved machine (any version) to keep editing it
-      const mineM = [{ key: 'u:glb', name: 'GLB 파일로 새 설비 만들기', code: '＋ 파일', why: '내 컴퓨터의 .glb 모델을 불러옵니다 · 파일은 이 브라우저에만 저장되고 사이트에 올라가지 않습니다' },
-        ...Object.entries(SAMPLE_GLB).map(([id, x]) => ({ key: 'u:' + id, name: x.name, code: 'GLB 예시', why: '사이트에 있는 예시 모델 · 눌러서 내 설비로 만들고 Machine Builder에서 엽니다' }))]
-        .concat(Object.entries(lib()).map(([id, m]) => ({ key: 'o:' + id, mine: id, name: m.name, code: 'v' + Math.max(...Object.keys(m.versions).map(Number)), why: '눌러서 불러오기 · ⋯ = 버전 고르기·이름·복제·삭제' })));
-      sec('open', '내 설비 불러오기 (저장한 설비 편집)', mineM);
-      sec('parts', '기준 설비 부품 (협력사 4개 설비)', window.OnePlant.partsCatalog().map(e => ({ key: 'p:' + e.key, name: e.name, code: e.station.split('.')[0] + '번', why: `${e.station} · ${e.size.join('×')} mm · 자리 규칙대로 받침에 붙습니다` })));
-      for (const c of L.MACHINE_CATS) { sec(c.id, c.name, Object.values(L.BLOCKS).filter(b => b.cat === c.id).map(b => ({ key: 'b:' + b.id, name: b.name, code: b.code, why: b.onTop ? '선택한 블록 위에 놓입니다' : '' })));
-        if (c.id === 'transport') sec('shapes', '컨베이어 레이아웃 (전환·회송·2단)', Object.entries(SHAPES).map(([id, x]) => ({ key: 's:' + id, name: x.name, code: x.code, why: x.why }))); }
+      // palette = 설비 예시 1~4 only: press one to open it and edit it (blocks stay defined so the examples keep working)
+      const mineM = Object.entries(lib()).map(([id, m]) => ({ key: 'o:' + id, mine: id, builtin: m.builtin, name: m.name, code: 'v' + Math.max(...Object.keys(m.versions).map(Number)), why: '눌러서 불러오기 · ⋯ = 버전 고르기·이름·복제·삭제' }));
+      sec('examples', '설비 예시', mineM.filter(i => i.builtin));
+      sec('saved', '저장한 설비', mineM.filter(i => !i.builtin));
     }
     if (q) {
       const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -495,8 +491,8 @@
   };
   const slabDefSec = () => { const [w, d] = slabDef();
     return `<div class="sec"><h2>기본 바닥 크기 <small>새 공장</small></h2><p class="why">새 공장을 만들면 바닥 슬래브가 이 크기로 시작합니다. 이 브라우저에 기억됩니다.</p><div class="props">${field(num('w', '가로', 'm', 1), w, 'def.w')}${field(num('d', '세로', 'm', 1), d, 'def.d')}</div><div class="acts"><button class="btn" data-act="slabDef">지금 공장 바닥을 ${w} × ${d} m로</button></div></div>`; };
-  const howtoFactory = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 에셋을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>내 설비</b>에서 공장에 놓을 수 있습니다.</li><li><b>▶ 시뮬레이션</b>을 누르면 저장하고 이 공장을 SIMULATION에서 엽니다.</li></ol>`;
-  const howtoMachine = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 블록을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요. 스토퍼·워크는 컨베이어 위에 대면 그 위에 올라가고, 센서는 컨베이어 옆면(레일)에 붙습니다.</li><li>블록을 고르면 오른쪽에 길이·속도 같은 값과 <b>조작 패드</b>(이동·회전·높이)가 나옵니다. 방향키도 됩니다.</li><li>로봇·램프 같은 블록을 프레임·단상 위로 옮기면 윗면에, 센서는 옆면에 붙습니다. 받침 높이를 바꾸면 같이 움직입니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>위의 <b>동작 시험</b>을 누르면 아래에 Control Panel이 열립니다. 객체마다 ON / OFF를 누르면 설비가 움직이고, 센서·끝 위치 같은 상태는 자동으로 바뀝니다.</li><li>아래 <b>동작 순서</b>의 <b>블록으로 만들기</b>는 놓인 컨베이어·스토퍼·센서·공정·리프트를 보고 순서를 새로 만듭니다(지금 순서는 지워지고 실행 취소로 되돌림). <b>워크 다시 투입</b>은 워크를 처음 놓은 자리로 다시 올려 같은 시험을 반복합니다.</li><li>바닥의 <b>원 + 화살표</b>는 설비 원점과 X 방향(투입 → 배출)을 나타내는 기준 표시입니다. 객체가 아니라 지워지지 않습니다.</li><li>위 막대의 <b>객체 선택</b> 목록으로 이름을 골라 선택하고, <b>전체 지우기</b>로 지금 탭의 객체를 한 번에 지웁니다(Ctrl+Z로 복구).</li><li><b>저장</b>하면 설비 카드가 만들어지고 Factory Builder의 <b>내 설비</b>에 나옵니다.</li></ol>`;
+  const howtoFactory = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 에셋을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>저장한 설비</b>에서 공장에 놓을 수 있습니다.</li><li><b>▶ 시뮬레이션</b>을 누르면 저장하고 이 공장을 SIMULATION에서 엽니다.</li></ol>`;
+  const howtoMachine = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 블록을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요. 스토퍼·워크는 컨베이어 위에 대면 그 위에 올라가고, 센서는 컨베이어 옆면(레일)에 붙습니다.</li><li>블록을 고르면 오른쪽에 길이·속도 같은 값과 <b>조작 패드</b>(이동·회전·높이)가 나옵니다. 방향키도 됩니다.</li><li>로봇·램프 같은 블록을 프레임·단상 위로 옮기면 윗면에, 센서는 옆면에 붙습니다. 받침 높이를 바꾸면 같이 움직입니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>위의 <b>동작 시험</b>을 누르면 아래에 Control Panel이 열립니다. 객체마다 ON / OFF를 누르면 설비가 움직이고, 센서·끝 위치 같은 상태는 자동으로 바뀝니다.</li><li>아래 <b>동작 순서</b>의 <b>블록으로 만들기</b>는 놓인 컨베이어·스토퍼·센서·공정·리프트를 보고 순서를 새로 만듭니다(지금 순서는 지워지고 실행 취소로 되돌림). <b>워크 다시 투입</b>은 워크를 처음 놓은 자리로 다시 올려 같은 시험을 반복합니다.</li><li>바닥의 <b>원 + 화살표</b>는 설비 원점과 X 방향(투입 → 배출)을 나타내는 기준 표시입니다. 객체가 아니라 지워지지 않습니다.</li><li>위 막대의 <b>객체 선택</b> 목록으로 이름을 골라 선택하고, <b>전체 지우기</b>로 지금 탭의 객체를 한 번에 지웁니다(Ctrl+Z로 복구).</li><li><b>저장</b>하면 설비 카드가 만들어지고 Factory Builder의 <b>저장한 설비</b>에 나옵니다.</li></ol>`;
   function drawProps() {
     const doc = ed().doc, box = $('props'); let html = '';
     const many = selIds(), cp = cellParts(sel), wholeCell = cp.length && many.every(id => id === sel || cp.includes(id)); // a split cell picked as a whole shows the cell
@@ -1607,7 +1603,7 @@
       // the same machine already placed in the factory now uses this version (unless unticked in the dialog)
       const placed = opt.follow === false ? [] : ED.factory.doc.machines.filter(x => x.ref.startsWith(`local:${doc.meta.id}@`) && x.ref !== `local:${doc.meta.id}@${v}`);
       if (placed.length) ED.factory.batch('set_machine_ref', () => { for (const x of placed) ED.factory.exec('set_machine_ref', { id: x.id, ref: `local:${doc.meta.id}@${v}` }); });
-      dirty.machine = false; drawPalette(); toast(`설비 카드 저장: ${doc.meta.name} v${v} · ${placed.length ? `공장에 놓인 ${placed.length}대도 v${v}로 바뀌었습니다` : "Factory Builder의 '내 설비'에 나옵니다"}`); log(`저장 v${v}`);
+      dirty.machine = false; drawPalette(); toast(`설비 카드 저장: ${doc.meta.name} v${v} · ${placed.length ? `공장에 놓인 ${placed.length}대도 v${v}로 바뀌었습니다` : "Factory Builder의 '저장한 설비'에 나옵니다"}`); log(`저장 v${v}`);
     } else { LS.set(KEY.factory, ED.factory.doc); dirty.factory = false; toast('공장을 이 브라우저에 저장했습니다 · 파일로 받으려면 내보내기'); }
     drawCrumb();
   }
@@ -1621,10 +1617,10 @@
   $('bExport').onclick = () => { const doc = ed().doc, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }));
     a.download = `${(doc.meta.name || tab).replace(/[\\/:*?"<>|\s]+/g, '_')}.${tab}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
   $('bOpen').onclick = () => $('file').click();
-  // several files at once: every machine.json goes into 내 설비 (as its next version), the last one opens in Machine Builder;
+  // several files at once: every machine.json goes into 저장한 설비 (as its next version), the last one opens in Machine Builder;
   // a factory.json opens in Factory Builder (if there are several, the last one wins)
   const openDoc = (scope, j) => { ED[scope] = new C.Editor(scope, j); ED[scope].subscribe(() => { dirty[scope] = true; LS.set(KEY[scope], ED[scope].doc); if (scope === tab) refresh(); }); LS.set(KEY[scope], ED[scope].doc); };
-  /* a .glb from the user's computer → a new machine in 내 설비 (v1): one 모델 객체 per top-level part of the file, each
+  /* a .glb from the user's computer → a new machine in 저장한 설비 (v1): one 모델 객체 per top-level part of the file, each
      movable and resizable on its own. The file itself stays in this browser (OneLibrary.importGlb, IndexedDB). */
   async function glbMachine(f) {
     if (dirty.machine && !confirm('Machine Builder에서 저장하지 않은 변경이 있습니다. 버리고 GLB로 새 설비를 만들까요?')) throw new Error('취소');
@@ -1636,7 +1632,7 @@
     all[id] = { name: doc.meta.name, versions: { 1: snap } }; LS.set(KEY.lib, all); return doc; }
   // example models kept on the site (assets/models/samples): the same path as a GLB from the user's computer
   async function sampleGlb(id) { const x = SAMPLE_GLB[id]; try { const r = await fetch(x.url); if (!r.ok) throw new Error(r.status);
-      const doc = await glbMachine(new File([await r.blob()], x.name + '.glb')); openDoc('machine', doc); dirty.machine = false; switchTab('machine', true); drawPalette(); toast(`${x.name}: 부품 ${doc.nodes.length}개 · 내 설비에 v1로 저장했습니다`); }
+      const doc = await glbMachine(new File([await r.blob()], x.name + '.glb')); openDoc('machine', doc); dirty.machine = false; switchTab('machine', true); drawPalette(); toast(`${x.name}: 부품 ${doc.nodes.length}개 · 저장한 설비에 v1로 저장했습니다`); }
     catch (e) { if (String(e.message) !== '취소') toast('예시 모델을 불러오지 못했습니다: ' + (e.message || e), true); } }
   $('file').onchange = async () => {
     const files = [...$('file').files]; $('file').value = ''; if (!files.length) return;
@@ -1821,7 +1817,7 @@
   }
   /* both builders open empty (the example line is one press away: 예시 공정 불러오기 in Factory Builder). Once, a browser that
      still shows the example opened for it earlier gets a blank factory (the example is kept under one.build.factory.before-blank),
-     and Machine Builder closes a built-in station (it stays in 내 설비 불러오기) */
+     and Machine Builder closes a built-in station (it stays in 설비 예시) */
   if (!LS.get(KEY.factory + '.blank1', false)) { LS.set(KEY.factory + '.blank1', true); LS.set(KEY.factory + '.plant', true); LS.set(KEY.factory + '.plant5', true);
     if (['예시 공정 · 감마 라인', '감마 라인 (협력사 설비)'].includes(ED.factory.doc.meta.name)) { LS.set(KEY.factory + '.before-blank', ED.factory.doc); openDoc('factory', newFactory()); }
     if (String(ED.machine.doc.meta.id || '').startsWith('plant-')) openDoc('machine', newMachine()); }
