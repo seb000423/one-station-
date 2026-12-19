@@ -183,15 +183,16 @@
        flows one fills at the source while the other is emptied at the next machine; eight in all */
     const CART_LOAD = 32;
     const ST = {}, station = (id, x, y, yaw, no, name, params) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw, ...(params ? { params } : {}) }); explode(e, m); if (no <= 4) ST[id] = m; return m; }; // ST = the process machines 1–4 (a copy keeps its own code)
-    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
+    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, ms === 'plant-assembly' ? 35000 : 33500, ms ? 'back' : null); // a 감마 조립 area takes in its carts behind it
       // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
       // its outlet at the front of the cell
       /* the two 감마 조립 lines face each other (user 2026-12-19, as in the plant): 1 as it is, 1-2 built as its mirror image —
-         robots on the outer sides, trays and work tables toward each other. Each line ends with two carts on its outer side
-         by the finish (laser marking, the finished-goods place): one filling, one waiting (params.outAt = where a finished part
-         leaves the cell, cartAt / cartAt2 = its two carts); the lift AMR comes down beside the line from the main aisle */
-      const AS = { 1: { cartLoad: CART_LOAD, outAt: [84400, 30350], cartAt: [80900, 29600], cartAt2: [80900, 31100] },
-        5: { cartLoad: CART_LOAD, mirror: true, outAt: [96600, 30350], cartAt: [99900, 30300], cartAt2: [99900, 31800] } };
+         robots on the outer sides, trays and work tables toward each other. The line ends at its back (the glass booth of the
+         final inspection and laser marking, user 2026-12-19): finished parts leave there (params.outAt) onto two carts standing
+         side by side right behind it (cartAt / cartAt2: one filling, one waiting), inside the line's area; the lift AMR
+         takes them from the main aisle just behind */
+      const AS = { 1: { cartLoad: CART_LOAD, outAt: [85700, 32100], cartAt: [84800, 34100], cartAt2: [86200, 34100] },
+        5: { cartLoad: CART_LOAD, mirror: true, outAt: [95300, 32100], cartAt: [94800, 34100], cartAt2: [96200, 34100] } };
       if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name, ms === 'plant-assembly' ? AS[no] : undefined); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
     /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area (the AMRs from 1 and 1-2 come up to its inlet from the lane in
@@ -215,12 +216,11 @@
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces
     X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [113000, 17000], yaw: 0, params: { variant: 'amr' } });
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
-    route('AMR 본선 통로', [[24000, 34500], [80900, 34500], [99900, 34500], [101000, 34500], [132500, 34500]]);
-    route('AMR 오른쪽 세로 통로', [[132500, 34500], [132500, 29300], [132500, 18200]]); route('AMR 도포 배출', [[127400, 29300], [132500, 29300]]);
+    route('AMR 본선 통로', [[24000, 36000], [85500, 36000], [95500, 36000], [101000, 36000], [132500, 36000]]); // y 36 m: behind the carts at the 감마 조립 ends
+    route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, 29300], [132500, 18200]]); route('AMR 도포 배출', [[127400, 29300], [132500, 29300]]);
     route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 18200], [132500, 18200], [112500, 18200], [112500, 11000]]);
-    // 1 → 2 and 1-2 → 2: from the carts at the line's end up a spur to the main aisle, east to x 101 m and down to 2's inlet
-    route('AMR 1 대차', [[80900, 34500], [80900, 31100], [80900, 29600]]); route('AMR 1-2 대차', [[99900, 34500], [99900, 32800]]);
-    route('AMR 도포 투입', [[101000, 34500], [101000, 29300], [104600, 29300]]);
+    // 1 → 2 and 1-2 → 2: from the carts behind the line's end onto the main aisle, east to x 101 m and down to 2's inlet
+    route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [104600, 29300]]);
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST['plant-paste']}.inlet`, via: 'amr' });
     for (const [a, b] of [['plant-paste', 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
