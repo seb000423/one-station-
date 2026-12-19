@@ -121,12 +121,11 @@
      · the example process on the four example machines (설비 예시 1–4), where the user marked them (2026-12-19):
        1 감마 조립 in the 7th cell → 2 수동 페이스트 도포 right of the cells → 3 브레이징 투입 in the front right corner →
        4 감마 검사 in the first cell on the left;
-     · back row (y 35.5–49.5 m): seven batch vacuum furnaces with their control cabinets and loading tables, and a
-       continuous heat-treat line on the right;
-     · middle row (y 16–33.5 m): the other cells (machining, fastening, leak test, hand assembly, SMT, final inspection),
-       each a short line front → back on conveyors; a WIP area, two finished-goods areas on the right;
-     · left: raw-material storage and an incoming inspection cell, the electrical room in the back corner;
-     · right: the utility area (compressors and vertical air tanks);
+     · back row (y 35.5–49.5 m): 브레이징 구역 A (fixed-type furnaces), the vacuum-furnace area and 브레이징 구역 B
+       (continuous line), marked and named on the floor but left empty (no asset on the site yet);
+     · middle row (y 16–33.5 m): the other assembly lines, empty; a WIP area, two finished-goods areas on the right;
+     · left: raw-material storage and an empty incoming-inspection area, the electrical room in the back corner;
+     · right: four vacuum brazing furnaces with their support units and vertical air tanks;
      · front (y 6.2–15 m): walled office and support rooms along the front wall, the lobby beside them.
      Built with the edit API like any user edit. */
   function defaultFactory() {
@@ -143,56 +142,41 @@
     X('add_opening', { kind: 'shutter', name: '입고 셔터', position: [0, 29500], yaw: 90, params: { w: 4500, h: 4500 } });
     X('add_opening', { kind: 'shutter', name: '출고 셔터', position: [W, 17000], yaw: 90, params: { w: 4500, h: 4500 } });
     // yellow floor lines: one rectangle per area
-    const zone = (name, x0, y0, x1, y1) => X('add_marking', { kind: 'zone', name, polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], params: { variant: 'zone', length: x1 - x0, width: y1 - y0, line: 'yellow' } });
-    const lib = (id, name, x, y, yaw = 0) => X('place_machine', { ref: `lib:${id}@1`, name, position: [x, y], yaw });
+    // label = the area's name painted on the floor
+    const zone = (name, x0, y0, x1, y1, label) => X('add_marking', { kind: 'zone', name, polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], params: { variant: 'zone', length: x1 - x0, width: y1 - y0, line: 'yellow', ...(label ? { label: name } : {}) } });
     const block = (type, name, x, y, yaw = 0, params = {}) => X('add_block', { type, name, position: [x, y], yaw, params });
-    // back row: batch vacuum furnaces (two areas) and the brazing line
+    /* Only the four example machines (설비 예시 1–4) and the vacuum brazing furnaces they are made of are set up; the areas
+       of machines the site has no asset for stay empty, their floor lines kept (user 2026-12-19) */
+    // back row: 브레이징 구역 A (fixed-type brazing furnaces), the vacuum-furnace area, 브레이징 구역 B (the continuous line)
     zone('전기실', 400, 40000, 7600, 49600); block('distribution-panel', '수전·분전반', 4000, 46500, 180, { bays: 6 }); block('distribution-panel', '동력반', 4000, 42500, 180, { bays: 4 });
-    zone('열처리 구역 1', 8000, 35500, 49000, 49600); zone('열처리 구역 2', 50000, 35500, 95000, 49600);
-    const furnace = (i, cx) => { const id = lib('vacuum-brazing-furnace', `진공로 ${i}`, cx, 44500); block('control-cabinet', `진공로 ${i} 제어반`, cx - 3600, 47800); block('control-cabinet', `진공로 ${i} 전원반`, cx - 2700, 47800);
-      block('workbench', `진공로 ${i} 장입대`, cx, 39800, 0, { w: 2400, d: 1200 }); return id; };
-    [15000, 26500, 38000].forEach((x, i) => furnace(i + 1, x)); block('distribution-panel', '열처리 구역 1 동력반', 46000, 46500, 180, { bays: 3 });
-    [56000, 68000, 79500, 90000].forEach((x, i) => furnace(i + 4, x)); block('distribution-panel', '열처리 구역 2 동력반', 62000, 48500, 180, { bays: 2 });
-    zone('연속 열처리 라인', 95500, 35500, 132000, 49600);
-    const ht = [101000, 106500, 112000, 117500, 123000].map((x, i) => lib('heat-treat-furnace', `연속 열처리 ${i + 1}`, x, 42300, 0));
-    for (let i = 0; i + 1 < ht.length; i++) X('connect_flow', { from: `${ht[i]}.outlet`, to: `${ht[i + 1]}.inlet`, via: 'conveyor' });
-    // utility areas: compressors with vertical air tanks (right, behind the shipping shutter; front right, beside the lobby)
-    zone('유틸리티 (공압) 1', 133000, 18500, 151600, 49600);
-    [46000, 39500, 33000, 26500].forEach((y, i) => block('compressor', `컴프레서 ${i + 1}`, 139000, y, 0));
-    [45000, 37000, 29000].forEach((y, i) => block('compressor', `에어 탱크 ${i + 1}`, 147500, y, 0, { variant: 'tank' }));
-    // left: raw materials (pallet storage by the receiving shutter) and incoming inspection
+    zone('브레이징 구역 A', 8000, 35500, 49000, 49600, true); zone('진공로 구역', 50000, 35500, 95000, 49600); zone('브레이징 구역 B', 95500, 35500, 132000, 49600, true);
+    // right: four vacuum brazing furnaces, each with its support unit (the 진공 브레이징로 / 진공로 부대설비 objects of 설비 예시 3),
+    // turned 90° in a column, and the vertical air tanks beside them
+    zone('브레이징로 (4대)', 133000, 18500, 151600, 49600, true);
+    const BZ = builtins()['plant-brazing'].versions[1].nodes, part = nm => BZ.find(n => n.name === nm);
+    const fur = part('진공 브레이징로'), aux = part('진공로 부대설비');
+    [24000, 31500, 39000, 46500].forEach((y, i) => { for (const [n, x, label] of [[fur, 138000, `브레이징로 ${i + 1}`], [aux, 143600, `브레이징로 ${i + 1} 부대설비`]]) {
+      const params = Object.assign({}, n.params); delete params.tag; X('add_block', { type: 'model-part', name: label, position: [x, y, 0], yaw: 90, params }); } });
+    [27750, 35250, 42750].forEach((y, i) => block('compressor', `에어 탱크 ${i + 1}`, 148000, y, 0, { variant: 'tank' }));
+    // left: raw materials (pallet storage by the receiving shutter) and the incoming inspection area (empty)
     zone('자재 보관', 400, 6400, 15000, 26500);
     [10000, 16500, 23000].forEach((y, i) => X('add_storage', { kind: 'floor', name: `자재 평치 ${i + 1}`, position: [7700, y], params: { w: 11000, d: 4000 } }));
     zone('수입 검사', 400, 27000, 15000, 33500);
-    const inc = [lib('vision-inspection', '수입 검사 비전', 5000, 30200, 0), lib('manual-station', '수입 검사 작업대', 9500, 30200, 0)]; lib('leak-tester', '수입 검사 리크', 13000, 30200, 0);
-    // middle row: eight cells, each a short line from the front (y 19.5 m) to the back (y 30 m) on conveyors
-    const cells = [
-      ['4. 감마 검사', 18000, 30000, 'plant-inspection'],
-      ['가공 셀', 30500, 39500, [['handling-robot', '투입 로봇'], ['machining-center', '머시닝센터 1'], ['machining-center', '머시닝센터 2']]],
-      ['체결 셀', 40000, 46500, [['manual-station', '부품 세팅'], ['nutrunner', '너트러너'], ['manual-station', '체결 확인']]],
-      ['리크 검사 셀', 47000, 54500, [['leak-tester', '리크 테스터 1'], ['leak-tester', '리크 테스터 2'], ['vision-inspection', '외관 비전']]],
-      ['수작업 조립 셀', 55000, 63000, [['manual-station', '조립 1'], ['manual-station', '조립 2'], ['manual-station', '조립 3']]],
-      ['전장 조립 셀', 67500, 79500, [['smt-line', 'SMT 라인'], ['vision-inspection', 'AOI 검사']]],
-      ['1. 감마 조립', 80000, 91000, 'plant-assembly'],
-      ['최종 검사 셀', 91500, 99500, [['vision-inspection', '최종 비전'], ['leak-tester', '최종 리크'], ['manual-station', '포장']]],
-    ];
-    const LIBSIZE = id => (window.OneLibrary?.FACTORY?.[id]?.size) || [2000, 1500];
+    // middle row: eight cells; 4 감마 검사 and 1 감마 조립 in theirs, the other assembly lines left empty
+    const cells = [['4. 감마 검사', 18000, 30000, 'plant-inspection'], ['조립 라인 A', 30500, 39500], ['조립 라인 B', 40000, 46500], ['조립 라인 C', 47000, 54500],
+      ['조립 라인 D', 55000, 63000], ['조립 라인 E', 67500, 79500], ['1. 감마 조립', 80000, 91000, 'plant-assembly'], ['조립 라인 F', 91500, 99500]];
     const ST = {}, station = (id, x, y, yaw) => { const st = STATIONS.find(q => q.id === id), m = X('place_machine', { ref: `local:${id}@1`, name: st.name, position: [x, y], yaw }); explode(e, m); return ST[id] = m; };
-    for (const [name, x0, x1, ms] of cells) { zone(name, x0, 16000, x1, 33500); const cx = (x0 + x1) / 2;
-      if (typeof ms === 'string') { station(ms, cx, 24750, ms === 'plant-inspection' ? -90 : 90); continue; } // 설비 예시 1 · 4 turned along the cell: 1's outlet and 4's inlet on the main aisle
-      // turned 90°: each machine's inlet → outlet runs from the front of the cell to the back (+Y); 1 m conveyor between them
-      let y = 19500; const ids = ms.map(([id, nm]) => { const L = LIBSIZE(id)[0], m = lib(id, `${name} · ${nm}`, cx, y + L / 2, 90); y += L + 1000; return m; });
-      for (let i = 0; i + 1 < ids.length; i++) X('connect_flow', { from: `${ids[i]}.outlet`, to: `${ids[i + 1]}.inlet`, via: 'conveyor' });
-      block('control-cabinet', `${name} 제어반`, x0 + 1200, 30500); }
+    for (const [name, x0, x1, ms] of cells) { zone(name, x0, 16000, x1, 33500, !!ms);
+      if (ms) station(ms, (x0 + x1) / 2, 24750, ms === 'plant-inspection' ? -90 : 90); } // turned along the cell: 1's outlet and 4's inlet on the main aisle
     zone('재공 대기', 63500, 16000, 67000, 33500); X('add_storage', { kind: 'floor', name: '재공 평치', position: [65250, 25000], yaw: 90, params: { w: 9000, d: 2600 } });
     // right of the cells: 2 수동 페이스트 도포 (설비 예시 2), two finished-goods areas under it; 3 브레이징 투입 (설비 예시 3,
     // turned 180°: inlet on the right) in the front right corner. The work goes 1 조립 → 2 도포 → 3 브레이징 → 4 검사 (far
     // left) by AMR on drawn routes that keep to the aisles: the main aisle (y 34.5 m), the gap right of the last cell (x 100 m),
     // the corridor by the lobby (y 11 m), and on the right past the finished-goods areas (x 132.5 m, y 16.8 m)
-    zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500); station('plant-paste', 116000, 28800, 0);
+    zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500, true); station('plant-paste', 116000, 28800, 0);
     zone('완성품 대기 1', 100500, 16000, 116000, 24000); zone('완성품 대기 2', 116500, 16000, 132000, 24000);
     X('add_storage', { kind: 'floor', name: '완성품 평치 1', position: [108250, 20000], params: { w: 12000, d: 4000 } }); X('add_storage', { kind: 'floor', name: '완성품 평치 2', position: [124250, 20000], params: { w: 12000, d: 4000 } });
-    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800); station('plant-brazing', 131500, 11000, 180);
+    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, true); station('plant-brazing', 131500, 11000, 180);
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
     route('AMR 본선 통로', [[24000, 34500], [85500, 34500], [100000, 34500]]);
     route('AMR 서쪽 연결', [[100000, 34500], [100000, 28800], [100000, 11000], [113100, 11000]]); route('AMR 도포 투입', [[100000, 28800], [104800, 28800]]);
