@@ -1,4 +1,4 @@
-// Partner plant stations as built-in machines of the library (내 설비): every part of a station is its own 모델 객체 block
+// Partner plant stations as built-in machines of the library (설비 예시 1~4): every part of a station is its own 모델 객체 block
 // (js/one-library.js 'model-part'), so it can be moved, resized and timed one by one in Machine Builder. The machines are
 // built from js/plant-data.js on demand; a version the user saves goes next to the built-in v1 in localStorage.
 (() => {
