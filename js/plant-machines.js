@@ -177,23 +177,31 @@
     /* one naming rule for the floor and the tags (user 2026-12-19): each process machine is named like its area ("1. 감마 조립"), its
        tag code follows the process number (M01 … M04); objects tagged one by one are named by their area (브레이징 1–4 in 3,
        브레이징 C1–C4 in 구역 C) */
+    /* everything between the processes moves on carts (user 2026-12-19: no conveyors, 1 → 2 → 3 → 4 all by 대차): 32 parts a cart,
+       a lift AMR drives under the full cart and carries it (params.cartLoad on each machine a flow leaves; see 대차 운반 in
+       js/sim-build.js) — two carts per flow, eight in all, and two spare carts in 대차 대기 (ten carts) */
+    const CART_LOAD = 32;
     const ST = {}, station = (id, x, y, yaw, no, name, params) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw, ...(params ? { params } : {}) }); explode(e, m); if (no <= 4) ST[id] = m; return m; }; // ST = the process machines 1–4 (a copy keeps its own code)
     for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
       // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
       // its outlet at the front of the cell
-      if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name); }
+      if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name, ms === 'plant-assembly' ? { cartLoad: CART_LOAD } : undefined); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
     /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area (the AMRs from 1 and 1-2 come up to its inlet from the lane in
        front of the cells); 3 브레이징 투입 (설비 예시 3) in the front right corner, inlet on the left.
        2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east to x 132.5 m, down to y 16.5 m (between 2
        and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
        (y 34.5 m) and along it to 4's inlet at the far left */
-    zone('2. 수동 페이스트 도포', 100500, 17000, 132000, 23200, 'back'); station('plant-paste', 116000, 19800, 0, 2, '2. 수동 페이스트 도포');
+    zone('2. 수동 페이스트 도포', 100500, 17000, 132000, 23200, 'back'); station('plant-paste', 116000, 19800, 0, 2, '2. 수동 페이스트 도포', { cartLoad: CART_LOAD });
     /* 대차 대기 (user 2026-12-19, from the process figures the user gave: 32 products a cart, 10 carts): 제품 적재 대차 sized to
-       the example product (404 × 240 × 163 mm), 4 shelves of 2 × 4 — about 0.96 × 1.16 × 1.47 m; five loaded, five empty */
+       the example product (404 × 240 × 163 mm), 4 shelves of 2 × 4 — about 0.96 × 1.21 × 1.72 m, open underneath for the lift
+       AMR. Eight carts run in the simulation (two per flow); the two spare ones wait here, empty */
     zone('대차 대기', 101000, 24000, 132000, 33000, 'back');
-    for (let i = 0; i < 10; i++) block('cart', `대차 ${i + 1}`, 105000 + (i % 5) * 2600, i < 5 ? 26800 : 30400, 0, { variant: 'product', levels: 4, cols: 2, rows: 4, pw: 404, pd: 240, ph: 163, fill: i < 5 ? 32 : 0 });
-    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입');
+    for (let i = 0; i < 2; i++) block('cart', `대차 ${i + 9}`, 105000 + i * 2600, 28500, 0, { variant: 'product', levels: 4, cols: 2, rows: 4, pw: 404, pd: 240, ph: 163, fill: 0 });
+    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입', { cartLoad: CART_LOAD });
+    // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
+    // (장입 수량 320 = 10 carts × 32, from the user's process figures)
+    X('set_card', { id: ST['plant-brazing'], card: { cycle_time: Math.round(5400 / 320) } });
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
       .forEach((b, i) => { X('rename', { id: b.id, name: `브레이징 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true }); });

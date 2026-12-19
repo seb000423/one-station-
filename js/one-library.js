@@ -251,9 +251,10 @@
     wall(w, 0, d / 2, 0, office); wall(w, 0, -d / 2, 0, false); wall(d, -w / 2, 0, Math.PI / 2, false); wall(d, w / 2, 0, Math.PI / 2, office);
     bx(g, 'body', w, 0.06, d, 0, h); if (office) { for (let i = 0; i < Math.max(1, Math.floor(w / 2)); i++) bx(g, 'light', 1.2, 0.74, 0.6, -w / 2 + 1 + i * 2, 0, -d / 4); } else { bx(g, 'light', 1.8, 0.74, 0.9, 0, 0, 0); } return g; }
   /** 제품 적재 대차: shelves sized to the product (pw × pd × ph mm, default the example product 404 × 240 × 163), cols × rows
-      products a shelf, levels shelves — 2 × 4 × 4 = 32, the load of one cart; fill = how many are on it (from the bottom shelf) */
+      products a shelf, levels shelves — 2 × 4 × 4 = 32, the load of one cart; fill = how many are on it (from the bottom shelf);
+      open underneath (legs at the corners only, bottom shelf params.clear mm up, default 450) so a lift AMR drives under it */
   function productCart(p) { const g = new T.Group(), cols = Math.max(1, p.cols | 0 || 2), rows = Math.max(1, p.rows | 0 || 4), lv = Math.max(1, p.levels | 0 || 4);
-    const pw = mm(p.pw || 404), pd = mm(p.pd || 240), ph = mm(p.ph || 163), gap = 0.05, L = cols * pw + (cols + 1) * gap, W = rows * pd + (rows + 1) * gap, pitch = ph + 0.14, base = 0.2;
+    const pw = mm(p.pw || 404), pd = mm(p.pd || 240), ph = mm(p.ph || 163), gap = 0.05, L = cols * pw + (cols + 1) * gap, W = rows * pd + (rows + 1) * gap, pitch = ph + 0.14, base = p.clear != null ? mm(p.clear) : 0.45; // bottom shelf 0.45 m up: a lift AMR (0.4 m) drives under it
     const fill = p.fill == null ? cols * rows * lv : Math.max(0, p.fill | 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(g, 'rubber', 0.07, 0.05, sx * (L / 2 - 0.08), 0.07, sz * (W / 2 - 0.08), 'z');
     const H = base + lv * pitch + 0.05; legs(g, L, W, H, 0, 0.03);
