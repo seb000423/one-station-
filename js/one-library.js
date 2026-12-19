@@ -142,7 +142,8 @@
     build: p => conveyorShape(p.variant, mm(p.length), mm(p.w), mm(p.h)) });
   fdef('forklift', { name: '지게차·전동 지게차', group: 'logistics', grade: 2, kind: { cmd: 'add_mover', kind: 'forklift' }, why: '파렛트·무거운 자재 운반' });
   fdef('cart', { name: '대차·카트', group: 'logistics', grade: 2, kind: { cmd: 'add_block', type: 'cart' }, why: '사람이 밀고 다니는 부품 운반',
-    build: () => { const g = new T.Group(); for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(g, 'rubber', 0.06, 0.04, sx * 0.4, 0.06, sz * 0.25, 'z'); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.12); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.6); legs(g, 1.0, 0.6, 0.62, 0.02, 0.025); bx(g, 'frame', 0.03, 0.4, 0.6, -0.5, 0.62); return g; } });
+    params: { variant: 'basic' }, fields: [sel('variant', '종류', [['basic', '대차'], ['product', '제품 적재 대차 (선반)']]), num('levels', '선반 단', '단', 1, 1), num('cols', '선반당 가로 개수', '개', 1, 1), num('rows', '선반당 세로 개수', '개', 1, 1), num('fill', '실은 개수', '개', 1, 0)],
+    build: p => { if (p && p.variant === 'product') return productCart(p); const g = new T.Group(); for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(g, 'rubber', 0.06, 0.04, sx * 0.4, 0.06, sz * 0.25, 'z'); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.12); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.6); legs(g, 1.0, 0.6, 0.62, 0.02, 0.025); bx(g, 'frame', 0.03, 0.4, 0.6, -0.5, 0.62); return g; } });
   fdef('amr', { name: 'AMR·AGV·RGV', group: 'logistics', grade: 2, kind: { cmd: 'add_mover', kind: 'amr' }, why: '구역 사이 물류 자동 이동', params: { variant: 'amr' }, fields: [sel('variant', '종류', [['amr', 'AMR'], ['agv', 'AGV'], ['rgv', 'RGV (레일)']])] });
   // drawn point by point on the floor (Factory Builder); stored in factory.json nav.paths, AMRs drive along it in the simulation
   fdef('amr-route', { name: 'AMR 경로 (바닥에 점 찍어 그리기)', group: 'logistics', grade: 2, kind: { cmd: 'add_path', kind: 'amr' }, why: 'AMR이 다니는 길 · 시뮬레이션에서 AMR 한 대가 시작점과 끝점 사이를 자동으로 오갑니다 (닫힌 경로는 계속 돎) · 공정 흐름의 AMR도 이 경로망을 따라갑니다' });
@@ -249,6 +250,17 @@
     const wall = (L, x, z, ry, glass) => { const s = new T.Group(); s.position.set(x, 0, z); s.rotation.y = ry; g.add(s); bx(s, 'light', L, glass ? 1.0 : h, 0.1); if (glass) { bx(s, 'glass', L, h - 1.0, 0.03, 0, 1.0); bx(s, 'frame', L, 0.06, 0.1, 0, h - 0.06); } };
     wall(w, 0, d / 2, 0, office); wall(w, 0, -d / 2, 0, false); wall(d, -w / 2, 0, Math.PI / 2, false); wall(d, w / 2, 0, Math.PI / 2, office);
     bx(g, 'body', w, 0.06, d, 0, h); if (office) { for (let i = 0; i < Math.max(1, Math.floor(w / 2)); i++) bx(g, 'light', 1.2, 0.74, 0.6, -w / 2 + 1 + i * 2, 0, -d / 4); } else { bx(g, 'light', 1.8, 0.74, 0.9, 0, 0, 0); } return g; }
+  /** 제품 적재 대차: shelves sized to the product (pw × pd × ph mm, default the example product 404 × 240 × 163), cols × rows
+      products a shelf, levels shelves — 2 × 4 × 4 = 32, the load of one cart; fill = how many are on it (from the bottom shelf) */
+  function productCart(p) { const g = new T.Group(), cols = Math.max(1, p.cols | 0 || 2), rows = Math.max(1, p.rows | 0 || 4), lv = Math.max(1, p.levels | 0 || 4);
+    const pw = mm(p.pw || 404), pd = mm(p.pd || 240), ph = mm(p.ph || 163), gap = 0.05, L = cols * pw + (cols + 1) * gap, W = rows * pd + (rows + 1) * gap, pitch = ph + 0.14, base = 0.2;
+    const fill = p.fill == null ? cols * rows * lv : Math.max(0, p.fill | 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(g, 'rubber', 0.07, 0.05, sx * (L / 2 - 0.08), 0.07, sz * (W / 2 - 0.08), 'z');
+    const H = base + lv * pitch + 0.05; legs(g, L, W, H, 0, 0.03);
+    let n = 0; for (let l = 0; l < lv; l++) { const y = base + l * pitch; bx(g, 'body', L, 0.03, W, 0, y);
+      for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (n++ < fill) bx(g, 'steel', pw * 0.98, ph, pd * 0.98, -L / 2 + gap + pw / 2 + c * (pw + gap), y + 0.03, -W / 2 + gap + pd / 2 + r * (pd + gap)); }
+    bx(g, 'frame', 0.03, 0.03, W, -L / 2 - 0.12, H - 0.25); for (const sz of [-1, 1]) bx(g, 'frame', 0.14, 0.03, 0.03, -L / 2 - 0.06, H - 0.25, sz * (W / 2 - 0.05)); // push handle
+    return g; }
   function cabinet(w, d, h) { const g = new T.Group(); cabinetAt(g, 0, w, d, h); return g; }
   function cabinetAt(g, x, w, d, h) { bx(g, 'frame', w, 0.1, d, x); bx(g, 'light', w, h - 0.1, d, x, 0.1); bx(g, 'body', 0.01, h * 0.7, 0.02, x + w * 0.3, h * 0.2, d / 2 + 0.01); bx(g, 'dark', w * 0.5, 0.25, 0.01, x, h * 0.7, d / 2 + 0.005); }
   function opPanel() { const g = new T.Group(); opPanelAt(g, 0, 0, 0); return g; }
