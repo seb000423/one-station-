@@ -189,6 +189,10 @@
        and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
        (y 34.5 m) and along it to 4's inlet at the far left */
     zone('2. 수동 페이스트 도포', 100500, 17000, 132000, 23200, 'back'); station('plant-paste', 116000, 19800, 0, 2, '2. 수동 페이스트 도포');
+    /* 대차 대기 (user 2026-12-19, from the process figures the user gave: 32 products a cart, 10 carts): 제품 적재 대차 sized to
+       the example product (404 × 240 × 163 mm), 4 shelves of 2 × 4 — about 0.96 × 1.16 × 1.47 m; five loaded, five empty */
+    zone('대차 대기', 101000, 24000, 132000, 33000, 'back');
+    for (let i = 0; i < 10; i++) block('cart', `대차 ${i + 1}`, 105000 + (i % 5) * 2600, i < 5 ? 26800 : 30400, 0, { variant: 'product', levels: 4, cols: 2, rows: 4, pw: 404, pd: 240, ph: 163, fill: i < 5 ? 32 : 0 });
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입');
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
