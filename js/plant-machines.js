@@ -180,20 +180,20 @@
       if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
     /* 조립 라인 F (user 2026-12-19: "build it from our 1 감마 조립", redone after the user's photo of the line): made only of
-       감마 조립's own objects (설비 예시 1), laid out like the line in the photo — one long enclosed cell (감마 조립's cell base,
-       shortened to 14 m and narrowed to 6 m) with three handling robots inside (painted blue, as in the photo), a jig
+       objects of our example machines (감마 조립, the robots from 감마 검사), laid out like the line in the photo — one long enclosed cell (감마 조립's cell base,
+       shortened to 14 m and narrowed to 6 m) with three of 감마 검사's blue robots inside (as in the photo), a jig
        beside each and two trays at the front, and along its right edge the red weld
        power units and the round air filters taking turns, four of each; the operator monitor at the front end. Static objects
        (no program yet). It stands back from the front 3 m of the cell, where the conveyor from 1 to 2 runs past. */
-    { const AS = builtins()['plant-assembly'].versions[1].nodes, at = nm => AS.find(n => n.params.node === nm);
+    { const AS = ['plant-assembly', 'plant-inspection'].flatMap(id => builtins()[id].versions[1].nodes), at = nm => AS.find(n => n.params.node === nm);
       const put = (nm, x, y, z, label, yaw = -90, size) => { const n = at(nm); if (!n) return; const params = Object.assign({}, n.params); delete params.tag; delete params.nest;
         if (size) Object.assign(params, size);
         X('add_block', { type: 'model-part', name: `조립 라인 F · ${label}`, position: [x, y, z], yaw, params }); };
       const CX = 94800, CY = 26300, LEN = 14000, WID = 6000;
       put('P_base', CX, CY, 0, '셀 베이스', -90, { w: LEN, d: WID });
-      // inside, one per section of the enclosure: a handling robot painted blue (as in the photo) with a jig and its guard plate
-      // beside it; two trays at the front
-      [-4700, 0, 4700].forEach((dy, i) => { put('P_Fanuc_M_20IA', CX - 900, CY + dy, 367, `로봇 ${i + 1}`, 0, { tint: '#2f6fd6' });
+      // inside, one per section of the enclosure: the blue robot of 4 감마 검사 (설비 예시 4, as in the photo) with a jig and its
+      // guard plate beside it; two trays at the front
+      [-4700, 0, 4700].forEach((dy, i) => { put('P_OP90_robot', CX - 900, CY + dy, 6, `로봇 ${i + 1}`, 0);
         put('P_JIG01', CX + 1700, CY + dy, 1425, `지그 ${i + 1}`); put('P_Cube', CX + 1700, CY + dy - 700, 1372, `가림판 ${i + 1}`); });
       [-1500, 1000].forEach((dx, i) => put('P_tray_Blue_3', CX + dx, CY - LEN / 2 + 900, 2324, `트레이 ${i + 1}`));
       // the right edge, just outside the enclosure: weld power unit, then air filter, four times
