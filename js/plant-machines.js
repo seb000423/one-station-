@@ -123,7 +123,7 @@
        4 감마 검사 in the first cell on the left;
      · back row (y 36.8–49.5 m): 브레이징 구역 A (fixed-type furnaces) and 브레이징 구역 B, marked and named on the floor,
        and the continuous-line area on the right, all left empty (no asset on the site yet);
-     · middle row (y 16–33.5 m): the other assembly lines, a WIP area, two finished-goods areas on the right;
+     · middle row (y 16–33.5 m): the other assembly lines, a WIP area;
      · left: raw-material storage, incoming inspection, the electrical room in the back corner;
      · right: four vacuum brazing furnaces with their support units and vertical air tanks;
      · front (y 6.2–15 m): walled office and support rooms along the front wall, the lobby beside them.
@@ -176,14 +176,13 @@
     for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
       if (ms) station(ms, (x0 + x1) / 2, 24750, ms === 'plant-inspection' ? -90 : 90, no, name); } // turned along the cell: 1's outlet and 4's inlet on the main aisle
     zone('재공 대기', 63500, 16000, 67000, 33500);
-    // right of the cells: 2 수동 페이스트 도포 (설비 예시 2), two finished-goods areas under it; 3 브레이징 투입 (설비 예시 3,
+    // right of the cells: 2 수동 페이스트 도포 (설비 예시 2), 3 브레이징 투입 (설비 예시 3,
     // turned 180°: inlet on the right) in the front right corner. 1 조립 hands its parts to 2 도포 on a conveyor along the
     // back edge of the cells (1's outlet sits on the main aisle, 2 is set high in its area so the belt runs nearly straight over
     // the empty cell between); 2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east and down past
     // the finished-goods areas (x 132.5 m, y 16.8 m) to 3's inlet; from 3's outlet by the lobby up the gap left of the
     // finished goods (x 112.5 m), east, up x 132.5 m to the main aisle (y 34.5 m) and along it to 4's inlet at the far left
     zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500, 'back'); station('plant-paste', 116000, 30800, 0, 2, '2. 수동 페이스트 도포');
-    zone('완성품 대기 1', 100500, 17400, 116000, 24000); zone('완성품 대기 2', 116500, 17400, 132000, 24000);
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 180, 3, '3. 브레이징 투입');
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
