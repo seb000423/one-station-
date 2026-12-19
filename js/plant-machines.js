@@ -142,11 +142,10 @@
     X('add_opening', { kind: 'shutter', name: '입고 셔터', position: [0, 29500], yaw: 90, params: { w: 4500, h: 4500 } });
     X('add_opening', { kind: 'shutter', name: '출고 셔터', position: [W, 17000], yaw: 90, params: { w: 4500, h: 4500 } });
     // yellow floor lines: one rectangle per area
-    /* 구역 표기 규칙 (user 2026-12-19, one rule for every area): the name plate is painted on the floor just outside the area's
-       yellow line, on the side that faces the aisle ('front' = toward the office side, 'back' = toward the back wall), left-
-       aligned with the area's left end; one size for every plate (1.4 m high), however big the area. The main aisle between
-       the back row and the cells is 3.3 m so the plates of both rows fit in it side by side. Areas without a plate
-       keep their line only. Machines wear their name tag (code + the same name) above them. */
+    /* 구역 표기 규칙 (user 2026-12-19, one rule for every area): an area's name is a tag the same size on screen as the
+       machines' tags, at any zoom: pinned just outside the area's yellow line on the side that faces the aisle ('front' =
+       toward the office side, 'back' = toward the back wall), at the area's left end. Areas without a name keep their line
+       only. Machines wear their tag (code + the same name as their area) above them. */
     const zone = (name, x0, y0, x1, y1, side) => X('add_marking', { kind: 'zone', name, polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], params: { variant: 'zone', length: x1 - x0, width: y1 - y0, line: 'yellow', ...(side ? { label: name, labelSide: side } : {}) } });
     const block = (type, name, x, y, yaw = 0, params = {}) => X('add_block', { type, name, position: [x, y], yaw, params });
     /* Only the four example machines (설비 예시 1–4) and the vacuum brazing furnaces they are made of are set up; the areas
