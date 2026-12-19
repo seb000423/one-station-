@@ -1771,9 +1771,13 @@
     return null; }
   /* 구역 표기 규칙: an area's name (params.label of a 구역 marking) is a tag like the machines' — the same size on screen at any
      zoom — pinned just outside the area's line on its aisle side (params.labelSide 'front' / 'back'), at the area's left end */
-  function zoneAnchor(id) { const m = tab === 'factory' && ED.factory.doc.markings.find(x => x.id === id); if (!m || !m.params?.label || !m.polygon) return null;
-    const xs = m.polygon.map(q => q[0]), ys = m.polygon.map(q => q[1]), back = m.params.labelSide === 'back';
-    return Object.assign([Math.min(...xs) + 200, back ? Math.max(...ys) + 600 : Math.min(...ys) - 600, 0], { label: String(m.params.label) }); }
+
+  /** where an area's name tag sits (구역 표기 규칙): just outside its line on params.labelSide, at its left end — from the marking's
+      own position, turn and size (params.length / width), so the tag follows when the area is moved, turned or resized */
+  const zoneLabelAt = m => { const p = m.transform.position, a = (m.transform.rotation?.[2] || 0) * Math.PI / 180, L = +m.params.length || 0, W = +m.params.width || 0;
+    const lx = -L / 2 + 200, ly = m.params.labelSide === 'back' ? W / 2 + 600 : -W / 2 - 600; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
+  function zoneAnchor(id) { const m = tab === 'factory' && ED.factory.doc.markings.find(x => x.id === id); if (!m || !m.params?.label) return null;
+    return Object.assign(zoneLabelAt(m), { label: String(m.params.label) }); }
   function drawLabels() {
     const r = renderer.domElement.getBoundingClientRect(), want = new Set(), sels = new Set(selIds());
     const live = tab === 'machine' && mode === 'run' && !xray;
