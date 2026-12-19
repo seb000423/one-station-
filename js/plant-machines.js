@@ -127,7 +127,7 @@
      · left: raw-material storage, incoming inspection, the electrical room in the back corner;
      · right: four vacuum brazing furnaces with their support units and vertical air tanks;
      · front (y 6.2–12 m): walled office and support rooms along the front wall, a 2.4 m walkway in front of them (y 12.1–14.5 m),
-       a 1 m conveyor lane (y 15–16 m) before the cells,
+       a 1 m AMR lane (y 15–16 m) before the cells,
        the lobby beside them.
      Only the example machines and the brazing furnaces are set up: every other area (rooms included) is left empty, its
      walls and yellow line kept (user 2026-12-19).
@@ -170,8 +170,8 @@
     zone('수입 검사', 400, 27000, 15000, 33500);
     // middle row: eight cells; 4 감마 검사 and 1 감마 조립 in theirs, the other assembly lines left empty
     /* 1-2 감마 조립 (user 2026-12-19): a second copy of 감마 조립 in the cell right of 1 (where 조립 라인 F was), same turn,
-       running its own program; not linked to 2 yet. 1's conveyor to 2 runs in the 1 m lane between the walkway and the cells
-       (params.outConveyor), past the front of 1-2, then up the gap right of it to 2's inlet. */
+       running its own program. No conveyors (user 2026-12-19): 1 and 1-2 both hand their parts to 2 by AMR (the lift AMR that carries
+       the carts), out of the front of the cells into the 1 m AMR lane before them (routes below). */
     const cells = [['4. 감마 검사', 18000, 30000, 'plant-inspection', 4], ['조립 라인 A', 30500, 39500], ['조립 라인 B', 40000, 46500], ['조립 라인 C', 47000, 54500],
       ['조립 라인 D', 55000, 63000], ['조립 라인 E', 67500, 79500], ['1. 감마 조립', 80000, 91000, 'plant-assembly', 1], ['1-2. 감마 조립', 91500, 99500, 'plant-assembly', 5]];
     /* one naming rule for the floor and the tags (user 2026-12-19): each process machine is named like its area ("1. 감마 조립"), its
@@ -181,10 +181,10 @@
     for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
       // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
       // its outlet at the front of the cell
-      if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name, no === 1 ? { outConveyor: [[85500, 15400], [101000, 15400], [101000, 19800]] } : undefined); }
+      if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
-    /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area (1's conveyor comes up to its inlet from the lane in front
-       of the cells); 3 브레이징 투입 (설비 예시 3) in the front right corner, inlet on the left.
+    /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area (the AMRs from 1 and 1-2 come up to its inlet from the lane in
+       front of the cells); 3 브레이징 투입 (설비 예시 3) in the front right corner, inlet on the left.
        2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east to x 132.5 m, down to y 16.5 m (between 2
        and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
        (y 34.5 m) and along it to 4's inlet at the far left */
@@ -198,10 +198,14 @@
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
       .forEach((b, i) => { X('rename', { id: b.id, name: `브레이징 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true }); });
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
-    route('AMR 본선 통로', [[24000, 34500], [132500, 34500]]);
+    route('AMR 본선 통로', [[24000, 34500], [80600, 34500], [101000, 34500], [132500, 34500]]);
     route('AMR 오른쪽 세로 통로', [[132500, 34500], [132500, 19800], [132500, 16500]]); route('AMR 도포 배출', [[127400, 19800], [132500, 19800]]);
     route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 16500], [132500, 16500], [112500, 16500], [112500, 11000]]);
-    X('connect_flow', { from: `${ST['plant-assembly']}.outlet`, to: `${ST['plant-paste']}.inlet`, via: 'conveyor' });
+    // 1 → 2: out of 1 at the front, along the lane, up the gap left of 1 (x 80.6 m) to the main aisle, east to x 101 m and down
+    // to 2's inlet; 1-2 → 2: out at the front, along the lane to x 101 m and up to 2's inlet. Each AMR waits on its own spur.
+    route('AMR 1 출구', [[85500, 15300], [80600, 15300], [80600, 34500]]); route('AMR 1-2 출구', [[95500, 15300], [101000, 15300], [101000, 19800]]);
+    route('AMR 도포 투입', [[101000, 34500], [101000, 19800], [104600, 19800]]);
+    for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST['plant-paste']}.inlet`, via: 'amr' });
     for (const [a, b] of [['plant-paste', 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
     const rooms = [['생산 관리실', 18000, 33300], ['품질 관리실', 33300, 42800], ['탈의실', 42800, 48300], ['화장실', 48300, 54600],
