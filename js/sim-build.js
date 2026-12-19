@@ -135,7 +135,7 @@
 
   // links: one per flow, with what carries the part
   const links = [];
-  const CART = { L: 958, W: 1210, base: 450, pitch: 303 }, cartSpotsAt = new Map(); // 대차 운반: cart size (mm); machine id → flows already setting carts down by its inlet
+  const CART = { L: 958, W: 1210, base: 450, pitch: 303 }, cartSpotsAt = new Map(), allCarts = []; // 대차 운반: cart size (mm); machine id → flows already setting carts down by its inlet
   const VIA = { conveyor: '컨베이어', amr: 'AMR', forklift: '지게차', worker: '작업자' };
   const movers = items.filter(it => it.path === 'movers'), usedMover = new Set();
   /* a cell with its own program feeds the line (TC-001 #158): a flow drawn from it (예시: 1 조립 → 2 도포) gets a conveyor,
@@ -208,7 +208,7 @@
   function setupCarts(k, cap) { const side = [-k.to.P.dir[1], k.to.P.dir[0]], n = cartSpotsAt.get(k.to.id) || 0; cartSpotsAt.set(k.to.id, n + 1);
     const by = m => [k.drop[0] + side[0] * 1400 * m, k.drop[1] + side[1] * 1400 * m]; // each flow into the same machine gets its own two spots, side by side
     k.cap = cap; k.spots = { P: k.pick.slice(), D: by(2 * n), D2: by(2 * n + 1) };
-    const mk = spot => { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }); root.add(g); const cart = { g, spot, at: k.spots[spot].slice(), z: 0, parts: [] }; placeCart(cart); return cart; };
+    const mk = spot => { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }); root.add(g); const cart = { g, spot, at: k.spots[spot].slice(), z: 0, parts: [], cap }; allCarts.push(cart); placeCart(cart); return cart; };
     k.carts = [mk('P'), mk('D')]; k.car.state = 'wait'; k.car.p = k.pick.slice(); placeCar(k.car); }
   function cartStep(k, dt) { const c = k.car, at = s => k.carts.find(x => x.spot === s);
     // the part waiting at the outlet goes onto the cart at P
@@ -415,9 +415,13 @@
   for (const m of fdoc.markings || []) if (m.params?.label) {
     const el = document.createElement('div'); el.className = 'tag zone'; el.textContent = m.params.label; mine.push(el); tags.appendChild(el);
     zoneTags.push({ el, p: SC.toS(zoneLabelAt(m)) }); }
+  // 대차 적재 수량 (user 2026-12-19): each cart in a cart flow wears a tag counting what is on it, 1/32 … 32/32
+  const cartTags = allCarts.map(ct => { const el = document.createElement('div'); el.className = 'tag'; mine.push(el); tags.appendChild(el); return { ct, el }; });
   // blocks that wear a name tag like a machine (params.ticket), with a grey dot: they are not run as machines
   for (const b of fdoc.blocks || []) if (b.params?.ticket) { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--dim)"></i>${esc(b.name)}`; mine.push(el); tags.appendChild(el); els.push({ x: { it: { id: b.id } }, el, s: null }); }
   const updateTags = () => { const rc = $('c').getBoundingClientRect();
+    for (const { ct, el } of cartTags) { v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700])).project(camera); el.style.display = Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
+      el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; const t = `대차 ${ct.parts.length}/${ct.cap}`; if (el.textContent !== t) el.textContent = t; }
     for (const z of zoneTags) { v3.copy(z.p).project(camera); z.el.style.display = Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; z.el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; }
     for (const { x, el, s } of els) { const o = objs.get(x.it.id)?.o; if (!o) continue; box.setFromObject(o); box.getCenter(v3); v3.y = box.max.y + 0.1; v3.project(camera);
     el.style.display = Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px';
