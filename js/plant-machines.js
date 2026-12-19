@@ -174,24 +174,40 @@
        tag code follows the process number (M01 … M04); objects tagged one by one are named by their area (브레이징 1–4 in 3,
        브레이징 C1–C4 in 구역 C) */
     const ST = {}, station = (id, x, y, yaw, no, name) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw }); explode(e, m); return ST[id] = m; };
-    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
-      if (ms) station(ms, (x0 + x1) / 2, 24750, ms === 'plant-inspection' ? -90 : 90, no, name); } // turned along the cell: 1's outlet and 4's inlet on the main aisle
+    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms || name === '조립 라인 F' ? 'back' : null);
+      // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
+      // its outlet at the front of the cell
+      if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
-    // right of the cells: 2 수동 페이스트 도포 (설비 예시 2), 3 브레이징 투입 (설비 예시 3,
-    // turned 180°: inlet on the right) in the front right corner. 1 조립 hands its parts to 2 도포 on a conveyor along the
-    // back edge of the cells (1's outlet sits on the main aisle, 2 is set high in its area so the belt runs nearly straight over
-    // the empty cell between); 2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east and down past
-    // the finished-goods areas (x 132.5 m, y 16.8 m) to 3's inlet; from 3's outlet by the lobby up the gap left of the
-    // finished goods (x 112.5 m), east, up x 132.5 m to the main aisle (y 34.5 m) and along it to 4's inlet at the far left
-    zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500, 'back'); station('plant-paste', 116000, 30800, 0, 2, '2. 수동 페이스트 도포');
-    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 180, 3, '3. 브레이징 투입');
+    /* 조립 라인 F (user 2026-12-19: "build it from our 1 감마 조립"): a second line composed of 감마 조립's own objects (설비 예시 1),
+       laid out like the photo the user sent — four weld modules one after another along the cell (each: the weld robot, its two
+       jigs with their guard plates, the weld power unit behind), the input tray stack at the back end and the operator monitors
+       at the front end. Static objects (no program yet); turned like 1 감마 조립. Kept clear of the front 3.5 m of the cell,
+       where the conveyor from 1 to 2 runs past. */
+    { const AS = builtins()['plant-assembly'].versions[1].nodes, at = nm => AS.find(n => n.params.node === nm), C0 = [95500, 26300], yaw = -90, ra = yaw * Math.PI / 180;
+      const put = (nm, lx, ly, z, label) => { const n = at(nm); if (!n) return; const params = Object.assign({}, n.params); delete params.tag; delete params.nest;
+        X('add_block', { type: 'model-part', name: `조립 라인 F · ${label || n.name}`, position: [C0[0] + lx * Math.cos(ra) - ly * Math.sin(ra), C0[1] + lx * Math.sin(ra) + ly * Math.cos(ra), z], yaw, params }); };
+      [-5100, -1700, 1700, 5100].forEach((rx, i) => { const k = i + 1;
+        put(i % 2 ? 'P_OTC_fd_v8_2' : 'P_OTC_fd_v8', rx, -942, 732, `용접 로봇 ${k}`);
+        put('P_JIG01', rx - 716, 1565, 1425, `지그 ${k}-1`); put('P_JIG02', rx + 783, 1565, 1425, `지그 ${k}-2`);
+        put('P_Cube', rx - 716, 1232, 1372, `가림판 ${k}-1`); put('P_Cube_2', rx + 783, 1232, 1372, `가림판 ${k}-2`);
+        put('P_cmt_plate', rx - 1243, -1745, 2, `용접 전원 ${k}`); put('P_sign', rx, 1958, 2600, `경광등 ${k}`); });
+      ['P_C6_Tray', 'P_C6_Tray_2', 'P_C6_Tray_3', 'P_C6_Tray_4', 'P_C6_Tray_5'].forEach((nm, i) => put(nm, 6400, 900, [2004, 1683, 1370, 1057, 738][i] - 700, `투입 트레이 ${i + 1}`));
+      put('P_monitor03', -6500, -1004, 1147, '모니터'); }
+    /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area, so the conveyor from 1's outlet (front of its cell) runs
+       nearly straight past the front of 조립 라인 F; 3 브레이징 투입 (설비 예시 3) in the front right corner, inlet on the left.
+       2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east to x 132.5 m, down to y 16.5 m (between 2
+       and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
+       (y 34.5 m) and along it to 4's inlet at the far left */
+    zone('2. 수동 페이스트 도포', 100500, 17000, 132000, 23200, 'back'); station('plant-paste', 116000, 19800, 0, 2, '2. 수동 페이스트 도포');
+    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입');
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
       .forEach((b, i) => { X('rename', { id: b.id, name: `브레이징 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true }); });
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
-    route('AMR 본선 통로', [[24000, 34500], [85500, 34500], [132500, 34500]]);
-    route('AMR 동쪽 연결', [[132500, 34500], [132500, 30800], [132500, 16800], [150500, 16800], [150500, 11000]]); route('AMR 도포 배출', [[127400, 30800], [132500, 30800]]);
-    route('AMR 로비 옆 연결', [[112500, 11000], [112500, 16800], [132500, 16800]]);
+    route('AMR 본선 통로', [[24000, 34500], [132500, 34500]]);
+    route('AMR 오른쪽 세로 통로', [[132500, 34500], [132500, 19800], [132500, 16500]]); route('AMR 도포 배출', [[127400, 19800], [132500, 19800]]);
+    route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 16500], [132500, 16500], [112500, 16500], [112500, 11000]]);
     X('connect_flow', { from: `${ST['plant-assembly']}.outlet`, to: `${ST['plant-paste']}.inlet`, via: 'conveyor' });
     for (const [a, b] of [['plant-paste', 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
