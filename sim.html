@@ -50,6 +50,15 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:0}
 .flow p{margin:7px 0 0;font-family:var(--mono);font-size:11.5px;color:#a7a39a}
 .bnlabel{position:absolute;transform:translate(6px,-50%);font-family:var(--mono);font-size:11px;color:#ffae42;border:1px solid rgba(255,174,66,.6);background:rgba(15,16,18,.8);padding:2px 7px;border-radius:2px;pointer-events:none;white-space:nowrap}
 #loading{position:absolute;inset:0;display:grid;place-items:center;background:#000;font-family:var(--mono);color:var(--mute);letter-spacing:.1em}
+#loading.picker{font-family:var(--sans);letter-spacing:0;color:var(--fg);overflow:auto;align-items:start;padding:40px 16px}
+.pick{width:min(640px,100%)}.pick h2{font-family:var(--sans);letter-spacing:0;text-transform:none;color:var(--fg);font-weight:600;font-size:17px;margin:0 0 14px;display:flex;justify-content:flex-start;align-items:baseline;gap:10px}.pick h2 small{font-family:var(--mono);font-size:12px;color:var(--mute);font-weight:400}
+.pick ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pick li{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.pick li.hi{border-color:var(--accent)}.pick .go{flex:1;min-width:0;text-align:left;background:none;border:0;cursor:pointer;display:grid;gap:3px;padding:2px 4px}
+.pick .go b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick .go span{font-family:var(--mono);font-size:11.5px;color:var(--mute)}
+.pick .ic{background:none;border:1px solid transparent;color:var(--mute);cursor:pointer;font-size:14px;padding:4px 7px;border-radius:3px}.pick .ic:hover{border-color:var(--line);color:var(--fg)}
+.pnote{color:var(--mute);line-height:1.7;margin:0 0 14px}.pnote b{color:var(--fg)}.pacts{margin-top:16px}
+#bList{margin-left:-6px}
+main.picking{grid-template-columns:1fr}main.picking>aside{display:none}
 .views{position:absolute;top:12px;left:12px;display:flex;gap:4px;flex-wrap:wrap}
 .chip{background:rgba(10,10,11,.85);border:1px solid var(--line);border-radius:3px;padding:4px 9px;font-size:12px;cursor:pointer}
 .chip:hover{border-color:var(--accent)}
@@ -260,11 +269,11 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="js/one-stage.js"></script>
 <script>
-// the factory laid out in ONE BUILDER (js/sim-build.js); with none saved yet, the default partner plant line.
+// a simulation saved in ONE BUILDER (js/sim-saves.js), picked from the saved list and run by js/sim-build.js.
 // The old welding-module demo line (sim-run / sim-lab) is gone.
 (() => {
   // ?vr=<6 digits>: this is the headset following a desktop (js/sim-link.js): its ONE BUILDER data arrives first
-  const list = ['sim-link', 'one-twin', 'one-library', 'plant-data', 'plant-machines', 'one-scene', 'one-run', 'sim-build', 'sim-lab', 'sim-vr'];
+  const list = ['sim-link', 'one-twin', 'one-library', 'plant-data', 'plant-machines', 'one-scene', 'one-run', 'sim-saves', 'sim-build', 'sim-lab', 'sim-vr'];
   // /vr (the headset, no code): connect to the PC that is waiting with 'VR 연결'
   const vr = new URLSearchParams(location.search).get('vr'), loading = document.getElementById('loading');
   const follow = /^\d{6}$/.test(vr || '') || location.pathname.replace(/\/$/, '') === '/vr';
