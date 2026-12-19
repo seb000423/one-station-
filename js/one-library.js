@@ -253,7 +253,8 @@
   /** 제품 적재 대차: shelves sized to the product (pw × pd × ph mm, default the example product 404 × 240 × 163), cols × rows
       products a shelf, levels shelves — 2 × 4 × 4 = 32, the load of one cart; fill = how many are on it (from the bottom shelf);
       open underneath (legs at the corners only, bottom shelf params.clear mm up, default 450) so a lift AMR drives under it;
-      with two columns the middle is closed by a panel and products go in from both long sides, one column each */
+      with two columns the middle is closed by a panel and products go in from both long sides, one column each; the two
+      ends are closed and partitions split each shelf into one pocket per product (user 2026-12-19) */
   function productCart(p) { const g = new T.Group(), cols = Math.max(1, p.cols | 0 || 2), rows = Math.max(1, p.rows | 0 || 4), lv = Math.max(1, p.levels | 0 || 4);
     const pw = mm(p.pw || 404), pd = mm(p.pd || 240), ph = mm(p.ph || 163), gap = 0.05, L = cols * pw + (cols + 1) * gap, W = rows * pd + (rows + 1) * gap, pitch = ph + 0.14, base = p.clear != null ? mm(p.clear) : 0.45; // bottom shelf 0.45 m up: a lift AMR (0.4 m) drives under it
     const fill = p.fill == null ? cols * rows * lv : Math.max(0, p.fill | 0);
@@ -261,6 +262,9 @@
     const H = base + lv * pitch + 0.05; legs(g, L, W, H, 0, 0.03);
     // closed down the middle (user 2026-12-19): a panel between the two columns, so each side is loaded from its own face
     if (cols === 2) { bx(g, 'body', 0.02, H - base, W, 0, base); bx(g, 'frame', 0.06, 0.04, W, 0, H - 0.04); }
+    // closed at both ends, and a partition between every two rows: each product has its own pocket, filled from the open long side
+    for (const sz of [-1, 1]) bx(g, 'body', L, H - base, 0.02, 0, base, sz * (W / 2 - 0.01));
+    for (let r = 1; r < rows; r++) bx(g, 'light', L, H - base - 0.05, 0.012, 0, base, -W / 2 + r * (pd + gap) + gap / 2);
     let n = 0; for (let l = 0; l < lv; l++) { const y = base + l * pitch; bx(g, 'body', L, 0.03, W, 0, y);
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (n++ < fill) bx(g, 'steel', pw * 0.98, ph, pd * 0.98, -L / 2 + gap + pw / 2 + c * (pw + gap), y + 0.03, -W / 2 + gap + pd / 2 + r * (pd + gap)); }
     bx(g, 'frame', 0.03, 0.03, W, -L / 2 - 0.12, H - 0.25); for (const sz of [-1, 1]) bx(g, 'frame', 0.14, 0.03, 0.03, -L / 2 - 0.06, H - 0.25, sz * (W / 2 - 0.05)); // push handle
