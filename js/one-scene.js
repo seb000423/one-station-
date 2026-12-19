@@ -1,5 +1,5 @@
 // ONE scene: turns a factory.json (and the machines saved in Machine Builder) into three.js objects.
-// Shared by ONE BUILDER (build.html) and ONE SIMULATION (sim.html?src=build) so both show the same thing.
+// Shared by ONE BUILDER (build.html) and ONE SIMULATION (sim.html) so both show the same thing.
 // Needs window.THREE, window.OneTwin (schema) and window.OneLibrary.
 (() => {
   'use strict';

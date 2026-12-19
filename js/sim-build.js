@@ -1,5 +1,6 @@
-// ONE SIMULATION, ?src=build: opens the factory laid out in ONE BUILDER (Factory Builder) with the machines saved in
-// Machine Builder, on the same stage as the demo line, and runs it.
+// ONE SIMULATION, ?sim=<id>: runs a simulation saved in ONE BUILDER (「▶ 시뮬레이션 저장」, js/sim-saves.js): the factory
+// laid out in Factory Builder with the machines saved in Machine Builder, as they were when saved. Without an id it
+// shows the saved list to pick from.
 // Each machine works from its card (cycle time, yield). Parts follow the process flows drawn in Factory Builder:
 // they ride through a machine along its own route (its conveyors), leave at its outlet and are carried to the next
 // inlet by what the flow names (conveyor, AMR, forklift, worker). Nothing teleports: every part is one object from
@@ -9,20 +10,23 @@
   const $ = id => document.getElementById(id), T = window.THREE, L = window.OneLibrary;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // the factory as ONE BUILDER keeps it (both builders open empty; Factory Builder's 예시 공정 불러오기 opens the partner plant line)
-  // a stored factory that is still an older copy of the example (before .plant5) is replaced by the current example
-  const P = window.OnePlant, saved = read('one.build.factory'), oldEx = saved && P && ['예시 공정 · 감마 라인', '감마 라인 (협력사 설비)'].includes(saved.meta?.name) && !read('one.build.factory.plant5');
+  /* 저장한 시뮬레이션을 고른 것만 돌립니다 (ONE BUILDER 「▶ 시뮬레이션 저장」, js/sim-saves.js): ?sim=<id>.
+     id가 없으면 저장 목록을 보여 주고 고르기를 기다립니다. VR 헤드셋(/vr, ?vr=코드)은 데스크톱이 연 저장본을 엽니다. */
+  const SV = window.OneSimSaves, qs = new URLSearchParams(location.search), vrFollow = /^\d{6}$/.test(qs.get('vr') || '') || location.pathname.replace(/\/$/, '') === '/vr';
+  const simId = qs.get('sim') || (vrFollow ? SV.current : null), chosen = simId ? SV.get(simId) : null;
+  if (!chosen) { pickList(simId ? '고른 저장본을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
+  SV.current = chosen.id;
   // (plain copies: the example factory / machines come frozen, and the products are filtered out of them below)
   const copy = o => o && JSON.parse(JSON.stringify(o));
-  // the builder's factory as it is (an empty one shows a note; the example line is opened in Factory Builder: 예시 공정 불러오기)
-  const fdoc = copy((!oldEx && saved) || (P && oldEx ? P.defaultFactory() : null)), lib = copy(P ? P.withPlant(read('one.build.machines') || {}) : read('one.build.machines') || {});
+  const P = window.OnePlant, fdoc = copy(chosen.factory), lib = copy(P ? P.withPlant(chosen.machines || {}) : chosen.machines || {});
   // products set out in advance on the example stations (before the builder removed them): not shown, products enter the line
   if (!read('one.build.factory.noprod')) { const isProd = x => x?.params?.src === 'product' && !x.params.feed; if (fdoc) fdoc.blocks = fdoc.blocks.filter(b => !isProd(b));
     for (const [id, m] of Object.entries(lib)) if (id.startsWith('plant-')) for (const d of Object.values(m.versions || {})) d.nodes = d.nodes.filter(x => !isProd(x)); }
 
   // header: this page now shows the builder's factory
   const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
-  document.querySelector('.crumb').textContent = fdoc ? `Factory Builder · ${fdoc.meta.name || '공장'}` : 'Factory Builder';
+  document.querySelector('.crumb').textContent = `시뮬레이션 · ${chosen.name}`;
+  listBtn();
   $('modes').hidden = true; const legend = document.querySelector('.legend'), footer = document.querySelector('footer');
   legend.hidden = true; footer.style.display = 'none';
 
@@ -444,4 +448,26 @@
       stage.world.remove(root); for (const g of [bnRing, bn0]) if (g && g.parent) g.parent.remove(g); stage.overlay.remove(slab);
       for (const el of mine) el.remove(); } };
   document.dispatchEvent(new Event('one-sim-ready'));
+  /* 저장 목록: 고르면 ?sim=<id>로 열려 바로 재생합니다. 이름 바꾸기(✎)와 지우기(×)도 여기서 합니다. */
+  function pickList(note) {
+    const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
+    document.querySelector('.crumb').textContent = '저장한 시뮬레이션'; $('modes').hidden = true;
+    const lg = document.querySelector('.legend'); if (lg) lg.hidden = true; const ft = document.querySelector('footer'); if (ft) ft.style.display = 'none';
+    const box = $('loading'); box.hidden = false; box.classList.add('picker'); document.querySelector('main').classList.add('picking');   // the results panel waits for a run
+    const hi = qs.get('new'), fmtD = s => { const d = new Date(s); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const draw = () => { const l = SV.list();
+      box.innerHTML = `<div class="pick"><h2>저장한 시뮬레이션 <small>${l.length}개 · 이 브라우저에 저장</small></h2>
+        ${note ? `<p class="pnote">${esc(note)}</p>` : ''}
+        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 저장본을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
+          : `<p class="pnote">아직 저장한 시뮬레이션이 없습니다.<br>ONE BUILDER의 Factory Builder에서 공장을 꾸민 뒤 <b>▶ 시뮬레이션 저장</b>을 누르면 여기에 나옵니다.</p>`}
+        <div class="pacts"><a class="btn" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a></div></div>`; };
+    box.onclick = e => { const b = e.target.closest('[data-a]'), li = b && b.closest('li'); if (!li) return; const id = li.dataset.id, m = SV.list().find(x => x.id === id); if (!m) return;
+      if (b.dataset.a === 'play') location.href = '/sim?sim=' + encodeURIComponent(id);
+      else if (b.dataset.a === 'ren') { const n = prompt('저장본 이름', m.name); if (n && n.trim()) { SV.rename(id, n); draw(); } }
+      else if (b.dataset.a === 'del' && confirm(`「${m.name}」 저장본을 지울까요? 되돌릴 수 없습니다. (ONE BUILDER의 공장은 그대로입니다)`)) { SV.remove(id); draw(); } };
+    draw();
+  }
+  // header: back to the list from a running simulation
+  function listBtn() { if (document.getElementById('bList')) return; const a = document.createElement('a'); a.id = 'bList'; a.className = 'back'; a.href = '/sim'; a.textContent = '저장 목록';
+    a.title = '저장한 시뮬레이션 목록에서 다른 것을 고릅니다'; document.querySelector('.crumb').after(a); }
 })();
