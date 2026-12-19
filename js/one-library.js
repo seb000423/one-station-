@@ -263,7 +263,7 @@
     // closed down the middle (user 2026-12-19): a panel between the two columns, so each side is loaded from its own face
     if (cols === 2) { bx(g, 'glass', 0.02, H - base, W, 0, base); bx(g, 'frame', 0.06, 0.04, W, 0, H - 0.04); }
     // closed at both ends, and a partition between every two rows: each product has its own pocket, filled from the open long side
-    for (const sz of [-1, 1]) { bx(g, 'glass', L, H - base, 0.02, 0, base, sz * (W / 2 - 0.01)); bx(g, 'frame', L, 0.04, 0.03, 0, H - 0.04, sz * (W / 2 - 0.01)); } // see-through panels: the pockets and what is in them stay in sight
+    for (const sz of [-1, 1]) { bx(g, 'body', L, H - base, 0.02, 0, base, sz * (W / 2 - 0.01)); bx(g, 'frame', L, 0.04, 0.03, 0, H - 0.04, sz * (W / 2 - 0.01)); } // the short ends closed solid (user 2026-12-19); the two long faces stay open for loading
     for (let r = 1; r < rows; r++) bx(g, 'light', L, H - base - 0.05, 0.012, 0, base, -W / 2 + r * (pd + gap) + gap / 2);
     let n = 0; for (let l = 0; l < lv; l++) { const y = base + l * pitch; bx(g, 'body', L, 0.03, W, 0, y);
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (n++ < fill) bx(g, 'steel', pw * 0.98, ph, pd * 0.98, -L / 2 + gap + pw / 2 + c * (pw + gap), y + 0.03, -W / 2 + gap + pd / 2 + r * (pd + gap)); }
