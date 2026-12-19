@@ -185,7 +185,8 @@
     for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
       // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
       // its outlet at the front of the cell
-      if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name, ms === 'plant-assembly' ? { cartLoad: CART_LOAD } : undefined); }
+      // 감마 조립: front and back as they are, left and right the other way round (user 2026-12-19) — built as its mirror image
+      if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name, ms === 'plant-assembly' ? { cartLoad: CART_LOAD, mirror: true } : undefined); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
     /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area (the AMRs from 1 and 1-2 come up to its inlet from the lane in
        front of the cells); 3 브레이징 투입 (설비 예시 3) in the front right corner, inlet on the left.
@@ -244,10 +245,10 @@
   function explode(e, machineId, lib = withPlant(JSON.parse(localStorage.getItem('one.build.machines') || '{}'))) {
     const m = e.doc.machines.find(x => x.id === machineId), r = m && /^local:([^@]+)@(\d+)/.exec(m.ref); if (!r) return [];
     const ent = lib[r[1]], doc = ent && (ent.versions[r[2]] || ent.versions[Object.keys(ent.versions).pop()]); if (!doc) return [];
-    const t = m.transform, yaw = t.rotation[2] || 0, a = yaw * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), out = [];
-    for (const n of doc.nodes) { if (n.blockType !== 'model-part') continue; const q = n.transform.position;
-      const params = Object.assign({}, n.params, { cell: machineId }); delete params.tag;
-      out.push(e.exec('add_block', { type: 'model-part', name: n.name, parent: machineId, position: [t.position[0] + q[0] * c - q[1] * sn, t.position[1] + q[0] * sn + q[1] * c, (t.position[2] || 0) + q[2]], yaw: yaw + (n.transform.rotation[2] || 0), params })); }
+    const t = m.transform, yaw = t.rotation[2] || 0, a = yaw * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), out = [], mir = !!m.params?.mirror;
+    for (const n of doc.nodes) { if (n.blockType !== 'model-part') continue; const q = n.transform.position, qy = mir ? -q[1] : q[1]; // a mirrored cell: its objects mirrored across its X axis
+      const params = Object.assign({}, n.params, { cell: machineId }, mir && n.params.kind !== 'robot' ? { mirror: true } : {}); // robots keep their hand (near symmetric) delete params.tag;
+      out.push(e.exec('add_block', { type: 'model-part', name: n.name, parent: machineId, position: [t.position[0] + q[0] * c - qy * sn, t.position[1] + q[0] * sn + qy * c, (t.position[2] || 0) + q[2]], yaw: yaw + (mir ? -1 : 1) * (n.transform.rotation[2] || 0), params })); }
     e.exec('set_param', { id: machineId, key: 'exploded', value: true });
     return out;
   }

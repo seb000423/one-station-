@@ -37,9 +37,11 @@
     if (it.path === 'building.columns') { const o = L.special.column({ size: x.size[0], h: x.height ? x.height / 1000 : lvH }); placeObj(o, x.transform.position); return o; }
     if (it.path === 'nav.paths') return routeObj(x.points, x.kind === 'amr' ? 0x1aa7c2 : 0x6fb03f, x.oneway);
     if (it.path === 'markings') { const o = L.special.marking(x.kind, x.params); placeObj(o, x.transform.position, x.transform.rotation[2]); return o; }
-    if (it.local) { const o = x.params?.exploded ? cellOutline(it.local, x.params) : buildLocalMachine(it.local); placeObj(o, x.transform.position, x.transform.rotation[2]); return o; }
+    // params.mirror: a machine (or one of its split objects) built as its mirror image, left and right swapped across its own
+    // X axis (inlet → outlet), e.g. a second line set the other way round
+    if (it.local) { const o = x.params?.exploded ? cellOutline(it.local, x.params) : buildLocalMachine(it.local); if (x.params?.mirror) o.scale.z *= -1; placeObj(o, x.transform.position, x.transform.rotation[2]); return o; }
     const params = Object.assign({}, x.params, it.path === 'storage' || it.path === 'movers' ? {} : {});
-    const o = L.buildFactory(it.def, params); placeObj(o, x.transform.position, x.transform.rotation[2]); return o;
+    const o = L.buildFactory(it.def, params); if (x.params?.mirror) o.scale.z *= -1; placeObj(o, x.transform.position, x.transform.rotation[2]); return o;
   }
   /* a drawn route (nav.paths): a flat band on the floor through its points, a dot on every point (where routes join),
      chevrons in drawing order when it is one-way. Built in factory coordinates (the group stays at the origin). */

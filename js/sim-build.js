@@ -80,7 +80,15 @@
   const WORKP = {}, nodeDef = n => { const d = L.BLOCKS[n.blockType]; if (d && n.blockType === 'model-part' && n.params?.cls === 'work') return WORKP[n.blockType] || (WORKP[n.blockType] = Object.assign(Object.create(d), { work: true })); return d; };
   const cells = [...progIds].map(id => { const { it, o: fo } = objs.get(id), doc = JSON.parse(JSON.stringify(progDoc(it))), g = new T.Group(), map = new Map(), t = it.item.transform;
     fo.visible = false; root.add(g); SC.placeObj(g, t.position, t.rotation[2] || 0);
-    for (const n of doc.nodes) { let ob; try { ob = L.buildBlock(n.blockType, n.params); } catch (e) { continue; } SC.placeObj(ob, n.transform.position, n.transform.rotation[2]); ob.userData.node = n; g.add(ob); map.set(n.id, { obj: ob }); }
+    /* a mirrored cell (params.mirror, left and right swapped): its document is mirrored across the cell's X axis — every
+       object's place and turn, each object built as its mirror image (not the robots: an arm is near symmetric and its
+       joints must keep their hand to reach), the product seats and every program point — so the robots and workers run
+       the same program on the other hand */
+    const mir = !!it.item.params?.mirror;
+    if (mir) { for (const n of doc.nodes) { n.transform.position[1] = -n.transform.position[1]; n.transform.rotation[2] = -(n.transform.rotation[2] || 0); if (Array.isArray(n.params?.nest)) n.params.nest[1] = -n.params.nest[1];
+        const cv = n.params?.convey; if (cv && +n.params.d > +n.params.w) cv.dir = -(cv.dir || 1); } // a rail running along Y now carries the other way
+      for (const pr of doc.programs || []) for (const pt of pr.points || []) if (Array.isArray(pt.tcp)) pt.tcp[1] = -pt.tcp[1]; }
+    for (const n of doc.nodes) { let ob; try { ob = L.buildBlock(n.blockType, n.params); } catch (e) { continue; } if (mir && n.params?.kind !== 'robot') ob.scale.z *= -1; SC.placeObj(ob, n.transform.position, n.transform.rotation[2]); ob.userData.node = n; g.add(ob); map.set(n.id, { obj: ob }); }
     const c = { id, it, g, doc, map, name: it.item.name || doc.meta.name, rounds: 0, wait: 0 };
     c.eng = window.OneRun.create({ doc: () => doc, objs: () => map, nodeDef, nodeCode: n => n.params.tag || '', placeObj: SC.placeObj, ov: g, rng, hits: false,
       log: txt => { if (/제품 단계: 레이저 각인/.test(txt)) c.made = (c.made || 0) + 1; } });
@@ -493,7 +501,7 @@
       ...links.map(k => k.kind === 'direct' ? { from: k.from.id, to: k.to.id, kind: 'direct', len: 0, speed: 1, ratio: k.ratio }
         : k.kind === 'conv' ? { from: k.from.id, to: k.to.id, kind: 'conv', len: k.len, speed: k.v, ratio: k.ratio }
         : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: 4 })] };
-  window.ONE_SIMB = { st, links, graph, parts, patrols, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
+  window.ONE_SIMB = { st, links, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,
