@@ -216,23 +216,26 @@
   function placeCart(cart) { SC.placeObj(cart.g, [cart.at[0], cart.at[1], cart.z], 0); cart.parts.forEach((pt, i) => { if (!pt.anim) setPos(pt, slotPos(cart, i)); }); }
   function setupCarts(k, cap) { const side = [-k.to.P.dir[1], k.to.P.dir[0]], n = cartSpotsAt.get(k.to.id) || 0; cartSpotsAt.set(k.to.id, n + 1);
     const by = m => [k.drop[0] + side[0] * 1400 * m, k.drop[1] + side[1] * 1400 * m]; // each flow into the same machine gets its own two spots, side by side
-    const ca = fdoc.machines.find(m => m.id === k.from.id)?.params?.cartAt; if (Array.isArray(ca)) k.pick = [ca[0], ca[1]]; // the cart may stand elsewhere than the outlet (params.cartAt)
-    k.cap = cap; k.spots = { P: k.pick.slice(), D: by(2 * n), D2: by(2 * n + 1) };
+    const OFF = [[0, 1], [-1, -2], [2, 3], [-3, -4]][n] || [2 * n, 2 * n + 1]; // the first flow beside the inlet and on, the second on the other side
+    const fp = fdoc.machines.find(m => m.id === k.from.id)?.params || {}, ca = fp.cartAt, ca2 = fp.cartAt2; if (Array.isArray(ca)) k.pick = [ca[0], ca[1]]; // the cart may stand elsewhere than the outlet (params.cartAt)
+    k.cap = cap; k.spots = { P: k.pick.slice(), D: by(OFF[0]), D2: by(OFF[1]) };
+    // two carts at the source (params.cartAt2): one fills while the other waits, the AMR takes whichever is full
+    if (Array.isArray(ca2)) k.spots.P2 = [ca2[0], ca2[1]];
     const mk = spot => { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }); root.add(g); const cart = { g, spot, at: k.spots[spot].slice(), z: 0, parts: [], cap }; allCarts.push(cart); placeCart(cart); return cart; };
-    k.carts = [mk('P'), mk('D')]; k.car.state = 'wait'; k.car.p = k.pick.slice(); placeCar(k.car); }
-  function cartStep(k, dt) { const c = k.car, at = s => k.carts.find(x => x.spot === s);
-    // the part waiting at the outlet goes onto the cart at P
-    const pc = at('P'), pt = k.from.outQ;
+    k.carts = k.spots.P2 ? [mk('P'), mk('P2')] : [mk('P'), mk('D')]; k.car.state = 'wait'; k.car.p = k.pick.slice(); placeCar(k.car); }
+  function cartStep(k, dt) { const c = k.car, at = s => k.carts.find(x => x.spot === s), SRC = k.spots.P2 ? ['P', 'P2'] : ['P'];
+    // the part waiting at the outlet goes onto the source cart being filled (of two, the fuller one that still has room)
+    const pc = SRC.map(at).filter(x => x && x.parts.length < k.cap).sort((a, b) => b.parts.length - a.parts.length)[0], pt = k.from.outQ;
     if (pt && pt.link === k && pc && pc.parts.length < k.cap && !k.loading) { k.from.outQ = null; k.loading = true; const n = pc.parts.length; pc.parts.push(pt);
       animate(pt, [pt.p, [pt.p[0], pt.p[1], Math.max(pt.p[2], slotPos(pc, n)[2]) + 200], slotPos(pc, n)], 2, () => { k.loading = false; }); }
     // the next machine takes its parts off a cart set down by its inlet
     for (const s of ['D', 'D2']) { const dc = at(s); if (dc && dc.parts.length && !k.unloading && free(k.to)) { const q = dc.parts.pop(), to = k.to.P.inlet; k.unloading = true; k.to.inRes = true;
       animate(q, [q.p, [q.p[0], q.p[1], Math.max(q.p[2], to[2]) + 200], to], 2, () => { k.to.inRes = false; k.to.inQ = q; k.unloading = false; }); break; } }
-    if (c.state === 'wait') { if (pc && pc.parts.length >= k.cap && !k.loading) { const dest = !at('D') ? 'D' : !at('D2') ? 'D2' : null; if (dest) { c.job = { cart: pc, dest }; c.state = 'fetch'; } } }
+    if (c.state === 'wait') { const full = SRC.map(at).find(x => x && x.parts.length >= k.cap); if (full && !k.loading) { const dest = !at('D') ? 'D' : !at('D2') ? 'D2' : null; if (dest) { c.job = { cart: full, dest }; c.state = 'fetch'; } } }
     else if (c.state === 'fetch') { if (travel(c, c.job.cart.at, dt)) { c.cart = c.job.cart; c.cart.spot = null; c.cart.z = 60; placeCart(c.cart); c.state = 'carry'; } }
     else if (c.state === 'carry') { const done = travel(c, k.spots[c.job.dest], dt); c.cart.at = c.p.slice(); placeCart(c.cart);
-      if (done) { c.cart.at = k.spots[c.job.dest].slice(); c.cart.z = 0; c.cart.spot = c.job.dest; placeCart(c.cart); c.cart = null; c.state = c.job.dest === 'P' ? 'wait' : 'collect'; } }
-    else if (c.state === 'collect') { const e = ['D', 'D2'].map(at).find(x => x && !x.parts.length); if (e && !at('P')) { c.job = { cart: e, dest: 'P' }; c.state = 'fetch'; } } }
+      if (done) { c.cart.at = k.spots[c.job.dest].slice(); c.cart.z = 0; c.cart.spot = c.job.dest; placeCart(c.cart); c.cart = null; c.state = SRC.includes(c.job.dest) ? 'wait' : 'collect'; } }
+    else if (c.state === 'collect') { const e = ['D', 'D2'].map(at).find(x => x && !x.parts.length), back = SRC.find(s => !at(s)); if (e && back) { c.job = { cart: e, dest: back }; c.state = 'fetch'; } } }
   /* AMR 경로 network (Factory Builder nav.paths, kind amr): every route point is a node (points within 300 mm are one node,
      so routes drawn through a shared point join), every segment an edge (one-way routes only in drawing order). An AMR
      goes straight to the nearest node, takes the shortest way through the network and leaves it at the node nearest its
