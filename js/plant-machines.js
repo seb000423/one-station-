@@ -121,8 +121,8 @@
      · the example process on the four example machines (설비 예시 1–4), where the user marked them (2026-12-19):
        1 감마 조립 in the 7th cell → 2 수동 페이스트 도포 right of the cells → 3 브레이징 투입 in the front right corner →
        4 감마 검사 in the first cell on the left;
-     · back row (y 35.5–49.5 m): 브레이징 구역 A (fixed-type furnaces), the vacuum-furnace area and 브레이징 구역 B
-       (continuous line), marked and named on the floor but left empty (no asset on the site yet);
+     · back row (y 35.5–49.5 m): 브레이징 구역 A (fixed-type furnaces) and 브레이징 구역 B, marked and named on the floor,
+       and the continuous-line area on the right, all left empty (no asset on the site yet);
      · middle row (y 16–33.5 m): the other assembly lines, empty; a WIP area, two finished-goods areas on the right;
      · left: raw-material storage and an empty incoming-inspection area, the electrical room in the back corner;
      · right: four vacuum brazing furnaces with their support units and vertical air tanks;
@@ -147,9 +147,9 @@
     const block = (type, name, x, y, yaw = 0, params = {}) => X('add_block', { type, name, position: [x, y], yaw, params });
     /* Only the four example machines (설비 예시 1–4) and the vacuum brazing furnaces they are made of are set up; the areas
        of machines the site has no asset for stay empty, their floor lines kept (user 2026-12-19) */
-    // back row: 브레이징 구역 A (fixed-type brazing furnaces), the vacuum-furnace area, 브레이징 구역 B (the continuous line)
+    // back row: 브레이징 구역 A (fixed-type brazing furnaces), 브레이징 구역 B next to it, the continuous-line area on the right
     zone('전기실', 400, 40000, 7600, 49600); block('distribution-panel', '수전·분전반', 4000, 46500, 180, { bays: 6 }); block('distribution-panel', '동력반', 4000, 42500, 180, { bays: 4 });
-    zone('브레이징 구역 A', 8000, 35500, 49000, 49600, true); zone('진공로 구역', 50000, 35500, 95000, 49600); zone('브레이징 구역 B', 95500, 35500, 132000, 49600, true);
+    zone('브레이징 구역 A', 8000, 35500, 49000, 49600, true); zone('브레이징 구역 B', 50000, 35500, 95000, 49600, true); zone('연속 라인 구역', 95500, 35500, 132000, 49600);
     // right: four vacuum brazing furnaces, each with its support unit (the 진공 브레이징로 / 진공로 부대설비 objects of 설비 예시 3),
     // turned 90° in a column, and the vertical air tanks beside them
     zone('브레이징로 (4대)', 133000, 18500, 151600, 49600, true);
