@@ -258,10 +258,15 @@
     const a = new T.Mesh(new T.ConeGeometry(0.16, 0.3, 3), mat(kind === 'ng' ? 'glowR' : kind === 'source' ? 'glowG' : 'glowA')); a.rotation.z = -Math.PI / 2; a.rotation.x = -Math.PI / 2; a.position.set(kind === 'source' ? 0.1 : -0.1, 0.02, 0); a.scale.y = 0.2; g.add(a); return g; }
 
   /** an area's name painted on the floor (params.label of a 구역 marking): reads from the front, as large as fits the area */
-  function floorText(text, L, W) { const cv = document.createElement('canvas'), x = cv.getContext('2d'), fs = 96; x.font = `700 ${fs}px sans-serif`;
-    cv.width = Math.ceil(x.measureText(text).width) + 48; cv.height = fs + 40; x.font = `700 ${fs}px sans-serif`; x.fillStyle = '#c9a24a'; x.textBaseline = 'middle'; x.fillText(text, 24, cv.height / 2);
+  function floorText(text, L, W) { // drawn like the name tags over the machines: a dark plate, a yellow mark, light text
+    const cv = document.createElement('canvas'), x = cv.getContext('2d'), fs = 96, pad = 40, dot = 44, font = `700 ${fs}px sans-serif`; x.font = font;
+    cv.width = Math.ceil(x.measureText(text).width) + pad * 3 + dot; cv.height = fs + pad * 1.4;
+    const r = 18, w_ = cv.width - 6, h_ = cv.height - 6; x.beginPath(); x.moveTo(3 + r, 3); x.arcTo(3 + w_, 3, 3 + w_, 3 + h_, r); x.arcTo(3 + w_, 3 + h_, 3, 3 + h_, r); x.arcTo(3, 3 + h_, 3, 3, r); x.arcTo(3, 3, 3 + w_, 3, r); x.closePath();
+    x.fillStyle = 'rgba(15,16,18,0.88)'; x.fill(); x.lineWidth = 5; x.strokeStyle = '#c9a24a'; x.stroke();
+    x.fillStyle = '#e2b84f'; x.fillRect(pad, (cv.height - dot) / 2, dot, dot);
+    x.font = font; x.fillStyle = '#eceae4'; x.textBaseline = 'middle'; x.fillText(text, pad * 2 + dot, cv.height / 2 + 4);
     const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding; tex.anisotropy = 4; const asp = cv.width / cv.height;
-    let w = Math.min(L * 0.8, asp * Math.min(W * 0.22, 3)), h = w / asp;
+    let w = Math.min(L * 0.8, asp * Math.min(W * 0.18, 2.4)), h = w / asp;
     const m = new T.Mesh(new T.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     m.position.set(0, 0.006, Math.max(0, W / 2 - h / 2 - 0.5)); return m; } // along the front line of the area, clear of what stands in it
   /* builders for items stored in dedicated collections */
