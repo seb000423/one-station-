@@ -105,7 +105,10 @@
   fdef('power-drop', { name: '전원 드롭 (설비 접속점)', group: 'power', grade: 1, kind: { cmd: 'add_drop', kind: 'power' }, why: '설비가 전기에 연결되는 지점' });
   fdef('air-drop', { name: '에어 드롭 (설비 접속점)', group: 'power', grade: 1, kind: { cmd: 'add_drop', kind: 'air' }, why: '설비가 압축공기에 연결되는 지점' });
   fdef('compressor', { name: '컴프레서', group: 'power', grade: 2, kind: { cmd: 'add_block', type: 'compressor' }, why: '공장 전체에 압축공기를 만들어 보냄',
-    build: () => { const g = new T.Group(); bx(g, 'light', 1.6, 1.5, 1.0, -0.4); bx(g, 'dark', 0.5, 0.3, 0.01, -0.6, 1.0, 0.505); cy(g, 'body', 0.38, 1.7, 0.85, 0, 0); sp(g, 'body', 0.38, 0.85, 1.7, 0); cy(g, 'steel', 0.04, 0.6, 0.3, 1.1, 0.3, 'x'); return g; } });
+    params: { variant: 'unit' }, fields: [sel('variant', '형식', [['unit', '컴프레서'], ['tank', '에어 탱크 (세로형)']])],
+    build: p => { const g = new T.Group();
+      if (p && p.variant === 'tank') { for (const [x, y, r] of [[-0.5, 0, 0.05], [0.5, 0, 0.05]]) cy(g, 'frame', r, 0.5, x, y, 0); cy(g, 'body', 0.75, 2.6, 0, 0.45, 0); sp(g, 'body', 0.75, 0, 3.05, 0); cy(g, 'steel', 0.05, 0.8, 0.95, 0.9, 0, 'x'); return g; }
+      bx(g, 'light', 1.6, 1.5, 1.0, -0.4); bx(g, 'dark', 0.5, 0.3, 0.01, -0.6, 1.0, 0.505); cy(g, 'body', 0.38, 1.7, 0.85, 0, 0); sp(g, 'body', 0.38, 0.85, 1.7, 0); cy(g, 'steel', 0.04, 0.6, 0.3, 1.1, 0.3, 'x'); return g; } });
   fdef('lighting', { name: '조명 (고천장·라인)', group: 'power', grade: 2, kind: { cmd: 'add_block', type: 'lighting' }, why: '공장 내부 밝기',
     params: { variant: 'highbay', mount: 6000 }, fields: [sel('variant', '형식', [['highbay', '고천장'], ['line', '라인 조명']]), num('mount', '설치 높이')],
     build: p => { const g = new T.Group(), y = mm(p.mount); cy(g, 'frame', 0.006, 0.8, 0, y - 0.8, 0);
@@ -268,7 +271,7 @@
     mover: (kind, p) => kind === 'worker' ? (() => { const g = new T.Group(); person(g); return g; })() : kind === 'forklift' ? forklift() : amr(p.variant),
     marking: (kind, p) => { const g = new T.Group(), L = mm(p.length || 8000), W = mm(p.width || 3000);
       if (kind === 'aisle') { flatRect(g, 'mark', L, 0.1, 0.004, 0, -W / 2); flatRect(g, 'mark', L, 0.1, 0.004, 0, W / 2); for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 3) { const a = new T.Mesh(new T.ConeGeometry(0.2, 0.5, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), mat('markw')); a.scale.y = 0.02; a.position.set(x, 0.004, 0); g.add(a); } }
-      else { frameRect(g, kind === 'safety' ? 'accent' : 'markw', L, W, 0.1, 0.004); if (kind === 'safety') for (let x = -L / 2 + 0.3; x < L / 2; x += 0.6) { const s = flatRect(g, 'accent', 0.1, 0.4, 0.005, x, -W / 2 + 0.3); s.rotation.y = 0.6; } }
+      else { frameRect(g, kind === 'safety' ? 'accent' : p.line === 'yellow' ? 'mark' : 'markw', L, W, p.line === 'yellow' ? 0.15 : 0.1, 0.004); if (kind === 'safety') for (let x = -L / 2 + 0.3; x < L / 2; x += 0.6) { const s = flatRect(g, 'accent', 0.1, 0.4, 0.005, x, -W / 2 + 0.3); s.rotation.y = 0.6; } }
       return g; },
     roof: (p, w, d, eave) => { const g = new T.Group(); if (p.type === 'flat') { bx(g, 'body', w, 0.3, d, 0, eave); return g; }
       const rise = Math.min(3, d * 0.12), half = Math.hypot(d / 2, rise), ang = Math.atan2(rise, d / 2);

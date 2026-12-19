@@ -116,35 +116,90 @@
     for (const [id, m] of Object.entries(lib)) if (!out[id]) out[id] = m;
     return out;
   }
-  /* The default factory: the four stations in the order the work goes (1 조립 → 2 페이스트 도포 → 3 브레이징 → 4 검사) on a
-     64 × 48 m floor: the line in a U on the front 28 m (cells hand parts on by conveyor), and behind it an AMR area where
-     four AMRs carry from four raw-material racks to two stacking racks over shared one-way lanes.
+  /* The default factory (예시 공정 · A동 1F): one building floor laid out like a real plant, 152 × 44 m inside the outer
+     walls (y 6–50 m) with an entrance lobby on the front (y 0.5–6 m). Yellow floor lines mark each area:
+     · back row (y 35–49.5 m): seven batch vacuum furnaces with their control cabinets and loading tables, and the
+       continuous brazing line (설비 예시 3) on the right;
+     · middle row (y 18.5–31.5 m): eight work cells side by side (welding, machining, fastening, leak test, hand assembly,
+       SMT, a second welding cell, final inspection), each a short line front → back on conveyors; a WIP area between cells
+       5 and 6, a workbench area and two finished-goods areas on the right;
+     · left: raw-material storage and an incoming inspection cell, the electrical room in the back corner;
+     · right and front right: the utility areas (compressors and vertical air tanks);
+     · front (y 6.2–15 m): walled office and support rooms along the front wall, the lobby beside them.
      Built with the edit API like any user edit. */
   function defaultFactory() {
-    const { schema: S, core: C } = window.OneTwin;
-    const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 · 감마 라인', levels: [{ id: 'L1', name: '1F', height: 7000 }] },
-      building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [64000, 0], [64000, 48000], [0, 48000]] }] } }));
-    // a U along the process order: 1 조립 → 2 도포 along the back (left → right), then 3 브레이징 → 4 검사 along the front
-    // (right → left, turned 180° so each inlet faces the cell before it)
-    const at = { 'plant-assembly': [11500, 20500, 0], 'plant-paste': [36000, 20500, 0], 'plant-brazing': [44000, 6500, 180], 'plant-inspection': [11500, 6500, 180] };
-    const order = STATIONS.map(st => e.exec('place_machine', { ref: `local:${st.id}@1`, name: st.name, position: at[st.id].slice(0, 2), yaw: at[st.id][2] }));
-    for (const id of order) explode(e, id);
-    for (let i = 0; i + 1 < order.length; i++) e.exec('connect_flow', { from: `${order[i]}.outlet`, to: `${order[i + 1]}.inlet`, via: 'conveyor' });
-    /* AMR 구역 (beside the line, y 30–47 m): 4 raw-material racks on the left, 2 stacking racks under the main lane on the
-       right, 4 AMRs, one per raw-material rack. One-way lanes make a loop: each AMR loads on its own spur, joins the
-       collector (x 16 m) and the main lane (y 38 m) east, drops at its stacking rack, and comes back along the return lane
-       (y 46 m, then x 13 m south) past the other spurs. Where the lanes meet, the AMRs take turns (교통 관리 in sim-build). */
-    const rack = (name, x, y, yaw = 0) => e.exec('add_storage', { kind: 'rack', name, position: [x, y], yaw, params: { variant: 'pallet', bays: 1, levels: 3 } });
-    const src = [['A', 44000], ['B', 40000], ['C', 36000], ['D', 32000]].map(([k, y]) => ({ k, y, id: rack(`원자재 랙 ${k}`, 8000, y) }));
-    const dst = [rack('적재 랙 1', 36000, 34500, -90), rack('적재 랙 2', 46000, 34500, -90)];
-    const P = y => [11500, y], J = y => [13000, y], K = y => [16000, y], path = (name, points, oneway) => e.exec('add_path', { kind: 'amr', name, points, oneway });
-    const spur = {}; for (const s_ of src) spur[s_.k] = path(`AMR 픽업 ${s_.k}`, [P(s_.y), J(s_.y)], false);
-    path('AMR 출고 A·B', [J(44000), K(44000), K(40000), K(38000)], true); path('AMR 출고 B', [J(40000), K(40000)], true);
-    path('AMR 출고 C·D', [J(32000), K(32000), K(36000), K(38000)], true); path('AMR 출고 C', [J(36000), K(36000)], true);
-    path('AMR 본선 (동쪽)', [K(38000), [26000, 38000], [31000, 38000], [36000, 38000], [41000, 38000], [46000, 38000], [52000, 38000], [52000, 46000]], true);
-    path('AMR 복귀선', [[52000, 46000], [30000, 46000], [13000, 46000], J(44000), J(40000), J(36000), J(32000)], true);
-    src.forEach((s_, i) => { const mv = e.exec('add_mover', { kind: 'amr', name: `AMR ${i + 1}`, position: P(s_.y), params: { variant: 'amr' } }); e.exec('assign_path', { id: mv, path: spur[s_.k] });
-      e.exec('connect_flow', { from: `${s_.id}.outlet`, to: `${dst[i % 2]}.inlet`, via: 'amr' }); });
+    const { schema: S, core: C } = window.OneTwin, W = 152000, Y0 = 6000, Y1 = 50000;
+    const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 · A동 1F', levels: [{ id: 'L1', name: 'A동 1F', height: 8000 }] },
+      building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [W, 0], [W, Y1], [0, Y1]] }] } }));
+    const X = (...a) => e.exec(...a);
+    // outer walls, the lobby annex on the front, a shutter on each side wall and the lobby door
+    const wall = (from, to, name, thickness = 300, height = null) => X('draw_wall', { from, to, thickness, height, name });
+    const LB = [95000, 117000];
+    wall([0, Y0], [LB[0], Y0], '외벽 (앞)'); wall([LB[1], Y0], [W, Y0], '외벽 (앞)'); wall([W, Y0], [W, Y1], '외벽 (오른쪽)'); wall([W, Y1], [0, Y1], '외벽 (뒤)'); wall([0, Y1], [0, Y0], '외벽 (왼쪽)');
+    const lw = [wall([LB[0], Y0], [LB[0], 500], '로비 벽', 300, 4500), wall([LB[0], 500], [LB[1], 500], '로비 벽', 300, 4500), wall([LB[1], 500], [LB[1], Y0], '로비 벽', 300, 4500)];
+    X('add_opening', { kind: 'door', name: '로비 출입문', position: [106000, 500], wall: lw[1], params: { w: 2400, h: 2400 } });
+    X('add_opening', { kind: 'shutter', name: '입고 셔터', position: [0, 29500], yaw: 90, params: { w: 4500, h: 4500 } });
+    X('add_opening', { kind: 'shutter', name: '출고 셔터', position: [W, 17000], yaw: 90, params: { w: 4500, h: 4500 } });
+    // yellow floor lines: one rectangle per area
+    const zone = (name, x0, y0, x1, y1) => X('add_marking', { kind: 'zone', name, polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], params: { variant: 'zone', length: x1 - x0, width: y1 - y0, line: 'yellow' } });
+    const lib = (id, name, x, y, yaw = 0) => X('place_machine', { ref: `lib:${id}@1`, name, position: [x, y], yaw });
+    const block = (type, name, x, y, yaw = 0, params = {}) => X('add_block', { type, name, position: [x, y], yaw, params });
+    // back row: batch vacuum furnaces (two areas) and the brazing line
+    zone('전기실', 400, 40000, 7600, 49600); block('distribution-panel', '수전·분전반', 4000, 46500, 180, { bays: 6 }); block('distribution-panel', '동력반', 4000, 42500, 180, { bays: 4 });
+    zone('열처리 구역 1', 8000, 35000, 49000, 49600); zone('열처리 구역 2', 50000, 35000, 95000, 49600);
+    const furnace = (i, cx) => { const id = lib('vacuum-brazing-furnace', `진공로 ${i}`, cx, 44500); block('control-cabinet', `진공로 ${i} 제어반`, cx - 3600, 47800); block('control-cabinet', `진공로 ${i} 전원반`, cx - 2700, 47800);
+      block('workbench', `진공로 ${i} 장입대`, cx, 39800, 0, { w: 2400, d: 1200 }); return id; };
+    [15000, 26500, 38000].forEach((x, i) => furnace(i + 1, x)); block('distribution-panel', '열처리 구역 1 동력반', 46000, 46500, 180, { bays: 3 });
+    [56000, 68000, 79500, 90000].forEach((x, i) => furnace(i + 4, x)); block('distribution-panel', '열처리 구역 2 동력반', 62000, 48500, 180, { bays: 2 });
+    zone('브레이징 라인', 95500, 35000, 132000, 49600);
+    const braze = X('place_machine', { ref: 'local:plant-brazing@1', name: '브레이징 라인', position: [113700, 42300], yaw: 0 }); explode(e, braze);
+    // utility areas: compressors with vertical air tanks (right, behind the shipping shutter; front right, beside the lobby)
+    zone('유틸리티 (공압) 1', 133000, 18500, 151600, 49600);
+    [46000, 39500, 33000, 26500].forEach((y, i) => block('compressor', `컴프레서 ${i + 1}`, 139000, y, 0));
+    [45000, 37000, 29000].forEach((y, i) => block('compressor', `에어 탱크 ${i + 1}`, 147500, y, 0, { variant: 'tank' }));
+    zone('유틸리티 (공압) 2', 117500, 6400, 151600, 15000);
+    [120500, 128500, 136500, 144500].forEach((x, i) => { block('compressor', `컴프레서 ${i + 5}`, x, 11500, 90); block('compressor', `에어 탱크 ${i + 4}`, x + 3200, 9000, 0, { variant: 'tank' }); });
+    // left: raw materials (pallet storage by the receiving shutter) and incoming inspection
+    zone('자재 보관', 400, 6400, 15000, 26500);
+    [10000, 16500, 23000].forEach((y, i) => X('add_storage', { kind: 'floor', name: `자재 평치 ${i + 1}`, position: [7700, y], params: { w: 11000, d: 4000 } }));
+    zone('수입 검사', 400, 27000, 15000, 33500);
+    const inc = [lib('vision-inspection', '수입 검사 비전', 5000, 30200, 0), lib('manual-station', '수입 검사 작업대', 9500, 30200, 0)]; lib('leak-tester', '수입 검사 리크', 13000, 30200, 0);
+    // middle row: eight cells, each a short line from the front (y 19.5 m) to the back (y 30 m) on conveyors
+    const cells = [
+      ['용접 셀 1', 18000, 30000, [['handling-robot', '투입 로봇'], ['arc-weld-robot', '용접 로봇 1'], ['arc-weld-robot', '용접 로봇 2']]],
+      ['가공 셀', 30500, 39500, [['handling-robot', '투입 로봇'], ['machining-center', '머시닝센터 1'], ['machining-center', '머시닝센터 2']]],
+      ['체결 셀', 40000, 46500, [['manual-station', '부품 세팅'], ['nutrunner', '너트러너'], ['manual-station', '체결 확인']]],
+      ['리크 검사 셀', 47000, 54500, [['leak-tester', '리크 테스터 1'], ['leak-tester', '리크 테스터 2'], ['vision-inspection', '외관 비전']]],
+      ['수작업 조립 셀', 55000, 63000, [['manual-station', '조립 1'], ['manual-station', '조립 2'], ['manual-station', '조립 3']]],
+      ['전장 조립 셀', 67500, 79500, [['smt-line', 'SMT 라인'], ['vision-inspection', 'AOI 검사']]],
+      ['용접 셀 2', 80000, 91000, [['handling-robot', '투입 로봇'], ['arc-weld-robot', '용접 로봇'], ['manual-station', '용접 확인']]],
+      ['최종 검사 셀', 91500, 99500, [['vision-inspection', '최종 비전'], ['leak-tester', '최종 리크'], ['manual-station', '포장']]],
+    ];
+    const LIBSIZE = id => (window.OneLibrary?.FACTORY?.[id]?.size) || [2000, 1500];
+    for (const [name, x0, x1, ms] of cells) { zone(name, x0, 18500, x1, 31500); const cx = (x0 + x1) / 2;
+      // turned 90°: each machine's inlet → outlet runs from the front of the cell to the back (+Y); 1 m conveyor between them
+      let y = 19500; const ids = ms.map(([id, nm]) => { const L = LIBSIZE(id)[0], m = lib(id, `${name} · ${nm}`, cx, y + L / 2, 90); y += L + 1000; return m; });
+      for (let i = 0; i + 1 < ids.length; i++) X('connect_flow', { from: `${ids[i]}.outlet`, to: `${ids[i + 1]}.inlet`, via: 'conveyor' });
+      block('control-cabinet', `${name} 제어반`, x0 + 1200, 30500); }
+    zone('재공 대기', 63500, 18500, 67000, 31500); X('add_storage', { kind: 'floor', name: '재공 평치', position: [65250, 25000], yaw: 90, params: { w: 9000, d: 2600 } });
+    // right of the cells: hand-work benches, then two finished-goods areas by the shipping shutter
+    zone('작업대 구역', 100500, 25000, 132000, 31500);
+    [104000, 109500, 115000, 120500, 126000].forEach((x, i) => { block('workbench', `작업대 ${i + 1}`, x, 28800, 0, { w: 2400, d: 1000 }); X('add_mover', { kind: 'worker', name: `작업자 ${i + 1}`, position: [x, 27300], yaw: 90 }); });
+    zone('완성품 대기 1', 100500, 18500, 116000, 24500); zone('완성품 대기 2', 116500, 18500, 132000, 24500);
+    X('add_storage', { kind: 'floor', name: '완성품 평치 1', position: [108250, 21500], params: { w: 12000, d: 4000 } }); X('add_storage', { kind: 'floor', name: '완성품 평치 2', position: [124250, 21500], params: { w: 12000, d: 4000 } });
+    // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
+    const rooms = [['생산 관리실', 18000, 33300, 'desk'], ['품질 관리실', 33300, 42800, 'desk'], ['탈의실', 42800, 48300], ['화장실', 48300, 54600],
+      ['회의실', 54600, 66300, 'meet'], ['휴게실', 66300, 85000, 'break'], ['공무실', 85000, 89800, 'desk'], ['자재 사무실', 89800, 94850, 'desk']], RY = [6150, 15000], DOOR = 1600;
+    const inner = (from, to, name) => wall(from, to, name, 250, 3000);
+    inner([rooms[0][1], RY[0]], [rooms[0][1], RY[1]], '사무동 벽');
+    for (const [name, x0, x1, use] of rooms) { const dx = x0 + 1200;
+      inner([x0, RY[1]], [dx, RY[1]], `${name} 벽`); const back = inner([dx + DOOR, RY[1]], [x1, RY[1]], `${name} 벽`); inner([x1, RY[0]], [x1, RY[1]], `${name} 벽`);
+      X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } });
+      const cx = (x0 + x1) / 2, w = x1 - x0;
+      if (use === 'desk') for (let x = x0 + 1800; x + 900 < x1; x += 2600) for (const y of [8200, 11200]) block('workbench', `${name} 책상`, x, y, 0, { w: 1600, d: 800 });
+      if (use === 'meet') block('workbench', `${name} 테이블`, cx, 10500, 0, { w: Math.min(6000, w - 3000), d: 1800 });
+      if (use === 'break') for (let x = x0 + 2500; x + 1500 < x1; x += 3500) block('workbench', `${name} 테이블`, x, 10500, 0, { w: 1800, d: 1200 }); }
+    zone('통로 (사무동 앞)', 15500, 15500, 117000, 18000);
     return e.doc;
   }
   /** A placed cell → its objects as factory blocks of their own (모델 객체, params.cell = the cell), the cell keeps its card,
