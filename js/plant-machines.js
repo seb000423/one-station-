@@ -126,7 +126,8 @@
      · middle row (y 16–33.5 m): the other assembly lines, a WIP area;
      · left: raw-material storage, incoming inspection, the electrical room in the back corner;
      · right: four vacuum brazing furnaces with their support units and vertical air tanks;
-     · front (y 6.2–15 m): walled office and support rooms along the front wall, the lobby beside them.
+     · front (y 6.2–13 m): walled office and support rooms along the front wall, a 2.4 m walkway in front of them (y 13–16 m),
+       the lobby beside them.
      Only the example machines and the brazing furnaces are set up: every other area (rooms included) is left empty, its
      walls and yellow line kept (user 2026-12-19).
      Built with the edit API like any user edit. */
@@ -195,12 +196,16 @@
     for (const [a, b] of [['plant-paste', 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
     const rooms = [['생산 관리실', 18000, 33300], ['품질 관리실', 33300, 42800], ['탈의실', 42800, 48300], ['화장실', 48300, 54600],
-      ['회의실', 54600, 66300], ['휴게실', 66300, 85000], ['공무실', 85000, 89800], ['자재 사무실', 89800, 94850]], RY = [6150, 15000], DOOR = 1600;
+      ['회의실', 54600, 66300], ['휴게실', 66300, 85000], ['공무실', 85000, 89800], ['자재 사무실', 89800, 94850]], RY = [6150, 13000], DOOR = 1600;
     const inner = (from, to, name) => wall(from, to, name, 250, 3000);
     inner([rooms[0][1], RY[0]], [rooms[0][1], RY[1]], '사무동 벽');
     for (const [name, x0, x1] of rooms) { const dx = x0 + 1200;
       inner([x0, RY[1]], [dx, RY[1]], `${name} 벽`); const back = inner([dx + DOOR, RY[1]], [x1, RY[1]], `${name} 벽`); inner([x1, RY[0]], [x1, RY[1]], `${name} 벽`);
       X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } }); }
+    // 보행로: a 2.4 m walkway painted between the office row and the cells (the room doors open onto it), from the raw-material
+    // area on the left to the lobby; walking lines with direction arrows, like the 통로선 of the palette
+    const WALK = [15500, 113000, 14500, 2400];
+    X('add_marking', { kind: 'aisle', name: '보행로 (사무동 앞)', polyline: [[WALK[0], WALK[2]], [WALK[1], WALK[2]]], params: { variant: 'aisle', length: WALK[1] - WALK[0], width: WALK[3] } });
     return e.doc;
   }
   /** 예시 공정 B: kept empty for now (user 2026-12-19, to be laid out later) — a bare floor named so it is told apart from A. */
