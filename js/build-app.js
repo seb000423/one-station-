@@ -1771,7 +1771,7 @@
     const r = renderer.domElement.getBoundingClientRect(), want = new Set(), sels = new Set(selIds());
     const live = tab === 'machine' && mode === 'run' && !xray;
     if (tab === 'machine') for (const n of ED.machine.doc.nodes) { if (live ? !runState(n) && n.parent : n.parent && !sels.has(n.id) && hoverId !== n.id) continue; want.add(n.id); }
-    else for (const it of factoryItems(ED.factory.doc)) if (it.path === 'machines' || sels.has(it.id) || it.id === hoverId) want.add(it.id);
+    else for (const it of factoryItems(ED.factory.doc)) if (it.path === 'machines' || it.item.params?.ticket || sels.has(it.id) || it.id === hoverId) want.add(it.id); // params.ticket: a block that wears a name tag like a machine
     for (const [id, el] of lbls) if (!want.has(id)) { el.remove(); lbls.delete(id); }
     const items = [];
     for (const id of want) {
