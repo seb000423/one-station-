@@ -740,6 +740,9 @@
     const c = src.clone(true); c.position.set(0, 0, 0); c.updateMatrix();
     const fit = new T.Group(); fit.name = 'fit'; fit.scale.set(+p.w / (+p.w0 || +p.w), +p.h / (+p.h0 || +p.h), +p.d / (+p.d0 || +p.d)); fit.add(c);
     c.traverse(m => { m.userData.pick = g.userData.pick; if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+    // params.tint: the object painted another colour (its own copy of the materials, shading kept), e.g. a robot in blue
+    if (p.tint) { const col = new T.Color(p.tint), paint = x => { const y = x.clone(); if (y.color) { const l = (y.color.r + y.color.g + y.color.b) / 3; y.color.copy(col).multiplyScalar(0.55 + 0.9 * l); } if (y.map) y.map = null; if ('vertexColors' in y) y.vertexColors = false; y.needsUpdate = true; return y; }; // its texture's colour would mix in
+      c.traverse(m => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(paint) : paint(m.material); }); }
     const ph = g.getObjectByName('placeholder'); if (ph) g.remove(ph);
     const fk = fxKind(p.node); if (fk) setupFx(g, c, fk, p.node);
     g.add(fit); g.userData.rig = p.kind === 'robot' || p.kind === 'rotary' ? rigOf(c, p.kind, p.node) : null; if (g.userData.rig && p.toolPitch != null) g.userData.rig.pitch = +p.toolPitch; g.userData.kind = p.kind; g.userData.cycle = +p.cycle || 6;
