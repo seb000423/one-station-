@@ -1767,26 +1767,34 @@
     const rb = ROB.run[n.id]; if (rb && rb.on) return { txt: rb.hit && performance.now() - rb.hit.t < 1500 ? `충돌 · ${rb.hit.name}` : rb.arc ? '용접 중' : rb.grip ? '제품 이송' : '작업 중', on: true };
     const pr = RUN.procs[P]; if (pr || has(`${P}_START`) || has(`${P}_TRIG`)) { const busy = !!(pr?.busy || t[`${P}_BUSY`]); return { txt: busy ? '작업 중' : t[`${P}_DONE`] ? '완료' : '대기', on: busy }; }
     return null; }
+  /* 구역 표기 규칙: an area's name (params.label of a 구역 marking) is a tag like the machines' — the same size on screen at any
+     zoom — pinned just outside the area's line on its aisle side (params.labelSide 'front' / 'back'), at the area's left end */
+  function zoneAnchor(id) { const m = tab === 'factory' && ED.factory.doc.markings.find(x => x.id === id); if (!m || !m.params?.label || !m.polygon) return null;
+    const xs = m.polygon.map(q => q[0]), ys = m.polygon.map(q => q[1]), back = m.params.labelSide === 'back';
+    return Object.assign([Math.min(...xs) + 200, back ? Math.max(...ys) + 600 : Math.min(...ys) - 600, 0], { label: String(m.params.label) }); }
   function drawLabels() {
     const r = renderer.domElement.getBoundingClientRect(), want = new Set(), sels = new Set(selIds());
     const live = tab === 'machine' && mode === 'run' && !xray;
     if (tab === 'machine') for (const n of ED.machine.doc.nodes) { if (live ? !runState(n) && n.parent : n.parent && !sels.has(n.id) && hoverId !== n.id) continue; want.add(n.id); }
-    else for (const it of factoryItems(ED.factory.doc)) if (it.path === 'machines' || it.item.params?.ticket || sels.has(it.id) || it.id === hoverId) want.add(it.id); // params.ticket: a block that wears a name tag like a machine
+    else for (const it of factoryItems(ED.factory.doc)) if (it.path === 'machines' || it.item.params?.ticket || (it.path === 'markings' && it.item.params?.label) || sels.has(it.id) || it.id === hoverId) want.add(it.id); // params.ticket: a block that wears a name tag like a machine
     for (const [id, el] of lbls) if (!want.has(id)) { el.remove(); lbls.delete(id); }
     const items = [];
     for (const id of want) {
       const o = objs.get(id)?.obj; if (!o) continue; let el = lbls.get(id);
       if (!el) { el = document.createElement('div'); el.className = 'lbl'; lblBox.appendChild(el); lbls.set(id, el); }
-      tmpBox.setFromObject(o); if (tmpBox.isEmpty()) { el.style.display = 'none'; continue; } const size = tmpBox.getSize(v3).length(); tmpBox.getCenter(v3); v3.y = tmpBox.max.y + 0.05; v3.project(camera);
+      const zl = zoneAnchor(id); let size;
+      if (zl) { v3.copy(toS(zl)); size = 1e9; } else { tmpBox.setFromObject(o); if (tmpBox.isEmpty()) { el.style.display = 'none'; continue; } size = tmpBox.getSize(v3).length(); tmpBox.getCenter(v3); v3.y = tmpBox.max.y + 0.05; } v3.project(camera);
       if (Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) { el.style.display = 'none'; continue; }
       let code, name, rs = null; if (tab === 'machine') { const n = ED.machine.doc.nodes.find(x => x.id === id); code = nodeCode(n); name = n.name; if (live && (rs = runState(n))) name = rs.txt; } else { const it = factoryItems(ED.factory.doc).find(x => x.id === id); code = itemCode(it); name = itemName(it); }
-      items.push({ id, el, x: (v3.x + 1) / 2 * r.width, y: (1 - v3.y) / 2 * r.height, size, code, name, rs, pri: id === sel ? 3 : id === hoverId || rs ? 2 : sels.has(id) ? 1 : 0 });
+      if (zl) name = zl.label;
+      items.push({ id, el, x: (v3.x + 1) / 2 * r.width, y: (1 - v3.y) / 2 * r.height, size, code, name, rs, zone: !!zl, pri: zl || id === sel ? 3 : id === hoverId || rs ? 2 : sels.has(id) ? 1 : 0 });
     }
     items.sort((a, b) => b.pri - a.pri || b.size - a.size);
     const placed = [], H = 22, hits = (x0, x1, y0, y1) => placed.some(p => x0 < p[1] + 4 && x1 > p[0] - 4 && y0 < p[3] + 2 && y1 > p[2] - 2);
     for (const it of items) {
       const full = `${it.code ? `<b>${esc(it.code)}</b>` : ''}${esc(it.name)}`, short = it.code ? `<b>${esc(it.code)}</b>` : full;
       let html = full, w = wOf(it.el, full) ; let y0 = it.y - H, y1 = it.y;
+      if (it.zone) { it.el.classList.add('zone'); placed.push([it.x, it.x + w, it.y - H / 2, it.y + H / 2]); if (it.el.innerHTML !== html) it.el.innerHTML = html; it.el.style.display = ''; it.el.style.left = it.x + 'px'; it.el.style.top = it.y + 'px'; it.el.style.zIndex = 1; continue; } // area names: always shown, left-aligned at the area
       if (it.pri < 2 && hits(it.x - w / 2, it.x + w / 2, y0, y1)) { html = short; w = wOf(it.el, short); if (hits(it.x - w / 2, it.x + w / 2, y0, y1)) { it.el.style.display = 'none'; continue; } }
       if (it.rs) for (let k = 0; k < 6 && hits(it.x - w / 2, it.x + w / 2, y0, y1); k++) { y0 -= H + 2; y1 -= H + 2; } // live states stack upward instead of hiding
       it.y = y1; placed.push([it.x - w / 2, it.x + w / 2, y0, y1]);
