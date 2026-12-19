@@ -179,6 +179,9 @@
     zone('완성품 대기 1', 100500, 16000, 116000, 24000); zone('완성품 대기 2', 116500, 16000, 132000, 24000);
     X('add_storage', { kind: 'floor', name: '완성품 평치 1', position: [106500, 20000], params: { w: 10000, d: 4000 } }); X('add_storage', { kind: 'floor', name: '완성품 평치 2', position: [124250, 20000], params: { w: 12000, d: 4000 } });
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, true); station('plant-brazing', 131500, 11000, 180);
+    // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
+    e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
+      .forEach((b, i) => { X('rename', { id: b.id, name: `투입 진공로 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true }); });
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
     route('AMR 본선 통로', [[24000, 34500], [85500, 34500], [132500, 34500]]);
     route('AMR 동쪽 연결', [[132500, 34500], [132500, 30800], [132500, 16800], [150500, 16800], [150500, 11000]]); route('AMR 도포 배출', [[127400, 30800], [132500, 30800]]);
