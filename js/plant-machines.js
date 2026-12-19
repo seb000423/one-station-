@@ -179,21 +179,23 @@
       // its outlet at the front of the cell
       if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
-    /* 조립 라인 F (user 2026-12-19: "build it from our 1 감마 조립"): a second line composed of 감마 조립's own objects (설비 예시 1),
-       laid out like the photo the user sent — four weld modules one after another along the cell (each: the weld robot, its two
-       jigs with their guard plates, the weld power unit behind), the input tray stack at the back end and the operator monitors
-       at the front end. Static objects (no program yet); turned like 1 감마 조립. Kept clear of the front 3.5 m of the cell,
-       where the conveyor from 1 to 2 runs past. */
-    { const AS = builtins()['plant-assembly'].versions[1].nodes, at = nm => AS.find(n => n.params.node === nm), C0 = [95500, 26300], yaw = -90, ra = yaw * Math.PI / 180;
-      const put = (nm, lx, ly, z, label) => { const n = at(nm); if (!n) return; const params = Object.assign({}, n.params); delete params.tag; delete params.nest;
-        X('add_block', { type: 'model-part', name: `조립 라인 F · ${label || n.name}`, position: [C0[0] + lx * Math.cos(ra) - ly * Math.sin(ra), C0[1] + lx * Math.sin(ra) + ly * Math.cos(ra), z], yaw, params }); };
-      [-5100, -1700, 1700, 5100].forEach((rx, i) => { const k = i + 1;
-        put(i % 2 ? 'P_OTC_fd_v8_2' : 'P_OTC_fd_v8', rx, -942, 732, `용접 로봇 ${k}`);
-        put('P_JIG01', rx - 716, 1565, 1425, `지그 ${k}-1`); put('P_JIG02', rx + 783, 1565, 1425, `지그 ${k}-2`);
-        put('P_Cube', rx - 716, 1232, 1372, `가림판 ${k}-1`); put('P_Cube_2', rx + 783, 1232, 1372, `가림판 ${k}-2`);
-        put('P_cmt_plate', rx - 1243, -1745, 2, `용접 전원 ${k}`); put('P_sign', rx, 1958, 2600, `경광등 ${k}`); });
-      ['P_C6_Tray', 'P_C6_Tray_2', 'P_C6_Tray_3', 'P_C6_Tray_4', 'P_C6_Tray_5'].forEach((nm, i) => put(nm, 6400, 900, [2004, 1683, 1370, 1057, 738][i] - 700, `투입 트레이 ${i + 1}`));
-      put('P_monitor03', -6500, -1004, 1147, '모니터'); }
+    /* 조립 라인 F (user 2026-12-19: "build it from our 1 감마 조립", redone after the user's photo of the line): made only of
+       감마 조립's own objects (설비 예시 1), laid out like the line in the photo — one long enclosed cell (감마 조립's cell base,
+       shortened to 14 m and narrowed to 6 m) with the blue trays and jigs inside in rows, and along its right edge the red weld
+       power units and the round air filters taking turns, four of each; the operator monitor at the front end. Static objects
+       (no program yet). It stands back from the front 3 m of the cell, where the conveyor from 1 to 2 runs past. */
+    { const AS = builtins()['plant-assembly'].versions[1].nodes, at = nm => AS.find(n => n.params.node === nm);
+      const put = (nm, x, y, z, label, yaw = -90, size) => { const n = at(nm); if (!n) return; const params = Object.assign({}, n.params); delete params.tag; delete params.nest;
+        if (size) Object.assign(params, size);
+        X('add_block', { type: 'model-part', name: `조립 라인 F · ${label}`, position: [x, y, z], yaw, params }); };
+      const CX = 94800, CY = 26300, LEN = 14000, WID = 6000;
+      put('P_base', CX, CY, 0, '셀 베이스', -90, { w: LEN, d: WID });
+      // inside: blue trays in two rows, the four jigs with their guard plates in a third row
+      [-5200, -3700, -2200, -700, 800, 2300, 3800, 5300].forEach((dy, i) => put(i % 2 ? 'P_tray_Blue_3' : 'P_tray_Blue_5', CX - 1500, CY + dy, 2324, `트레이 ${i + 1}`));
+      [-4800, -1600, 1600, 4800].forEach((dy, i) => { put('P_JIG01', CX + 600, CY + dy, 1425, `지그 ${i + 1}`); put('P_Cube', CX + 600, CY + dy - 700, 1372, `가림판 ${i + 1}`); });
+      // the right edge, just outside the enclosure: weld power unit, then air filter, four times
+      [21000, 24300, 27600, 30900].forEach((y, i) => { put('P_cmt_plate', 98500, y, 2, `용접 전원 ${i + 1}`, 0); put('P_airFilters', 98700, y + 1700, 6, `에어 필터 ${i + 1}`, 0); });
+      put('P_monitor03', CX - 2000, CY - LEN / 2 - 600, 1147, '모니터', 180); }
     /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area, so the conveyor from 1's outlet (front of its cell) runs
        nearly straight past the front of 조립 라인 F; 3 브레이징 투입 (설비 예시 3) in the front right corner, inlet on the left.
        2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east to x 132.5 m, down to y 16.5 m (between 2
