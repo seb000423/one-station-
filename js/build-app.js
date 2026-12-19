@@ -1770,12 +1770,12 @@
     const pr = RUN.procs[P]; if (pr || has(`${P}_START`) || has(`${P}_TRIG`)) { const busy = !!(pr?.busy || t[`${P}_BUSY`]); return { txt: busy ? '작업 중' : t[`${P}_DONE`] ? '완료' : '대기', on: busy }; }
     return null; }
   /* 구역 표기 규칙: an area's name (params.label of a 구역 marking) is a tag like the machines' — the same size on screen at any
-     zoom — pinned just outside the area's line on its aisle side (params.labelSide 'front' / 'back'), at the area's left end */
+     zoom — pinned just inside the area's line on its aisle side (params.labelSide 'front' / 'back'), at the area's left end */
 
-  /** where an area's name tag sits (구역 표기 규칙): just outside its line on params.labelSide, at its left end — from the marking's
+  /** where an area's name tag sits (구역 표기 규칙): just inside its line on params.labelSide, at its left end — from the marking's
       own position, turn and size (params.length / width), so the tag follows when the area is moved, turned or resized */
   const zoneLabelAt = m => { const p = m.transform.position, a = (m.transform.rotation?.[2] || 0) * Math.PI / 180, L = +m.params.length || 0, W = +m.params.width || 0;
-    const lx = -L / 2 + 200, ly = m.params.labelSide === 'back' ? W / 2 + 600 : -W / 2 - 600; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
+    const lx = -L / 2 + 300, ly = m.params.labelSide === 'back' ? W / 2 - 700 : -W / 2 + 700; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
   function zoneAnchor(id) { const m = tab === 'factory' && ED.factory.doc.markings.find(x => x.id === id); if (!m || !m.params?.label) return null;
     return Object.assign(zoneLabelAt(m), { label: String(m.params.label) }); }
   function drawLabels() {

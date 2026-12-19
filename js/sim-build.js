@@ -406,12 +406,12 @@
   const tags = $('tags'), v3 = new T.Vector3(), box = new T.Box3();
   const els = machines.map(x => { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--idle)"></i><b>${esc(x.code)}</b>${esc(x.name)}`; mine.push(el); tags.appendChild(el); return { x, el, s: st.get(x.it.id) }; });
   // area names (params.label of a 구역 marking, 구역 표기 규칙): a tag the same size as the machines', at the area's left end just
-  // outside its line on the aisle side; no dot (an area is not run)
+  // inside its line on the aisle side; no dot (an area is not run)
   const zoneTags = [];
-  /** where an area's name tag sits (구역 표기 규칙): just outside its line on params.labelSide, at its left end — from the marking's
+  /** where an area's name tag sits (구역 표기 규칙): just inside its line on params.labelSide, at its left end — from the marking's
       own position, turn and size (params.length / width), so the tag follows when the area is moved, turned or resized */
   const zoneLabelAt = m => { const p = m.transform.position, a = (m.transform.rotation?.[2] || 0) * Math.PI / 180, L = +m.params.length || 0, W = +m.params.width || 0;
-    const lx = -L / 2 + 200, ly = m.params.labelSide === 'back' ? W / 2 + 600 : -W / 2 - 600; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
+    const lx = -L / 2 + 300, ly = m.params.labelSide === 'back' ? W / 2 - 700 : -W / 2 + 700; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
   for (const m of fdoc.markings || []) if (m.params?.label) {
     const el = document.createElement('div'); el.className = 'tag zone'; el.textContent = m.params.label; mine.push(el); tags.appendChild(el);
     zoneTags.push({ el, p: SC.toS(zoneLabelAt(m)) }); }
