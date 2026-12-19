@@ -156,7 +156,7 @@
     const BZ = builtins()['plant-brazing'].versions[1].nodes, part = nm => BZ.find(n => n.name === nm);
     const fur = part('진공 브레이징로'), aux = part('진공로 부대설비');
     [24000, 31500, 39000, 46500].forEach((y, i) => { for (const [n, x, label] of [[fur, 138000, `브레이징로 ${i + 1}`], [aux, 143600, `브레이징로 ${i + 1} 부대설비`]]) {
-      const params = Object.assign({}, n.params); delete params.tag; X('add_block', { type: 'model-part', name: label, position: [x, y, 0], yaw: 90, params }); } });
+      const params = Object.assign({}, n.params, n === fur ? { ticket: true } : {}); delete params.tag; X('add_block', { type: 'model-part', name: label, position: [x, y, 0], yaw: 90, params }); } });
     [27750, 35250, 42750].forEach((y, i) => block('compressor', `에어 탱크 ${i + 1}`, 148000, y, 0, { variant: 'tank' }));
     // left: raw materials (pallet storage by the receiving shutter) and the incoming inspection area (empty)
     zone('자재 보관', 400, 6400, 15000, 26500);
@@ -170,18 +170,21 @@
       if (ms) station(ms, (x0 + x1) / 2, 24750, ms === 'plant-inspection' ? -90 : 90); } // turned along the cell: 1's outlet and 4's inlet on the main aisle
     zone('재공 대기', 63500, 16000, 67000, 33500); X('add_storage', { kind: 'floor', name: '재공 평치', position: [65250, 25000], yaw: 90, params: { w: 9000, d: 2600 } });
     // right of the cells: 2 수동 페이스트 도포 (설비 예시 2), two finished-goods areas under it; 3 브레이징 투입 (설비 예시 3,
-    // turned 180°: inlet on the right) in the front right corner. The work goes 1 조립 → 2 도포 → 3 브레이징 → 4 검사 (far
-    // left) by AMR on drawn routes that keep to the aisles: the main aisle (y 34.5 m), the gap right of the last cell (x 100 m),
-    // the corridor by the lobby (y 11 m), and on the right past the finished-goods areas (x 132.5 m, y 16.8 m)
-    zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500, true); station('plant-paste', 116000, 28800, 0);
+    // turned 180°: inlet on the right) in the front right corner. 1 조립 hands its parts to 2 도포 on a conveyor along the
+    // back edge of the cells (1's outlet sits on the main aisle, 2 is set high in its area so the belt runs nearly straight over
+    // the empty cell between); 2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east and down past
+    // the finished-goods areas (x 132.5 m, y 16.8 m) to 3's inlet; from 3's outlet by the lobby up the gap left of the
+    // finished goods (x 112.5 m), east, up x 132.5 m to the main aisle (y 34.5 m) and along it to 4's inlet at the far left
+    zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500, true); station('plant-paste', 116000, 30800, 0);
     zone('완성품 대기 1', 100500, 16000, 116000, 24000); zone('완성품 대기 2', 116500, 16000, 132000, 24000);
-    X('add_storage', { kind: 'floor', name: '완성품 평치 1', position: [108250, 20000], params: { w: 12000, d: 4000 } }); X('add_storage', { kind: 'floor', name: '완성품 평치 2', position: [124250, 20000], params: { w: 12000, d: 4000 } });
+    X('add_storage', { kind: 'floor', name: '완성품 평치 1', position: [106500, 20000], params: { w: 10000, d: 4000 } }); X('add_storage', { kind: 'floor', name: '완성품 평치 2', position: [124250, 20000], params: { w: 12000, d: 4000 } });
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, true); station('plant-brazing', 131500, 11000, 180);
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
-    route('AMR 본선 통로', [[24000, 34500], [85500, 34500], [100000, 34500]]);
-    route('AMR 서쪽 연결', [[100000, 34500], [100000, 28800], [100000, 11000], [113100, 11000]]); route('AMR 도포 투입', [[100000, 28800], [104800, 28800]]);
-    route('AMR 동쪽 연결', [[127200, 28800], [132500, 28800], [132500, 16800], [150300, 16800], [150300, 11000]]);
-    for (const [a, b] of [['plant-assembly', 'plant-paste'], ['plant-paste', 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
+    route('AMR 본선 통로', [[24000, 34500], [85500, 34500], [132500, 34500]]);
+    route('AMR 동쪽 연결', [[132500, 34500], [132500, 30800], [132500, 16800], [150500, 16800], [150500, 11000]]); route('AMR 도포 배출', [[127400, 30800], [132500, 30800]]);
+    route('AMR 로비 옆 연결', [[112500, 11000], [112500, 16800], [132500, 16800]]);
+    X('connect_flow', { from: `${ST['plant-assembly']}.outlet`, to: `${ST['plant-paste']}.inlet`, via: 'conveyor' });
+    for (const [a, b] of [['plant-paste', 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
     const rooms = [['생산 관리실', 18000, 33300, 'desk'], ['품질 관리실', 33300, 42800, 'desk'], ['탈의실', 42800, 48300], ['화장실', 48300, 54600],
       ['회의실', 54600, 66300, 'meet'], ['휴게실', 66300, 85000, 'break'], ['공무실', 85000, 89800, 'desk'], ['자재 사무실', 89800, 94850, 'desk']], RY = [6150, 15000], DOOR = 1600;
