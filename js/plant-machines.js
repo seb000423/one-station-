@@ -121,7 +121,7 @@
      · the example process on the four example machines (설비 예시 1–4), where the user marked them (2026-12-19):
        1 감마 조립 in the 7th cell → 2 수동 페이스트 도포 right of the cells → 3 브레이징 투입 in the front right corner →
        4 감마 검사 in the first cell on the left;
-     · back row (y 35.5–49.5 m): 브레이징 구역 A (fixed-type furnaces) and 브레이징 구역 B, marked and named on the floor,
+     · back row (y 36.8–49.5 m): 브레이징 구역 A (fixed-type furnaces) and 브레이징 구역 B, marked and named on the floor,
        and the continuous-line area on the right, all left empty (no asset on the site yet);
      · middle row (y 16–33.5 m): the other assembly lines, empty; a WIP area, two finished-goods areas on the right;
      · left: raw-material storage and an empty incoming-inspection area, the electrical room in the back corner;
@@ -142,17 +142,21 @@
     X('add_opening', { kind: 'shutter', name: '입고 셔터', position: [0, 29500], yaw: 90, params: { w: 4500, h: 4500 } });
     X('add_opening', { kind: 'shutter', name: '출고 셔터', position: [W, 17000], yaw: 90, params: { w: 4500, h: 4500 } });
     // yellow floor lines: one rectangle per area
-    // label = the area's name painted on the floor
-    const zone = (name, x0, y0, x1, y1, label) => X('add_marking', { kind: 'zone', name, polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], params: { variant: 'zone', length: x1 - x0, width: y1 - y0, line: 'yellow', ...(label ? { label: name } : {}) } });
+    /* 구역 표기 규칙 (user 2026-12-19, one rule for every area): the name plate is painted on the floor just outside the area's
+       yellow line, on the side that faces the aisle ('front' = toward the office side, 'back' = toward the back wall), left-
+       aligned with the area's left end; one size for every plate (1.4 m high), however big the area. The main aisle between
+       the back row and the cells is 3.3 m so the plates of both rows fit in it side by side. Areas without a plate
+       keep their line only. Machines wear their name tag (code + the same name) above them. */
+    const zone = (name, x0, y0, x1, y1, side) => X('add_marking', { kind: 'zone', name, polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], params: { variant: 'zone', length: x1 - x0, width: y1 - y0, line: 'yellow', ...(side ? { label: name, labelSide: side } : {}) } });
     const block = (type, name, x, y, yaw = 0, params = {}) => X('add_block', { type, name, position: [x, y], yaw, params });
     /* Only the four example machines (설비 예시 1–4) and the vacuum brazing furnaces they are made of are set up; the areas
        of machines the site has no asset for stay empty, their floor lines kept (user 2026-12-19) */
     // back row: 브레이징 구역 A (fixed-type brazing furnaces), 브레이징 구역 B next to it, the continuous-line area on the right
     zone('전기실', 400, 40000, 7600, 49600); block('distribution-panel', '수전·분전반', 4000, 46500, 180, { bays: 6 }); block('distribution-panel', '동력반', 4000, 42500, 180, { bays: 4 });
-    zone('브레이징 구역 A', 8000, 35500, 49000, 49600, true); zone('브레이징 구역 B', 50000, 35500, 95000, 49600, true); zone('연속 라인 구역', 95500, 35500, 132000, 49600);
+    zone('브레이징 구역 A', 8000, 36800, 49000, 49600, 'front'); zone('브레이징 구역 B', 50000, 36800, 95000, 49600, 'front'); zone('연속 라인 구역', 95500, 36800, 132000, 49600);
     // right: four vacuum brazing furnaces, each with its support unit (the 진공 브레이징로 / 진공로 부대설비 objects of 설비 예시 3),
     // turned 90° in a column, and the vertical air tanks beside them
-    zone('브레이징 구역 C', 133000, 18500, 151600, 49600, true);
+    zone('브레이징 구역 C', 133000, 18500, 151600, 49600, 'front');
     const BZ = builtins()['plant-brazing'].versions[1].nodes, part = nm => BZ.find(n => n.name === nm);
     const fur = part('진공 브레이징로'), aux = part('진공로 부대설비');
     [24000, 31500, 39000, 46500].forEach((y, i) => { for (const [n, x, label] of [[fur, 138000, `브레이징 C${i + 1}`], [aux, 143600, `브레이징 C${i + 1} 부대설비`]]) {
@@ -169,7 +173,7 @@
        tag code follows the process number (M01 … M04); objects tagged one by one are named by their area (브레이징 1–4 in 3,
        브레이징 C1–C4 in 구역 C) */
     const ST = {}, station = (id, x, y, yaw, no, name) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw }); explode(e, m); return ST[id] = m; };
-    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, !!ms);
+    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, 33500, ms ? 'back' : null);
       if (ms) station(ms, (x0 + x1) / 2, 24750, ms === 'plant-inspection' ? -90 : 90, no, name); } // turned along the cell: 1's outlet and 4's inlet on the main aisle
     zone('재공 대기', 63500, 16000, 67000, 33500); X('add_storage', { kind: 'floor', name: '재공 평치', position: [65250, 25000], yaw: 90, params: { w: 9000, d: 2600 } });
     // right of the cells: 2 수동 페이스트 도포 (설비 예시 2), two finished-goods areas under it; 3 브레이징 투입 (설비 예시 3,
@@ -178,10 +182,10 @@
     // the empty cell between); 2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east and down past
     // the finished-goods areas (x 132.5 m, y 16.8 m) to 3's inlet; from 3's outlet by the lobby up the gap left of the
     // finished goods (x 112.5 m), east, up x 132.5 m to the main aisle (y 34.5 m) and along it to 4's inlet at the far left
-    zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500, true); station('plant-paste', 116000, 30800, 0, 2, '2. 수동 페이스트 도포');
-    zone('완성품 대기 1', 100500, 16000, 116000, 24000); zone('완성품 대기 2', 116500, 16000, 132000, 24000);
-    X('add_storage', { kind: 'floor', name: '완성품 평치 1', position: [106500, 20000], params: { w: 10000, d: 4000 } }); X('add_storage', { kind: 'floor', name: '완성품 평치 2', position: [124250, 20000], params: { w: 12000, d: 4000 } });
-    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, true); station('plant-brazing', 131500, 11000, 180, 3, '3. 브레이징 투입');
+    zone('2. 수동 페이스트 도포', 100500, 24500, 132000, 33500, 'back'); station('plant-paste', 116000, 30800, 0, 2, '2. 수동 페이스트 도포');
+    zone('완성품 대기 1', 100500, 17400, 116000, 24000); zone('완성품 대기 2', 116500, 17400, 132000, 24000);
+    X('add_storage', { kind: 'floor', name: '완성품 평치 1', position: [106500, 20700], params: { w: 10000, d: 4000 } }); X('add_storage', { kind: 'floor', name: '완성품 평치 2', position: [124250, 20700], params: { w: 12000, d: 4000 } });
+    zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 180, 3, '3. 브레이징 투입');
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
       .forEach((b, i) => { X('rename', { id: b.id, name: `브레이징 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true }); });
