@@ -1,4 +1,4 @@
-// Partner plant stations as built-in machines of the library (내 설비): every part of a station is its own 모델 객체 block
+// Partner plant stations as built-in machines of the library (설비 예시 1~4): every part of a station is its own 모델 객체 block
 // (js/one-library.js 'model-part'), so it can be moved, resized and timed one by one in Machine Builder. The machines are
 // built from js/plant-data.js on demand; a version the user saves goes next to the built-in v1 in localStorage.
 (() => {
@@ -81,9 +81,9 @@
     { id: 'plant-paste', src: 'paste', name: '2. 수동 페이스트 도포', cycle: 120, ok: 0.99, ops: 5 },
     { id: 'plant-brazing', src: 'brazing', name: '3. 브레이징 투입 (진공로)', cycle: 5400, ok: 0.99, ops: 1 },
     { id: 'plant-inspection', src: 'inspection', name: '4. 감마 검사 셀', cycle: 40, ok: 0.98, ops: 1 },
-    // 자동 도포 (tools/plant-assets/cell2glb.py): three cells in one station, each a 도포 로봇 and a 파지 로봇 on a table; no operator.
-    // cycle = one cell's time a part (150 s, an assumed figure) / 3 cells
-    { id: 'plant-autopaste', src: 'autopaste', name: '2. 자동 페이스트 도포', cycle: 50, ok: 0.99, ops: 0 },
+    // 자동 도포 (tools/plant-assets/cell2glb.py): four cells in one station (two rows of two), each a 도포 로봇 and a 파지 로봇 in a glass
+    // enclosure; no operator. cycle = one cell's recorded cycle (146 s a part) / 4 cells
+    { id: 'plant-autopaste', src: 'autopaste', name: '2. 자동 페이스트 도포', cycle: 37, ok: 0.99, ops: 0 },
   ];
   const CODE = { robot: 'RB', rotary: 'RT', mech: 'P', static: 'P' };
   let built = null;
@@ -136,11 +136,12 @@
      walls and yellow line kept (user 2026-12-19).
      Built with the edit API like any user edit. */
   /* opt.autoPaste (예시 공정 B, user 2026-12-20): the same floor, 2 수동 페이스트 도포 replaced by 2 자동 페이스트 도포 — the paste cell
-     designed in the robot simulator (three cells, no operator). Its station has the footprint of the manual one, so the
-     ports, AMR routes and flows are the same as in A and the two compare like for like. */
+     designed in the robot simulator (four cells in two rows of two, no operator). It stands on the manual station's spot;
+     the AMR routes end at its own ports (the station is shorter), the flows are the same as in A so the two compare like for like. */
   function defaultFactory(opt = {}) {
     const { schema: S, core: C } = window.OneTwin, W = 152000, Y0 = 6000, Y1 = 50000;
-    const PASTE = opt.autoPaste ? { id: 'plant-autopaste', name: '2. 자동 페이스트 도포', ct: 50 } : { id: 'plant-paste', name: '2. 수동 페이스트 도포', ct: 30 };
+    const PASTE = opt.autoPaste ? { id: 'plant-autopaste', name: '2. 자동 페이스트 도포', ct: 37 } : { id: 'plant-paste', name: '2. 수동 페이스트 도포', ct: 30 };
+    const PX = D[opt.autoPaste ? 'autopaste' : 'paste'].size[0] / 2 + 1067; // from the paste station's centre (x 116 m) to where the AMR stops at its inlet / outlet
     const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: opt.autoPaste ? '예시 공정 B · A동 1F (자동 도포)' : '예시 공정 A · A동 1F', levels: [{ id: 'L1', name: 'A동 1F', height: 8000 }] },
       building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [W, 0], [W, Y1], [0, Y1]] }] } }));
     const X = (...a) => e.exec(...a);
@@ -208,7 +209,7 @@
        and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
        (y 34.5 m) and along it to 4's inlet at the far left */
     zone(PASTE.name, 100500, 26000, 132000, 33300, 'back'); station(PASTE.id, 116000, 29300, 0, 2, PASTE.name, { cartLoad: CART_LOAD });
-    X('set_card', { id: ST[PASTE.id], card: { cycle_time: PASTE.ct } }); // 수동 도포 30 s a part (the user's process figures); 자동: 150 s a cell / 3 cells (assumed)
+    X('set_card', { id: ST[PASTE.id], card: { cycle_time: PASTE.ct } }); // 수동 도포 30 s a part (the user's process figures); 자동: 146 s a cell / 4 cells
     // no separate cart waiting area (user 2026-12-19): the carts wait at the end of each 감마 조립 line, two a line
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입', { cartLoad: CART_LOAD });
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
@@ -224,10 +225,10 @@
     X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [113000, 17000], yaw: 0, params: { variant: 'amr' } });
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
     route('AMR 본선 통로', [[24000, 36000], [85500, 36000], [95500, 36000], [101000, 36000], [132500, 36000]]); // y 36 m: behind the carts at the 감마 조립 ends
-    route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, 29300], [132500, 18200]]); route('AMR 도포 배출', [[127400, 29300], [132500, 29300]]);
+    route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, 29300], [132500, 18200]]); route('AMR 도포 배출', [[Math.round(116000 + PX), 29300], [132500, 29300]]);
     route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 18200], [132500, 18200], [112500, 18200], [112500, 11000]]);
     // 1 → 2 and 1-2 → 2: from the carts behind the line's end onto the main aisle, east to x 101 m and down to 2's inlet
-    route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [104600, 29300]]);
+    route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [Math.round(116000 - PX), 29300]]);
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST[PASTE.id]}.inlet`, via: 'amr' });
     for (const [a, b] of [[PASTE.id, 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
