@@ -91,12 +91,12 @@
   //  설비 이름표 = the tags above the machines (M01 1. …); 객체 이름표 = the tags of single objects (params.ticket);
   //  흐름선 = the arcs from machine to machine with their carrier tags (AMR …).
   //  A selected or pointed-at object always shows its tag.
-  const SHOW = Object.assign({ zones: true, cells: true, mtags: true, otags: true, flows: true }, LS.get('one.build.show', {}));
+  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, flows: true }, LS.get('one.build.show', {}));
   function applyLayers() { const f = tab === 'factory';
     // every mesh of a hidden line is hidden itself: picking looks at the mesh's own flag
     const set = (o, on) => o.traverse(x => { x.visible = on; });
-    for (const { obj } of objs.values()) { if (obj.userData.zoneLine) set(obj, !f || SHOW.zones); obj.traverse(o => { if (o.userData.cell) set(o, !f || SHOW.cells); }); }
-    for (const [k, id] of [['zones', 'zoneChip'], ['cells', 'cellChip'], ['mtags', 'mtagChip'], ['otags', 'otagChip'], ['flows', 'flowChip']]) { const b = $(id); if (b) { b.hidden = !f; b.classList.toggle('on', SHOW[k]); } } }
+    for (const { obj } of objs.values()) { if (obj.userData.zoneLine) set(obj, !f || SHOW.zones); if (obj.userData.walkLine) set(obj, !f || SHOW.walks); if (obj.userData.routeLine) set(obj, !f || SHOW.routes); obj.traverse(o => { if (o.userData.cell) set(o, !f || SHOW.cells); }); }
+    for (const [k, id] of [['zones', 'zoneChip'], ['walks', 'walkChip'], ['routes', 'routeChip'], ['cells', 'cellChip'], ['mtags', 'mtagChip'], ['otags', 'otagChip'], ['flows', 'flowChip']]) { const b = $(id); if (b) { b.hidden = !f; b.classList.toggle('on', SHOW[k]); } } }
   function toggleLayer(k) { SHOW[k] = !SHOW[k]; LS.set('one.build.show', SHOW); applyLayers(); if (sel && !shown(objs.get(sel)?.obj)) select(null); }
   const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return !!o; };
   function syncScene() {
@@ -109,6 +109,8 @@
       const obj = tab === 'factory' ? buildFactoryObj(w.it, doc) : buildMachineObj(w.n);
       obj.userData.id = w.id; obj.traverse(o => { o.userData.pick = w.id; });
       if (w.it && w.it.path === 'markings' && w.it.item.kind === 'zone') obj.userData.zoneLine = true;
+      if (w.it && w.it.path === 'markings' && w.it.item.kind === 'aisle') obj.userData.walkLine = true;
+      if (w.it && w.it.path === 'nav.paths') obj.userData.routeLine = true;
       root.add(obj); keep.set(w.id, { obj, data: w.data });
     }
     for (const v of objs.values()) root.remove(v.obj);
@@ -1413,7 +1415,10 @@
     if (e.button === 0 && ROB.pick && mode === 'run' && tab === 'machine') { pickPoint(e); return; }
     if (e.button === 0 && teleopStart(e)) return;
     if (e.button === 0 && !xray && tab === 'factory' && mode === 'edit') { const port = pickPort(e); if (port && port.kind === 'outlet' && startLink(e, port)) return; }
-    if (e.button !== 0 || xray) return; let id = pick(e); // X-ray is a view-only mode: dragging only turns the view
+    if (e.button !== 0 || xray) return; press(e, pick(e)); // X-ray is a view-only mode: dragging only turns the view
+  });
+  /* a press on an object (in the view, or on its name tag): picks it and, in edit mode, starts dragging it over the floor */
+  function press(e, id) {
     // with several objects selected, pressing anywhere inside their dashed box (on the floor or on one of them) drags them all
     if (!e.shiftKey && mode === 'edit' && selIds().length > 1 && (!id || isSlab(id))) { const ids = selIds().filter(x => !isSlab(x)); plane.constant = 0;
       if (ids.length > 1) { const bb = new T.Box3(); for (const x of ids) { const o = objs.get(x)?.obj; if (o) bb.expandByObject(o); }
@@ -1446,7 +1451,7 @@
     const ids = group ? selIds().filter(x => !isSlab(x)) : [id], carried = tab === 'machine' && !alone ? [...new Set(ids.flatMap(x => [x, ...descendants(ED.machine.doc, x).map(k => k.id)]))] : ids, os = carried.map(x => objs.get(x)?.obj).filter(Boolean); // what sits on a block is seen moving with it
     drag = { drill, alone, id, ids, os, starts: os.map(o => o.position.clone()), grab: hit.clone(), moved: false, sx: e.clientX, sy: e.clientY, armed: false }; controls.enabled = false; renderer.domElement.setPointerCapture(e.pointerId);
     if (tab === 'machine' && ids.length === 1 && !alone) { const n = ED.machine.doc.nodes.find(x => x.id === ids[0]); if (n && (n.blockType === 'model-part' || nodeDef(n)?.cls)) drag.slotPart = toPart(n); }
-  });
+  }
   renderer.domElement.addEventListener('pointermove', e => {
     if (tele) { teleopMove(e); return; }
     if (placing && !drag) { trackPlace(e); return; }
@@ -1780,10 +1785,12 @@
     for (const [id, el] of flowEls) if (!seen.has(id)) { el.remove(); flowEls.delete(id); } }
   function drawFlowLabels() { const r = renderer.domElement.getBoundingClientRect(); flowGrp.visible = SHOW.flows; for (const el of flowEls.values()) { if (tab !== 'factory' || xray || !el.userData || !SHOW.flows) { el.style.display = 'none'; continue; }
       const v = el.userData.clone().project(camera); el.style.display = ''; el.style.left = ((v.x + 1) / 2 * r.width) + 'px'; el.style.top = ((1 - v.y) / 2 * r.height) + 'px'; } }
-  // a name tag is a handle on its object (user 2026-12-20): pressing it selects the object, Shift adds it to the selection
-  $('labels').addEventListener('click', e => { const b = e.target.closest('[data-flow]'); if (b) { select(b.dataset.flow); return; }
-    const l = e.target.closest('[data-lbl]'); if (!l || xray || !objs.has(l.dataset.lbl)) return; const id = l.dataset.lbl;
-    if (e.shiftKey && sel && id !== sel) selectMany([...new Set([...selIds(), id])]); else select(id); });
+  /* a name tag is a handle on its object (user 2026-12-20): pressing it picks the object (Shift adds it to the selection) and
+     dragging it moves the object, the same as pressing the object itself */
+  $('labels').addEventListener('click', e => { const b = e.target.closest('[data-flow]'); if (b) select(b.dataset.flow); });
+  $('labels').addEventListener('pointerdown', e => { const l = e.target.closest('[data-lbl]'); if (!l || e.button !== 0 || xray || placing || link || !objs.has(l.dataset.lbl)) return;
+    e.preventDefault(); setNdc(e); pickList = [l.dataset.lbl]; lastPick = null; press(e, l.dataset.lbl); });
+  $('labels').addEventListener('pointermove', e => { const l = e.target.closest('[data-lbl]'); if (l && !drag && !e.buttons) hoverId = l.dataset.lbl; });
   // the wheel over a tag still zooms the view
   $('labels').addEventListener('wheel', e => { if (!e.target.closest('[data-lbl],[data-flow]')) return; e.preventDefault(); renderer.domElement.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
   let link = null; const linkLine = new T.Line(new T.BufferGeometry(), flowMat); linkLine.visible = false; ov.add(linkLine);
@@ -1849,7 +1856,7 @@
     for (const id of want) {
       const o = objs.get(id)?.obj; if (!o) continue; let el = lbls.get(id);
       if (!el) { el = document.createElement('div'); el.className = 'lbl'; el.dataset.lbl = id; lblBox.appendChild(el); lbls.set(id, el); }
-      const zl = zoneAnchor(id); let size; if (zl && !SHOW.zones) { el.style.display = 'none'; continue; }
+      const zl = zoneAnchor(id); let size; if (zl && !(o.userData.walkLine ? SHOW.walks : SHOW.zones)) { el.style.display = 'none'; continue; }
       if (zl) { v3.copy(toS(zl)); size = 1e9; } else { tmpBox.setFromObject(o); if (tmpBox.isEmpty()) { el.style.display = 'none'; continue; } size = tmpBox.getSize(v3).length(); tmpBox.getCenter(v3); v3.y = tmpBox.max.y + 0.05; } v3.project(camera);
       if (Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) { el.style.display = 'none'; continue; }
       let code, name, rs = null; if (tab === 'machine') { const n = ED.machine.doc.nodes.find(x => x.id === id); code = nodeCode(n); name = n.name; if (live && (rs = runState(n))) name = rs.txt; } else { const it = factoryItems(ED.factory.doc).find(x => x.id === id); code = itemCode(it); name = itemName(it); }
