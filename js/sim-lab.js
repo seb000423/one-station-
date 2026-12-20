@@ -70,15 +70,36 @@
   const dot = (cx, cy, r, fill, tipHtml, ring = '#0a0a0b') => `<g data-tip="${esc(tipHtml)}"><circle cx="${cx}" cy="${cy}" r="9" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${ring}" stroke-width="2"/></g>`;
 
   /* ================================================================ scenario compare */
-  const SIDES = [{ key: 'A', color: C_A, name: '현재안' }, { key: 'B', color: C_B, name: '개선안' }];
+  /* Each side is a saved simulation, picked by its name (user 2026-12-20): the one open now or another from the saved list
+     (js/sim-saves.js). A save's line is the one its own 3D run measured (kept with the save the first time it is opened; a
+     save not opened yet is opened once in a hidden frame to measure it). Values typed here go on top of the save's own. */
+  const SV = window.OneSimSaves, curId = () => new URLSearchParams(location.search).get('sim') || (SV && SV.current) || null, saves = () => (SV ? SV.list() : []);
   // seconds a part at this machine alone (a furnace: time of a charge ÷ parts in it ÷ furnaces)
   const eff = s => (s.mode === 'batch' && s.batchSize ? s.batchTime / s.batchSize : s.ct) / Math.max(1, s.parallel);
   const slowest = () => TUN.slice().sort((a, b) => eff(b) / Math.max(0.01, b.ok) - eff(a) / Math.max(0.01, a.ok));
   const PAR = { piece: '동시 처리 수 (대)', manual: '동시 작업 인원 (명)', batch: '대수 (기)' };
+  const sideData = g => { const tun = E.factoryTunables(g).map(s => ({ ...s, name: s.name.startsWith(s.code + ' ') ? s.name.slice(s.code.length + 1) : s.name })), names = {};
+    for (const n of E.buildFactoryLine(g, {}).nodes) names[n.id] = n.name || n.id; for (const t of tun) names[t.id] = `${t.code} ${t.name}`;
+    return { G: g, TUN: tun, CARS: E.factoryCarriers(g), byId: Object.fromEntries(tun.map(t => [t.id, t])), NAMES: names }; };
+  const SIDES = [{ key: 'A', color: C_A, id: null, d: null, note: '' }, { key: 'B', color: C_B, id: null, d: null, note: '' }];
+  const sideOf = k => SIDES[k === 'A' ? 0 : 1], nameOf = id => saves().find(x => x.id === id)?.name || G?.name || '시뮬레이션';
+  /** the line of a saved simulation: the open one's is here; another's is kept with the save, or measured now in a hidden frame */
+  function graphOf(id) {
+    if (!id || id === curId()) return Promise.resolve(G);
+    const have = SV.graph(id); if (have) return Promise.resolve(have);
+    return new Promise((res, rej) => { const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+      f.style.cssText = 'position:fixed;left:-2000px;top:0;width:960px;height:600px;border:0;visibility:hidden';
+      f.src = `${location.pathname}?sim=${encodeURIComponent(id)}&measure=1`; document.body.appendChild(f);
+      const t0 = Date.now(), iv = setInterval(() => { const g = SV.graph(id); if (!g && Date.now() - t0 < 40000) return; clearInterval(iv); f.remove(); g ? res(g) : rej(new Error('이 저장본의 라인을 읽지 못했습니다 · 목록에서 한 번 열어 본 뒤 다시 골라 주세요')); }, 400); });
+  }
   function formHtml(side) {
-    let h = `<div class="card"><h3><span class="sw" style="background:${side.color}"></span><input id="nm${side.key}" value="${esc(side.name)}" style="background:transparent;border:0;border-bottom:1px solid var(--line);font-weight:600;font-size:13.5px;flex:1;min-width:0"></h3><div class="fields">`;
+    const list = saves(), opts = (list.length ? list : [{ id: side.id || '', name: nameOf(side.id) }]).map(x => `<option value="${esc(x.id)}"${x.id === side.id ? ' selected' : ''}>${esc(x.name)}${x.id === curId() ? ' (지금 연 것)' : ''}</option>`).join('');
+    let h = `<div class="card" data-side="${side.key}"><h3><span class="sw" style="background:${side.color}"></span><select id="sv${side.key}" aria-label="${side.key}안으로 비교할 저장본" style="flex:1;min-width:0;font-weight:600;font-size:13.5px">${opts}</select></h3>`;
+    if (!side.d) return h + `<p class="note">${esc(side.note || '저장본의 라인을 불러오는 중…')}</p></div>`;
+    const { TUN: tun, CARS: cars, byId: by, NAMES: nm } = side.d;
+    h += `<p class="note" style="margin:0 0 8px">설비 ${tun.length}대 · 흐름 ${side.d.G.links.length}개 · 저장본의 값입니다. 여기서 바꾼 칸은 이 비교에서만 저장본 위에 덮어씁니다.</p><div class="fields">`;
     const inp = (s, k, label, def, attr) => `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>${label}</span><input type="number" ${attr} data-k="${k}" data-id="${esc(s.id)}" data-def="${def}" value="${def}">`;
-    for (const s of TUN) {
+    for (const s of tun) {
       // what there is to change follows how the machine works (its 공정 조건 from the builder)
       if (s.mode === 'batch' && s.batchSize) { h += inp(s, 'bsz', `${esc(s.name)} 1회 수용량 (개)`, s.batchSize, 'min="1" step="10"') + inp(s, 'bh', '1회 가동 시간 (시간)', +(s.batchTime / 3600).toFixed(2), 'min="0.1" step="0.5"'); }
       else h += inp(s, 'ct', `${esc(s.name)} ${s.mode === 'manual' ? '1인 작업 시간' : '사이클'} (s)`, s.ct, 'min="0.5" step="0.5"');
@@ -86,11 +107,11 @@
       if (s.mode !== 'batch') h += inp(s, 'ok', '양품률 (%)', +(s.ok * 100).toFixed(2), 'min="50" max="100" step="0.5"');
       h += inp(s, 'buf', s.mode === 'batch' ? '투입 대기 추가 자리 (개)' : '앞 대기 자리 (개)', 0, `min="0" max="${s.mode === 'batch' ? 2000 : 20}" step="1"`);
     }
-    for (const c of CARS) { const s = { id: c.id, code: c.via, name: label(c.id) }, nm = `${esc(byId[c.from]?.code || '')} → ${esc(byId[c.to]?.code || '')}`;
-      h += inp(s, 'cnt', `${nm} 대수 (대)`, c.count, 'min="1" max="20" step="1"') + inp(s, 'load', `${nm} 1회 적재 (개)`, c.load, 'min="1" max="500" step="1"'); }
+    for (const c of cars) { const s = { id: c.id, code: c.via, name: nm[c.id] || c.id }, n2 = `${esc(by[c.from]?.code || '')} → ${esc(by[c.to]?.code || '')}`;
+      h += inp(s, 'cnt', `${n2} 대수 (대)`, c.count, 'min="1" max="20" step="1"') + inp(s, 'load', `${n2} 1회 적재 (개)`, c.load, 'min="1" max="500" step="1"'); }
     return h + '</div></div>';
   }
-  const inputs = k => [...document.querySelectorAll(`#scnForms .card:nth-child(${k === 'A' ? 1 : 2}) input[data-k]`)];
+  const inputs = k => [...document.querySelectorAll(`#scnForms .card[data-side="${k}"] input[data-k]`)];
   const mark = el => el.classList.toggle('chg', Math.abs(+el.value - +el.dataset.def) > 1e-9);
   function readSide(k) {
     const p = { stations: {}, extraBuffer: {}, carriers: {} };
@@ -111,24 +132,18 @@
       mark(el);
     }
   }
+  const changed = p => Object.keys(p.stations).length + Object.keys(p.extraBuffer).length + Object.keys(p.carriers).length > 0;
+  function drawSide(side) { const el = document.querySelector(`#scnForms .card[data-side="${side.key}"]`); if (el) el.outerHTML = formHtml(side); else $('scnForms').insertAdjacentHTML('beforeend', formHtml(side)); }
+  let pickSeq = 0;
+  function setSide(side, id) { const my = ++pickSeq; side.id = id; side.d = null; side.note = ''; side.my = my; drawSide(side); $('cmpOut').hidden = true;
+    graphOf(id).then(g => { if (side.my !== my) return; side.d = sideData(g); drawSide(side); }, e => { if (side.my !== my) return; side.note = e.message; drawSide(side); }); }
+  $('scnForms').addEventListener('input', e => { if (e.target.matches('input[data-k]')) mark(e.target); });
+  $('scnForms').addEventListener('change', e => { const c = e.target.closest('select[id^="sv"]'); if (c) setSide(sideOf(c.id.slice(2)), c.value); });
   function buildCompareForms() {
-    $('scnForms').innerHTML = SIDES.map(formHtml).join('');
-    document.querySelectorAll('#scnForms input[data-k]').forEach(el => el.addEventListener('input', () => mark(el)));
-    const sl = slowest(), b0 = sl[0], b1 = sl[1], r1 = v => +v.toFixed(1);
-    const presets = [];
-    const batch0 = b0 && b0.mode === 'batch' && b0.batchSize;
-    if (batch0) { presets.push({ label: `${b0.code} 1기 추가`, name: `${b0.code} ${b0.parallel + 1}기`, p: { stations: { [b0.id]: { parallel: b0.parallel + 1 } } } });
-      presets.push({ label: `${b0.code} 수용량 +50%`, name: `${b0.code} 수용량 ${Math.round(b0.batchSize * 1.5)}개`, p: { stations: { [b0.id]: { batchSize: Math.round(b0.batchSize * 1.5) } } } }); }
-    for (const c of CARS.slice(0, 1)) presets.push({ label: `${c.via} 1대 추가`, name: `${c.via} ${c.count + 1}대`, p: { carriers: Object.fromEntries(CARS.map(x => [x.id, { count: x.count + 1 }])) } });
-    if (b0 && !batch0) presets.push({ label: `${b0.code} 사이클 20% 단축`, name: `${b0.code} 20% 단축`, p: { stations: { [b0.id]: { ct: r1(b0.ct * 0.8) } } } });
-    if (b0 && b1 && !batch0 && b1.mode !== 'batch') presets.push({ label: `${b0.code}·${b1.code} 20% 단축`, name: `${b0.code}·${b1.code} 단축`, p: { stations: { [b0.id]: { ct: r1(b0.ct * 0.8) }, [b1.id]: { ct: r1(b1.ct * 0.8) } } } });
-    if (b0 && !batch0) presets.push({ label: `${b0.code} 앞 대기 자리 +3`, name: `${b0.code} 앞 버퍼 3`, p: { extraBuffer: { [b0.id]: 3 } } });
-    presets.push({ label: '모든 설비 10% 단축', name: '전체 10% 단축', p: { stations: Object.fromEntries(TUN.map(s => [s.id, { ct: r1(s.ct * 0.9) }])) } });
-    if (b0 && !batch0) presets.push({ label: `${b0.code} 양품률 −5%p`, name: `${b0.code} 불량 증가`, p: { stations: { [b0.id]: { okRate: Math.max(0.5, b0.ok - 0.05) } } } });
-    $('presets').innerHTML = '';
-    for (const pr of presets) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = pr.label; b.onclick = () => { writeSide('B', pr.p); $('nmB').value = pr.name; }; $('presets').appendChild(b); }
-    if (presets[0]) { writeSide('B', presets[0].p); $('nmB').value = presets[0].name; }
-    $('cmpOut').hidden = true; $('cmpBusy').textContent = `${G.name} · 설비 ${TUN.length}대 · 흐름 ${G.links.length}개`;
+    // A = the saved simulation open now; B = the one picked before if it is still there, else the next in the list
+    const list = saves(), cur = curId(), [A, B] = SIDES, keepB = B.id && list.some(x => x.id === B.id) ? B.id : (list.find(x => x.id !== cur)?.id ?? cur);
+    $('scnForms').innerHTML = ''; setSide(A, cur); setSide(B, keepB);
+    $('cmpBusy').textContent = list.length < 2 ? '저장한 시뮬레이션이 하나뿐입니다 · ONE BUILDER의 ▶ 시뮬레이션 저장으로 다른 안을 저장하면 여기서 골라 비교합니다' : `저장한 시뮬레이션 ${list.length}개`;
   }
 
   const KPI = [
@@ -146,15 +161,18 @@
     const reps = +$('reps').value, shift = +$('shift').value, target = Math.max(0, +$('target').value || 0);
     // a furnace that runs for hours needs days: the first day (two of ten) fills the empty plant and is left out
     const warm = shift >= 240 ? 48 : shift >= 48 ? 24 : 1, run = { horizon: (shift >= 48 ? shift : shift + 1) * 3600, warmup: warm * 3600, seeds: Array.from({ length: reps }, (_, i) => i + 1), target };
-    const pa = readSide('A'), pb = readSide('B'), na = $('nmA').value || '현재안', nb = $('nmB').value || '개선안';
+    const [A, B] = SIDES; if (!A.d || !B.d) { $('cmpBusy').textContent = '저장본의 라인을 아직 불러오는 중입니다'; return; }
+    const pa = readSide('A'), pb = readSide('B');
+    // named by the saved simulations; values changed here are said so, and the same save twice is told apart
+    let na = nameOf(A.id) + (changed(pa) ? ' · 값 변경' : ''), nb = nameOf(B.id) + (changed(pb) ? ' · 값 변경' : ''); if (na === nb) { na += ' (A)'; nb += ' (B)'; }
     if (target) { pa.targetPerDay = target; pb.targetPerDay = target; }
-    const longest = Math.max(0, ...TUN.map(s => (s.mode === 'batch' ? Math.max(s.batchTime, (pa.stations[s.id]?.batchTime || 0), (pb.stations[s.id]?.batchTime || 0)) : 0)));
+    const longest = Math.max(0, ...[[A, pa], [B, pb]].flatMap(([sd, p]) => sd.d.TUN.map(s => (s.mode === 'batch' ? Math.max(s.batchTime, p.stations[s.id]?.batchTime || 0) : 0))));
     if (longest * 2 > run.horizon - run.warmup) { $('cmpBusy').textContent = `한 번에 ${(longest / 3600).toFixed(1)}시간 도는 설비가 있습니다 · 측정을 일 단위(2일 이상)로 골라 주세요`; return; }
     $('runCmp').disabled = true; $('cmpBusy').textContent = `계산 중… (${reps}회 × 2안, ${(run.horizon / 3600)}시간씩)`;
     setTimeout(() => {
       try {
         const t0 = performance.now();
-        const a = E.runScenario(na, pa, run, build), b = E.runScenario(nb, pb, run, build), rows = E.compare(a, b);
+        const a = E.runScenario(na, pa, run, p => E.buildFactoryLine(A.d.G, p)), b = E.runScenario(nb, pb, run, p => E.buildFactoryLine(B.d.G, p)), rows = E.compare(a, b);
         renderCompare(a, b, rows, run, pa, pb);
         $('cmpBusy').textContent = `완료 · ${((performance.now() - t0) / 1000).toFixed(1)}초`;
       } catch (e) { console.error(e); $('cmpBusy').textContent = '계산하지 못했습니다: ' + e.message; }
@@ -186,19 +204,22 @@
       xs.forEach((sd, i) => { const x = F.X(i + 1); body += dot(x - 7, F.Y(va[i]), 4.5, C_A, `시드 ${sd} · ${esc(a.name)} ${f1(va[i])} 개/h`) + dot(x + 7, F.Y(vb[i]), 4.5, C_B, `시드 ${sd} · ${esc(b.name)} ${f1(vb[i])} 개/h<br>차이 ${(vb[i] - va[i] >= 0 ? '+' : '')}${f1(vb[i] - va[i])}`); });
       $('seedChart').innerHTML = `<div class="bar" style="font-size:11.5px;color:var(--mute);margin-bottom:6px"><span><span style="color:${C_A}">●</span> ${esc(a.name)}</span><span><span style="color:${C_B}">●</span> ${esc(b.name)}</span></div>` + F.svg(body); }
 
-    const hand = (s, p) => {
-      const c = E.factoryCapacity(G, p), sim = s.kpi.throughputPerHour.mean;
+    const [SA, SB] = SIDES, lab = (sd, id) => (id === 'PLAN' ? '목표 생산량' : sd.d.NAMES[id] || id);
+    const hand = (s, p, sd) => {
+      const label = id => lab(sd, id), c = E.factoryCapacity(sd.d.G, p), sim = s.kpi.throughputPerHour.mean;
       return `<div style="margin-bottom:10px"><b style="color:inherit;font-family:var(--sans)">${esc(s.name)}</b><br>
         ${c ? `가장 느린 공정 ${esc(label(c.id))} ${c.cycle.toFixed(1)} s → 손계산 상한 <b>${f1(c.perHour)}</b> 개/h<br>
         시뮬 <b>${f1(sim)}</b> 개/h${c.perHour > 0 ? ` (변동·불량·대기로 ${Math.max(0, (1 - sim / c.perHour) * 100).toFixed(1)}% 낮음)` : ''}<br>` : ''}
         시뮬 병목 <b>${esc(label(s.bottleneck))}</b></div>`;
     };
-    $('hand').innerHTML = hand(a, pa) + hand(b, pb) + '<span style="color:var(--dim)">흐름이 나뉘는 라인은 나뉜 비율만큼 설비 부담이 줄어, 손계산 상한보다 시뮬이 높을 수 있습니다. AMR·지게차·작업자 흐름은 싣고 → 가고 → 내리고 → 돌아오는 한 바퀴를 한 공정처럼 셉니다.</span>';
+    $('hand').innerHTML = hand(a, pa, SA) + hand(b, pb, SB) + '<span style="color:var(--dim)">흐름이 나뉘는 라인은 나뉜 비율만큼 설비 부담이 줄어, 손계산 상한보다 시뮬이 높을 수 있습니다. AMR·지게차·작업자 흐름은 싣고 → 가고 → 내리고 → 돌아오는 한 바퀴를 한 공정처럼 셉니다.</span>';
 
-    const ids = Object.keys(a.utilisation).sort((x, y) => Math.max(b.utilisation[y].busy + b.utilisation[y].down, a.utilisation[y].busy + a.utilisation[y].down) - Math.max(b.utilisation[x].busy + b.utilisation[x].down, a.utilisation[x].busy + a.utilisation[x].down)).slice(0, 10);
-    const bar = (u, nm, id) => `<div class="u" data-tip="${esc(`${label(id)} · ${nm}<br>가동 ${(u.busy * 100).toFixed(1)}% · 막힘 ${(u.blocked * 100).toFixed(1)}% · 고장 ${(u.down * 100).toFixed(1)}%`)}"><u style="width:${u.busy * 100}%;background:var(--busy)"></u><u style="width:${u.blocked * 100}%;background:var(--blocked)"></u><u style="width:${u.down * 100}%;background:var(--down)"></u><span>${(u.busy * 100).toFixed(0)}%</span></div>`;
+    // the two saves need not be the same line: rows go by the place's name (M03 3. …, M01 → M02 AMR)
+    const byName = (r, sd) => Object.fromEntries(Object.entries(r.utilisation).map(([id, u]) => [lab(sd, id), u])), ua = byName(a, SA), ubn = byName(b, SB), load = u => (u ? u.busy + u.down : 0);
+    const ids = [...new Set([...Object.keys(ua), ...Object.keys(ubn)])].sort((x, y) => Math.max(load(ua[y]), load(ubn[y])) - Math.max(load(ua[x]), load(ubn[x]))).slice(0, 10);
+    const bar = (u, nm, id) => (!u ? '<div class="u" style="opacity:.45"><span>이 안에는 없음</span></div>' : `<div class="u" data-tip="${esc(`${id} · ${nm}<br>가동 ${(u.busy * 100).toFixed(1)}% · 막힘 ${(u.blocked * 100).toFixed(1)}% · 고장 ${(u.down * 100).toFixed(1)}%`)}"><u style="width:${u.busy * 100}%;background:var(--busy)"></u><u style="width:${u.blocked * 100}%;background:var(--blocked)"></u><u style="width:${u.down * 100}%;background:var(--down)"></u><span>${(u.busy * 100).toFixed(0)}%</span></div>`);
     let ub = `<span></span><span class="hd">${esc(a.name)}</span><span class="hd">${esc(b.name)}</span>`;
-    for (const id of ids) ub += `<span class="id" title="${esc(label(id))}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(label(id))}</span>${bar(a.utilisation[id], a.name, id)}${bar(b.utilisation[id], b.name, id)}`;
+    for (const id of ids) ub += `<span class="id" title="${esc(id)}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(id)}</span>${bar(ua[id], a.name, id)}${bar(ubn[id], b.name, id)}`;
     $('ub').style.gridTemplateColumns = '160px 1fr 1fr'; $('ub').innerHTML = ub;
   }
 
@@ -264,7 +285,8 @@
     $('bestBox').innerHTML = `<div class="gv">${ga.sel.map((g, i) => `<span>${esc(g.gene.label)}</span><span>${esc(g.show(best.genes[i]))}</span>`).join('')}</div>
       <div class="gv" style="border-top:1px solid var(--line);padding-top:6px"><span>시간당 생산</span><span>${f1(best.throughput)} 개/h</span><span>투자 비용 (환산)</span><span>${f1(best.cost)}</span><span>점수</span><span style="color:var(--accent)">${f1(best.score)}</span>${base ? `<span>현재안 (개선 없음)</span><span>${f1(base.throughput)} 개/h · 점수 ${f1(base.score)}</span>` : ''}</div>
       <div class="bar" style="margin-top:6px"><button class="btn pri" id="bestCmp">시나리오 비교에 넣기</button></div>`;
-    $('bestCmp').onclick = () => { writeSide('A', {}); $('nmA').value = '현재안'; writeSide('B', paramsOf(ga.sel, best.genes)); $('nmB').value = '최적화 최고안'; setMode('cmp'); };
+    // both sides = the saved simulation open now: A as saved, B with the best candidate's values on top
+    $('bestCmp').onclick = () => { const [A, B] = SIDES, d = sideData(G), p = paramsOf(ga.sel, best.genes); for (const sd of [A, B]) { sd.my = ++pickSeq; sd.id = curId(); sd.d = d; sd.note = ''; drawSide(sd); } writeSide('B', p); $('cmpOut').hidden = true; setMode('cmp'); };
 
     const all = [...ga.all.values()], xx = nice(0, Math.max(1, ...all.map(c => c.cost))), ty = nice(Math.min(...all.map(c => c.throughput)), Math.max(...all.map(c => c.throughput)));
     const P = frame({ w: 1100, h: 260, x: [xx.lo, xx.hi], y: [ty.lo, ty.hi], xTicks: xx.ticks, yTicks: ty.ticks, xFmt: v => v.toFixed(0), yFmt: v => v.toFixed(0), xLabel: '투자 비용 (시간당 생산 환산)', yLabel: '개/h' });

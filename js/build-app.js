@@ -513,7 +513,7 @@
   };
   const slabDefSec = () => { const [w, d] = slabDef();
     return `<div class="sec"><h2>기본 바닥 크기 <small>새 공장</small></h2><p class="why">새 공장을 만들면 바닥 슬래브가 이 크기로 시작합니다. 이 브라우저에 기억됩니다.</p><div class="props">${field(num('w', '가로', 'm', 1), w, 'def.w')}${field(num('d', '세로', 'm', 1), d, 'def.d')}</div><div class="acts"><button class="btn" data-act="slabDef">지금 공장 바닥을 ${w} × ${d} m로</button></div></div>`; };
-  const howtoFactory = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 에셋을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>저장한 설비</b>에서 공장에 놓을 수 있습니다.</li><li><b>▶ 시뮬레이션</b>을 누르면 저장하고 이 공장을 SIMULATION에서 엽니다.</li></ol>`;
+  const howtoFactory = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 에셋을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>저장한 설비</b>에서 공장에 놓을 수 있습니다.</li><li><b>▶ 시뮬레이션 저장</b>으로 지금 공장을 이름 붙여 저장해 두고, <b>시뮬레이션 목록</b>(ONE SIMULATION)에서 골라 재생합니다.</li></ol>`;
   const howtoMachine = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 블록을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요. 스토퍼·워크는 컨베이어 위에 대면 그 위에 올라가고, 센서는 컨베이어 옆면(레일)에 붙습니다.</li><li>블록을 고르면 오른쪽에 길이·속도 같은 값과 <b>조작 패드</b>(이동·회전·높이)가 나옵니다. 방향키도 됩니다.</li><li>로봇·램프 같은 블록을 프레임·단상 위로 옮기면 윗면에, 센서는 옆면에 붙습니다. 받침 높이를 바꾸면 같이 움직입니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>위의 <b>동작 시험</b>을 누르면 아래에 Control Panel이 열립니다. 객체마다 ON / OFF를 누르면 설비가 움직이고, 센서·끝 위치 같은 상태는 자동으로 바뀝니다.</li><li>아래 <b>동작 순서</b>의 <b>블록으로 만들기</b>는 놓인 컨베이어·스토퍼·센서·공정·리프트를 보고 순서를 새로 만듭니다(지금 순서는 지워지고 실행 취소로 되돌림). <b>워크 다시 투입</b>은 워크를 처음 놓은 자리로 다시 올려 같은 시험을 반복합니다.</li><li>바닥의 <b>원 + 화살표</b>는 설비 원점과 X 방향(투입 → 배출)을 나타내는 기준 표시입니다. 객체가 아니라 지워지지 않습니다.</li><li>위 막대의 <b>객체 선택</b> 목록으로 이름을 골라 선택하고, <b>전체 지우기</b>로 지금 탭의 객체를 한 번에 지웁니다(Ctrl+Z로 복구).</li><li><b>저장</b>하면 설비 카드가 만들어지고 Factory Builder의 <b>저장한 설비</b>에 나옵니다.</li></ol>`;
   function drawProps() {
     const doc = ed().doc, box = $('props'); let html = '';
@@ -869,7 +869,7 @@
     ed().batch(ids.length > 1 ? `duplicate ${ids.length}` : 'duplicate', () => { for (const id of ownIds(ids)) { const src = factoryItems(ed().doc).find(x => x.id === id), nid = exec('duplicate', { id }, true); if (nid) { out.push(nid); map[id] = nid; if (src) exec('rename', { id: nid, name: nextName(ed().doc, (src.item.name || itemName(src)).replace(/ \d+$/, '')) }, true); } }
       // a copied cell takes its copied objects along
       for (const nid of out) { const b = ed().doc.blocks.find(x => x.id === nid); if (b && map[blockCell(b)]) exec('set_param', { id: nid, key: 'cell', value: map[blockCell(b)] }, true); } }); selectMany(out); }
-  function selectAll() { const doc = ed().doc; selectMany(tab === 'factory' ? factoryItems(doc).map(x => x.id) : doc.nodes.filter(n => !n.parent).map(n => n.id)); }
+  function selectAll() { const doc = ed().doc; selectMany(tab === 'factory' ? factoryItems(doc).map(x => x.id).filter(id => shown(objs.get(id)?.obj)) : doc.nodes.filter(n => !n.parent).map(n => n.id)); }
 
   /* ------------------------------------------------------------------ signals table and run mode (machine) */
   const ENG = window.OneRun.create({ doc: () => ED.machine.doc, objs: () => objs, nodeDef, nodeCode, placeObj, log: (...a) => log(...a), ov, drawPend: (...a) => drawPend(...a), drawSeq: (...a) => drawSeq(...a), setAuto: on => setAuto(on) }),
@@ -1353,7 +1353,8 @@
   // thin things (an extinguisher, a sensor, a stopper) are a few pixels wide on screen: a click near them counts
   const pc = new T.Vector3();
   function pickNear(e) { const r = renderer.domElement.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; let best = null, bestA = Infinity;
-    for (const [id, v] of objs) { tmpBox.setFromObject(v.obj); if (tmpBox.isEmpty()) continue; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const [id, v] of objs) { if (!shown(v.obj)) continue; // a layer switched off (구역선 · 보행로 · AMR 노선) is not there to press
+      tmpBox.setFromObject(v.obj); if (tmpBox.isEmpty()) continue; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (let i = 0; i < 8; i++) { pc.set(i & 1 ? tmpBox.max.x : tmpBox.min.x, i & 2 ? tmpBox.max.y : tmpBox.min.y, i & 4 ? tmpBox.max.z : tmpBox.min.z).project(camera);
         const sx = (pc.x + 1) / 2 * r.width, sy = (1 - pc.y) / 2 * r.height; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
       const a = (x1 - x0) * (y1 - y0); if (a > 90 * 90) continue; const pad = 12;
@@ -1503,7 +1504,7 @@
     Object.assign(boxSel, { x1: x, y1: y }); boxEl.hidden = false; Object.assign(boxEl.style, { left: Math.min(x, boxSel.x0) + 'px', top: Math.min(y, boxSel.y0) + 'px', width: Math.abs(x - boxSel.x0) + 'px', height: Math.abs(y - boxSel.y0) + 'px' }); });
   renderer.domElement.addEventListener('pointerup', () => { if (!boxSel) return; const b = boxSel; boxSel = null; boxEl.hidden = true; controls.enabled = true; if (b.x1 === undefined) return;
     const [x0, x1] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)], [y0, y1] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)], got = [...selIds()];
-    for (const [id, v] of objs) { if (isSlab(id) || (tab === 'machine' && v.data.parent)) continue; tmpBox.setFromObject(v.obj); if (tmpBox.isEmpty()) continue; tmpBox.getCenter(v3).project(camera);
+    for (const [id, v] of objs) { if (isSlab(id) || (tab === 'machine' && v.data.parent) || !shown(v.obj)) continue; tmpBox.setFromObject(v.obj); if (tmpBox.isEmpty()) continue; tmpBox.getCenter(v3).project(camera);
       const sx = (v3.x + 1) / 2 * b.r.width, sy = (1 - v3.y) / 2 * b.r.height; if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1 && !got.includes(id)) got.push(id); }
     selectMany(got); if (got.length > 1) toast(`${got.length}개 선택 · 끌거나 조작 패드로 한꺼번에 움직입니다`); });
   renderer.domElement.addEventListener('pointerup', endDrag); renderer.domElement.addEventListener('pointercancel', endDrag);
@@ -1629,7 +1630,7 @@
       <span class="k">메모</span><input id="sdNote" placeholder="이번 버전에서 바뀐 점 (선택)"></div>
       ${issues.length ? `<p class="${ne ? 'bad' : 'warn'}">설계 검사 ${ne ? `● 고쳐야 할 것 ${ne}개` : ''}${issues.length - ne ? ` ▲ 확인할 것 ${issues.length - ne}개` : ''} · 그대로 저장할 수 있지만 SIM에서 그대로 재현됩니다</p>` : '<p class="ok">설계 검사 통과</p>'}
       ${m ? `<label><input type="checkbox" id="sdPlaced"${placed ? ' checked' : ' disabled'}> 공장에 놓인 ${placed}대도 v${v}로 바꾸기</label><label><input type="checkbox" id="sdAsNew"> 다른 설비로 저장 (원래 설비는 그대로 두고 새 설비 v1)</label>` : ''}
-      <div class="acts"><button class="btn" data-sd="cancel">취소</button><button class="btn pri" data-sd="ok">${after ? '저장하고 시뮬레이션' : '저장'}</button></div></div>`;
+      <div class="acts"><button class="btn" data-sd="cancel">취소</button><button class="btn pri" data-sd="ok">${after ? '저장하고 계속' : '저장'}</button></div></div>`;
     document.body.appendChild(box); box.querySelector('#sdName').focus();
     box.onclick = e => { const b = e.target.closest('[data-sd]'); if (e.target === box || b?.dataset.sd === 'cancel') { box.remove(); return; } if (b?.dataset.sd !== 'ok') return;
       const g = id => box.querySelector(id), num = id => g(id).value === '' ? null : +g(id).value, name = g('#sdName').value.trim() || doc.meta.name;
@@ -1656,8 +1657,28 @@
   const drawHelp = () => { $('helpBody').innerHTML = tab === 'factory' ? howtoFactory : howtoMachine; };
   $('bHelp').onclick = () => { drawHelp(); $('helpBox').hidden = !$('helpBox').hidden; };
   $('helpX').onclick = () => { $('helpBox').hidden = true; };
-  $('bSim').onclick = e => { e.preventDefault(); const go = () => { LS.set(KEY.factory, ED.factory.doc); dirty.factory = false; location.href = '/sim?src=build'; };
-    if (tab === 'machine' && dirty.machine) saveDialog(go); else go(); };
+  /* ▶ 시뮬레이션 저장: 지금 공장과 내 설비를 이름 붙인 저장본으로 복사해 둡니다 (js/sim-saves.js). 재생은 ONE SIMULATION의
+     저장 목록에서 골라서 합니다. 저장한 뒤 공장을 더 고쳐도 저장본은 그대로입니다. */
+  function simSaveDialog() { document.querySelector('.savedlg')?.remove(); const f = ED.factory.doc, SV = window.OneSimSaves, n = SV.list().length;
+    const now = new Date(), p2 = x => String(x).padStart(2, '0'), def = `${f.meta.name || '공장'} · ${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
+    const empty = !f.machines.length && !f.blocks.length && !(f.nav?.paths || []).length;
+    const box = document.createElement('div'); box.className = 'savedlg';
+    box.innerHTML = `<div class="savecard"><h3>시뮬레이션 저장 <small>저장한 것 ${n}개</small></h3>
+      <div class="props"><span class="k">이름</span><input id="ssName" value="${esc(def)}">
+      <span class="k">공장</span><span class="v" style="font-family:var(--sans)">${esc(f.meta.name || '공장')}</span>
+      <span class="k">구성</span><span class="v">설비 ${f.machines.length} · 흐름 ${f.flows.length} · 객체 ${f.blocks.length}</span></div>
+      ${empty ? '<p class="warn">공장이 비어 있습니다 · 설비를 놓거나 예시 공정을 불러온 뒤 저장하세요</p>' : '<p class="ok">지금 공장을 그대로 복사해 둡니다. 저장한 뒤 공장을 고쳐도 이 저장본은 바뀌지 않습니다.</p>'}
+      <p style="color:var(--mute)">재생은 ONE SIMULATION의 <b>저장 목록</b>에서 골라서 합니다.</p>
+      <div class="acts"><button class="btn" data-sd="cancel">취소</button><button class="btn" data-sd="ok"${empty ? ' disabled' : ''}>저장</button><button class="btn pri" data-sd="go"${empty ? ' disabled' : ''}>저장하고 목록 열기</button></div></div>`;
+    document.body.appendChild(box); const inp = box.querySelector('#ssName'); inp.focus(); inp.select();
+    box.onclick = e => { const b = e.target.closest('[data-sd]'); if (e.target === box || b?.dataset.sd === 'cancel') { box.remove(); return; } if (!b || b.disabled) return;
+      LS.set(KEY.factory, ED.factory.doc); dirty.factory = false;
+      let meta; try { meta = SV.save({ name: inp.value.trim() || def, factory: JSON.parse(JSON.stringify(ED.factory.doc)), machines: LS.get(KEY.lib, {}) }); } catch (err) { toast(err.message, true); return; }
+      box.remove();
+      if (b.dataset.sd === 'go') location.href = '/sim?new=' + encodeURIComponent(meta.id);
+      else toast(`시뮬레이션 저장: ${meta.name}`, false, { label: '목록 열기', run: () => { location.href = '/sim?new=' + encodeURIComponent(meta.id); } }); };
+    box.onkeydown = e => { if (e.key === 'Escape') box.remove(); if (e.key === 'Enter' && e.target === inp) box.querySelector('[data-sd=go]').click(); }; }
+  $('bSim').onclick = e => { e.preventDefault(); if (tab === 'machine' && dirty.machine) saveDialog(simSaveDialog); else simSaveDialog(); };
   $('bExport').onclick = () => { const doc = ed().doc, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }));
     a.download = `${(doc.meta.name || tab).replace(/[\\/:*?"<>|\s]+/g, '_')}.${tab}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
   $('bOpen').onclick = () => $('file').click();
