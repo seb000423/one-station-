@@ -770,7 +770,7 @@
     const fk = fxKind(p.node); if (fk) setupFx(g, c, fk, p.node);
     g.add(fit); g.userData.rig = p.kind === 'robot' || p.kind === 'rotary' ? rigOf(c, p.kind, p.node) : null; if (g.userData.rig && p.toolPitch != null) g.userData.rig.pitch = +p.toolPitch; g.userData.kind = p.kind; g.userData.cycle = +p.cycle || 6;
     // params.track: a recorded cycle of this robot (ONE_PLANT_DATA[src].tracks[name]: J1…J6 in deg from the built pose, row by row), played in place of the stock swing
-    g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.src]?.tracks?.[p.track] || null) : null;
+    g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.src]?.tracks?.[p.track] || null) : null; g.userData.phase = +p.phase || 0; // phase 0…1: where in the cycle this one starts
     for (const f of modelListeners) f(g);
   }
   bdef('model-part', { name: '모델 객체', cat: 'model', code: 'P', model: true,
@@ -793,7 +793,7 @@
     why: '셀을 이루는 객체 하나 · 크기와 위치를 따로 바꿉니다' });
   /** Motion of a placed model part at k = 0…1 of its cycle (robots swing their arm, index tables turn). */
   function poseModel(g, k) { const tr = g.userData.track, rig = g.userData.rig; if (!tr || !rig) return poseRig(rig, g.userData.kind, k);
-    const x = Math.max(0, Math.min(1, k)) * (tr.length - 1), i = Math.min(tr.length - 2, Math.floor(x)), f = x - i, a = tr[i], b = tr[i + 1]; // between two rows
+    const x = ((Math.max(0, Math.min(1, k)) + (g.userData.phase || 0)) % 1) * (tr.length - 1), i = Math.min(tr.length - 2, Math.floor(x)), f = x - i, a = tr[i], b = tr[i + 1]; // between two rows
     rigSet(rig, a.map((v, j) => v + (b[j] - v) * f)); }
 
   /** 90° curve in stored mm, about its node: point(u) and heading(u) for u = 0 (entry) … 1 (exit). */

@@ -119,8 +119,8 @@ h2 small{font-weight:400;color:var(--dim);font-size:11.5px}
 .lbl.zone{transform:translate(0,-50%);border-color:#c9a24a;color:#eceae4;font-weight:600;padding-left:16px;pointer-events:none}.lbl.zone::before{content:'';position:absolute;left:6px;top:50%;width:6px;height:6px;margin-top:-3px;background:#e2b84f}
 .lbl.hov{border-color:var(--fg)}
 .lbl.live{border-color:var(--amber);background:var(--amber);color:#111}.lbl.live b{color:#111}.lbl.idle{color:var(--dim)}
-.flowlbl{position:absolute;z-index:3;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;font:600 11px var(--sans);padding:2px 8px;border-radius:10px;border:1px solid var(--amber);background:rgba(15,16,18,.9);color:var(--amber);white-space:nowrap}
-.flowlbl:hover,.flowlbl.on{background:var(--amber);color:#111}
+.flowlbl{position:absolute;z-index:3;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;font:600 11px var(--sans);padding:2px 8px;border-radius:10px;border:1px solid var(--fc,var(--amber));background:rgba(15,16,18,.9);color:var(--fc,var(--amber));white-space:nowrap}
+.flowlbl:hover,.flowlbl.on{background:var(--fc,var(--amber));color:#111}
 .lbl.port{font-size:10.5px;padding:1px 6px;font-weight:500;transform:translate(-50%,10px);background:rgba(15,16,18,.72);border-radius:2px;letter-spacing:.04em;pointer-events:none}
 .lbl.port.in{color:#e9e3d5;border-color:rgba(233,227,213,.5)}
 .lbl.port.out{color:var(--amber);border-color:rgba(255,174,66,.55)}
@@ -265,7 +265,7 @@ main.teach{grid-template-columns:var(--lw,290px) minmax(0,1fr) var(--rwt,470px)}
     <span class="sp"></span>
     <div class="seg" id="mode" hidden><button data-m="edit" class="on">편집</button><button data-m="run">동작 시험</button></div>
     <button class="btn help" id="bHelp" title="도움말">?</button>
-    <button class="btn" id="bOpen" title="JSON · GLB 파일 불러오기 (여러 개 가능: 설비 파일과 GLB 모델은 내 설비에 들어갑니다 · GLB는 이 브라우저에만 저장)">불러오기</button>
+    <button class="btn" id="bOpen" title="JSON · GLB 파일 불러오기 (여러 개 가능: 설비 파일과 GLB 모델은 저장한 설비에 들어갑니다 · GLB는 이 브라우저에만 저장)">불러오기</button>
     <button class="btn" id="bExport" title="JSON 파일로 내보내기">내보내기</button>
     <button class="btn pri" id="bSave">저장</button>
     <a class="btn sim" id="bSim" href="/sim?src=build" title="저장하고 ONE SIMULATION에서 이 공장을 엽니다">▶ 시뮬레이션</a>
@@ -297,7 +297,7 @@ main.teach{grid-template-columns:var(--lw,290px) minmax(0,1fr) var(--rwt,470px)}
       <canvas id="c"></canvas>
       <div id="labels"></div>
       <div class="hint" id="hint"></div>
-      <div class="views" id="views"><button class="chip" data-v="fit">전체 보기</button><button class="chip" data-v="sel">선택 보기</button><button class="chip" id="originChip" title="설비 원점 보기 · 바닥면 중심, 공장에 놓을 때 기준점 (X = 투입 → 배출)">원점</button><button class="chip" data-v="xray" id="xrayChip" title="선으로 투시해서 보기 (X)">X-RAY</button><button class="chip" id="chkChip" hidden title="이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침을 검사합니다">설계 검사 ✓</button><button class="chip" id="olBtn" title="이름으로 골라 선택 (L) · 같은 자리를 다시 누르면 뒤 객체">객체 목록 ▾</button></div>
+      <div class="views" id="views"><button class="chip" data-v="fit">전체 보기</button><button class="chip" data-v="sel">선택 보기</button><button class="chip" id="originChip" title="설비 원점 보기 · 바닥면 중심, 공장에 놓을 때 기준점 (X = 투입 → 배출)">원점</button><button class="chip" data-v="xray" id="xrayChip" title="선으로 투시해서 보기 (X)">X-RAY</button><button class="chip on" data-v="zones" id="zoneChip" title="바닥 구역선과 구역 이름 보이기 · 숨기기 (공장 문서는 바뀌지 않습니다)">구역선</button><button class="chip on" data-v="cells" id="cellChip" title="설비 범위(바닥의 설비 영역과 진행 방향 표시) 보이기 · 숨기기">설비 범위</button><button class="chip on" data-v="mtags" id="mtagChip" title="설비 이름표 보이기 · 숨기기 (고르거나 가리킨 설비는 항상 보입니다)">설비 이름표</button><button class="chip on" data-v="otags" id="otagChip" title="객체 이름표 보이기 · 숨기기 (고르거나 가리킨 객체는 항상 보입니다)">객체 이름표</button><button class="chip on" data-v="flows" id="flowChip" title="설비에서 설비로 가는 흐름선과 운반 수단 표시 보이기 · 숨기기">흐름선</button><button class="chip" id="chkChip" hidden title="이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침을 검사합니다">설계 검사 ✓</button><button class="chip" id="olBtn" title="이름으로 골라 선택 (L) · 같은 자리를 다시 누르면 뒤 객체">객체 목록 ▾</button></div>
       <div class="objlist" id="objList" hidden><input id="olQ" placeholder="이름·코드로 찾기 (Enter = 첫 번째)"><div id="olList"></div><small>Shift+클릭 = 여러 개 · 화면에서 같은 자리를 다시 누르면 뒤 객체가 골라집니다</small></div>
       <div class="chips"><div id="chipCount"></div><div id="chipOrigin"></div></div>
       <div class="objlist chklist" id="chkList" hidden><h4 id="chkTitle">설계 검사 · 실제 라인에서 안 되는 것</h4><div id="chkRows"></div><small>● 고쳐야 함 · ▲ 확인 필요 · 줄을 누르면 해당 객체를 고르고, 3D에는 빨강·노랑 고리로 표시됩니다</small></div>

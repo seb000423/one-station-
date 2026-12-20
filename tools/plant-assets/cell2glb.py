@@ -7,7 +7,7 @@ assets/models/plant/autopaste.glb and js/plant-data-autopaste.js, in the same fo
 
 The folder holds cell.glb (the still cell: bench, glass enclosure, jigs, racks; Y up), autopaste_cell.urdf + meshes/ (the
 two arms, Z up), part.glb (the work), amr/amr.urdf + amr/meshes/ (the two-arm AMR), cell_layout.json (where things stand)
-and cycle_12axis_100Hz.csv (one cycle of joint angles). The cell is set out CELLS times along X inside one station.
+and cycle_12axis_100Hz.csv (one cycle of joint angles). The cell is set out several times (GRID_XY) inside one station.
 
 Plain GLB (no Draco), numpy only. Every J node carries extras.axis (the joint axis in its parent frame): a cobot's wrist
 axes cannot be told from the node positions alone (js/one-library.js rigOf reads it). The cycle goes into the data file as
@@ -21,8 +21,9 @@ SRC = sys.argv[1]
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 ID = 'autopaste'
 LAY = json.load(open(os.path.join(SRC, 'cell_layout.json'), encoding='utf-8'))
-CELLS, PITCH = 3, 6.5          # three cells, 6.5 m apart
-SIZE = [20667, 5186]           # the station's footprint: the same as the manual paste station it stands in for (ports at its X ends)
+# four cells in two rows of two (user 2026-12-20): columns 5 m apart, rows 3.6 m apart; every cell faces the same way (its AMR side toward +Y)
+GRID_XY = [(x, y) for y in (-1.9, 1.7) for x in (-2.5, 2.5)]
+SIZE = [10000, 6600]           # the station's footprint (ports at its X ends)
 GRID = dict(part=0.004, amr=0.006)  # heavy CAD meshes are thinned: vertices in one grid cell (m) become one
 
 
@@ -204,11 +205,11 @@ PART_IN_FLANGE = np.array(LAY['part_in_hold_flange'])
 MOUNT = {j['child']: T(j['R'], j['t']) for j in ARMS.kids['world']}  # hold_base_link / disp_base_link in the cell frame
 
 roots, parts = [], []
-for c in range(CELLS):
-    sfx = '' if c == 0 else f'_{c + 1}'; ox = (c - (CELLS - 1) / 2) * PITCH  # the cell's origin (the middle of the bench) in the station frame
+for c, (ox, oy) in enumerate(GRID_XY):  # the cell's origin (the middle of the bench) in the station frame
+    sfx = '' if c == 0 else f'_{c + 1}'; phase = round(c / len(GRID_XY), 3)  # the cells do not move in step: each starts its cycle a quarter later
     def put(node, label, kind, tw, build, extra=None):
         root, size, bc = part(node + sfx, tw, build); roots.append(root)
-        parts.append([node + sfx, label, kind, size, [int(round(bc[0] + ox * 1000)), int(round(bc[1])), int(round(bc[2]))]] + ([ID, extra] if extra else []))
+        parts.append([node + sfx, label, kind, size, [int(round(bc[0] + ox * 1000)), int(round(bc[1] + oy * 1000)), int(round(bc[2]))]] + ([ID, extra] if extra else []))
     put('P_cell_base', '셀 베이스', 'static', np.concatenate([t for t, _ in CELL]), lambda b: [G.node(f'cell_{i}', b, mesh=G.mesh(('cell', i), t, col)) for i, (t, col) in enumerate(CELL)])
     for arm, label in (('hold', '로봇 (파지)'), ('disp', '로봇 (도포)')):
         B = MOUNT[f'{arm}_base_link']; hold = None
@@ -218,7 +219,7 @@ for c in range(CELLS):
             hold = dict(link='hold_flange', add=add)
         mk = lambda p, arm=arm, hold=hold: ARMS.build(f'{arm}_base_link', p, HOME, rf'^{arm}_j(\d)$', hold)
         n0 = len(G.nodes); tw = apply(B, mk(G.node('tmp'))); del G.nodes[n0:]  # a dry run for the bounding box
-        put(f'P_robot_{arm}', label, 'robot', tw, lambda b, B=B, mk=mk: mk(G.node('base', b, t=B[:3, 3], q=quat(B[:3, :3]))), {'track': arm, 'cycle': round(DUR, 1)})
+        put(f'P_robot_{arm}', label, 'robot', tw, lambda b, B=B, mk=mk: mk(G.node('base', b, t=B[:3, 3], q=quat(B[:3, :3]))), {'track': arm, 'cycle': round(DUR, 1), **({'phase': phase} if phase else {})})
     # the two-arm AMR, standing docked in front of the jigs with its arms down (as in the CAD)
     A = T(axang([0, 0, 1], np.radians(LAY['amr']['yaw_deg'])), LAY['amr']['pos_world_zup']); mk = lambda p: AMR.build('base_link', p, LAY['amr']['cad_pose_rad'])
     n0 = len(G.nodes); tw = apply(A, mk(G.node('tmp'))); del G.nodes[n0:]
