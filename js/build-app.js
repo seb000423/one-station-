@@ -1780,7 +1780,12 @@
     for (const [id, el] of flowEls) if (!seen.has(id)) { el.remove(); flowEls.delete(id); } }
   function drawFlowLabels() { const r = renderer.domElement.getBoundingClientRect(); flowGrp.visible = SHOW.flows; for (const el of flowEls.values()) { if (tab !== 'factory' || xray || !el.userData || !SHOW.flows) { el.style.display = 'none'; continue; }
       const v = el.userData.clone().project(camera); el.style.display = ''; el.style.left = ((v.x + 1) / 2 * r.width) + 'px'; el.style.top = ((1 - v.y) / 2 * r.height) + 'px'; } }
-  $('labels').addEventListener('click', e => { const b = e.target.closest('[data-flow]'); if (b) select(b.dataset.flow); });
+  // a name tag is a handle on its object (user 2026-12-20): pressing it selects the object, Shift adds it to the selection
+  $('labels').addEventListener('click', e => { const b = e.target.closest('[data-flow]'); if (b) { select(b.dataset.flow); return; }
+    const l = e.target.closest('[data-lbl]'); if (!l || xray || !objs.has(l.dataset.lbl)) return; const id = l.dataset.lbl;
+    if (e.shiftKey && sel && id !== sel) selectMany([...new Set([...selIds(), id])]); else select(id); });
+  // the wheel over a tag still zooms the view
+  $('labels').addEventListener('wheel', e => { if (!e.target.closest('[data-lbl],[data-flow]')) return; e.preventDefault(); renderer.domElement.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
   let link = null; const linkLine = new T.Line(new T.BufferGeometry(), flowMat); linkLine.visible = false; ov.add(linkLine);
   function pickPort(e) { setNdc(e); const h = ray.intersectObjects(portGrp.children, true).find(x => x.object.parent?.userData.port || x.object.userData.port); return h ? (h.object.parent.userData.port || h.object.userData.port) : null; }
   function startLink(e, port) { const it = factoryItems(ED.factory.doc).find(x => x.id === port.id), P = it && portsF(it); if (!P) return false; link = { from: port.id, a: P.outA }; controls.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return true; }
@@ -1843,7 +1848,7 @@
     const items = [];
     for (const id of want) {
       const o = objs.get(id)?.obj; if (!o) continue; let el = lbls.get(id);
-      if (!el) { el = document.createElement('div'); el.className = 'lbl'; lblBox.appendChild(el); lbls.set(id, el); }
+      if (!el) { el = document.createElement('div'); el.className = 'lbl'; el.dataset.lbl = id; lblBox.appendChild(el); lbls.set(id, el); }
       const zl = zoneAnchor(id); let size; if (zl && !SHOW.zones) { el.style.display = 'none'; continue; }
       if (zl) { v3.copy(toS(zl)); size = 1e9; } else { tmpBox.setFromObject(o); if (tmpBox.isEmpty()) { el.style.display = 'none'; continue; } size = tmpBox.getSize(v3).length(); tmpBox.getCenter(v3); v3.y = tmpBox.max.y + 0.05; } v3.project(camera);
       if (Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) { el.style.display = 'none'; continue; }
