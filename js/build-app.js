@@ -1391,6 +1391,8 @@
     $('olList').innerHTML = html || '<p>찾는 객체가 없습니다</p>'; }
   function toggleObjList(on = $('objList').hidden) { $('objList').hidden = !on; if (on) { $('olQ').value = ''; drawObjList(); setTimeout(() => $('olQ').focus(), 0); } }
   $('olBtn').onclick = () => { $('chkList').hidden = true; toggleObjList(); };
+  // the list is a dropdown (user 2026-12-20): a press anywhere outside it closes it, and the press still does its own work
+  addEventListener('pointerdown', e => { if (!$('objList').hidden && !e.target.closest('#objList, #olBtn')) toggleObjList(false); }, true);
   // 설비 원점 (machine origin, floor centre, X = 투입 → 배출): the point the machine is placed by in the factory; hidden unless asked for
   const originChip = () => { $('originChip').classList.toggle('on', showOrigin); $('originChip').hidden = tab !== 'machine'; };
   $('originChip').onclick = () => { showOrigin = !showOrigin; LS.set('one.build.origin', showOrigin); if (originMark) originMark.visible = showOrigin; originChip(); };
