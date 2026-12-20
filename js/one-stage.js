@@ -406,7 +406,7 @@
         renderer.render(scene, xrCam); return;   // three has already bound the headset's framebuffer for this frame
       }
       controls.update(); composer.render(); };
-    const setDir = v => { dir.copy(v).normalize(); };
+    const setDir = v => { dir.copy(v || DIR).normalize(); }; // no argument: back to the usual three-quarter view
     const setGrid = (minor, major) => { gridMat.uniforms.uS1.value = minor; gridMat.uniforms.uS2.value = major; };
 
     window.addEventListener('resize', resize); resize();
