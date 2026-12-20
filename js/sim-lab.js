@@ -157,7 +157,7 @@
   const KPI = [
     { k: 'leadTime', label: '리드타임', unit: '시간', fmt: v => (v / 3600).toFixed(1), up: false },
     { k: 'wip', label: '평균 재공', unit: '개', fmt: f0, up: false },
-    { k: 'throughputPerHour', label: '시간당 생산', unit: '개/h', fmt: f1, up: true },
+    { k: 'throughputPerHour', label: '시간당 생산', unit: '개/시간', fmt: v => v.toFixed(1), up: true },
     { k: 'ngRate', label: 'NG 비율', unit: '%', fmt: v => v.toFixed(2), up: false },
   ];
 
@@ -189,49 +189,50 @@
   function renderCompare(a, b, rows, run, pa, pb) {
     $('cmpOut').hidden = false;
     const noLt = r => r.runs.every(x => !x.leadTime.n);
-    const pm = (s, k, r) => (k.k === 'leadTime' && noLt(r) ? '–' : `${k.fmt(s.mean)}<small>± ${k.fmt(s.half)}</small>`);
+    const pm = (s, k, r) => (k.k === 'leadTime' && noLt(r) ? '–' : k.fmt(s.mean));
     const [SA, SB] = SIDES, lab = (sd, id) => (id === 'PLAN' ? '목표 생산량' : sd.d.NAMES[id] || id);
     /* the headline: what each save makes a day, against the plan, and what holds it back; the difference between them */
     { const side = (r, sd, col) => { const v = r.kpi.perDay.mean, ok = run.target ? v >= run.target * 0.99 : null;
-        return `<div class="side" style="--c:${col}"><div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="big">${f0(v)}<small>개/일</small></div>
-          ${run.target ? `<div class="meter"><i style="width:${Math.min(100, v / run.target * 100)}%;background:var(--${ok ? 'busy' : 'down'})"></i></div><div class="st ${ok ? 'good' : 'bad'}"><b>${ok ? '목표 달성' : `목표에 ${f0(run.target - v)}개 부족`}</b></div>` : ''}
+        return `<div class="side" style="--c:${col}"><div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="big">${f0(v)}<small>(개/일)</small></div>
+          ${run.target ? `<div class="meter"><i style="width:${Math.min(100, v / run.target * 100)}%;background:var(--${ok ? 'busy' : 'down'})"></i></div><div class="st ${ok ? 'good' : 'bad'}"><b>${ok ? '목표 달성' : `목표 미달 (${f0(run.target - v)}개 부족)`}</b></div>` : ''}
           <div class="bn">병목 <b>${esc(lab(sd, r.bottleneck))}</b></div></div>`; };
       const d = rows.find(x => x.kpi === 'perDay'), sg = d.delta > 0 ? '+' : d.delta < 0 ? '−' : '';
-      $('hero').innerHTML = side(a, SA, C_A) + `<div class="mid"><span>차이 (B − A)</span><b class="${!d.significant ? '' : d.delta > 0 ? 'good' : 'bad'}">${sg}${f0(Math.abs(d.delta))}개</b><span>${!d.significant ? '차이 없음' : `${d.pct >= 0 ? '+' : ''}${d.pct.toFixed(1)}%`}</span></div>` + side(b, SB, C_B); }
+      $('hero').innerHTML = side(a, SA, C_A) + `<div class="mid"><span>차이 (개/일)</span><b class="${!d.significant ? '' : d.delta > 0 ? 'good' : 'bad'}">${sg}${f0(Math.abs(d.delta))}</b><span>${!d.significant ? '차이 없음' : `${d.pct >= 0 ? '+' : ''}${d.pct.toFixed(1)}%`}</span></div>` + side(b, SB, C_B); }
     let h = `<tr><th></th><th><span style="color:${C_A}">■</span> A</th><th><span style="color:${C_B}">■</span> B</th><th>차이</th><th></th></tr>`;
     for (const k of KPI) {
       const r = rows.find(x => x.kpi === k.k), better = k.up ? r.delta > 0 : r.delta < 0;
       const v = !r.significant ? '<span class="verdict">차이 없음</span>' : better ? '<span class="verdict up">▲ 개선</span>' : '<span class="verdict down">▼ 악화</span>';
       const sign = r.delta > 0 ? '+' : r.delta < 0 ? '−' : '±';
-      h += `<tr><td>${k.label} <small style="color:var(--dim)">${k.unit}</small></td><td>${pm(a.kpi[k.k], k, a)}</td><td>${pm(b.kpi[k.k], k, b)}</td><td>${sign}${k.fmt(Math.abs(r.delta))}</td><td>${v}</td></tr>`;
+      h += `<tr><td>${k.label} <small style="color:var(--dim);margin-left:2px">(${k.unit})</small></td><td>${pm(a.kpi[k.k], k, a)}</td><td>${pm(b.kpi[k.k], k, b)}</td><td>${sign}${k.fmt(Math.abs(r.delta))}</td><td>${v}</td></tr>`;
     }
     $('kt').innerHTML = h;
-    $('ktNote').textContent = `평균 ± 95% 신뢰구간, 시드 ${run.seeds.join('·')} (두 안 같은 시드). 측정 ${(run.horizon - run.warmup) / 3600}시간, 앞 ${run.warmup / 3600}시간은 워밍업으로 빼고 셉니다.${run.target ? ` 목표 ${f0(run.target)}개/일: 원자재가 그 속도로만 들어갑니다.` : ''} 판정은 시드별 차이의 신뢰구간이 0을 포함하지 않을 때만 '개선/악화'입니다. 사이클 변동 ±${Math.round(E.FACTORY_CV * 100)}%, 불량은 설비 카드의 양품률로 냅니다.`;
-
-    { const xs = run.seeds, va = a.runs.map(r => r.throughputPerHour), vb = b.runs.map(r => r.throughputPerHour);
-      const yy = nice(Math.min(...va, ...vb) * 0.97, Math.max(...va, ...vb) * 1.03);
-      const F = frame({ w: 520, h: 230, x: [0.5, xs.length + 0.5], y: [yy.lo, yy.hi], xTicks: xs.map((_, i) => i + 1), yTicks: yy.ticks, xFmt: i => '시드 ' + xs[i - 1], yFmt: v => v.toFixed(0), yLabel: '개/h' });
-      let body = '';
-      xs.forEach((sd, i) => { const x = F.X(i + 1); body += `<line x1="${x - 7}" x2="${x + 7}" y1="${F.Y(va[i])}" y2="${F.Y(vb[i])}" stroke="#3a3c40" stroke-width="1.5"/>`; });
-      xs.forEach((sd, i) => { const x = F.X(i + 1); body += dot(x - 7, F.Y(va[i]), 4.5, C_A, `시드 ${sd} · ${esc(a.name)} ${f1(va[i])} 개/h`) + dot(x + 7, F.Y(vb[i]), 4.5, C_B, `시드 ${sd} · ${esc(b.name)} ${f1(vb[i])} 개/h<br>차이 ${(vb[i] - va[i] >= 0 ? '+' : '')}${f1(vb[i] - va[i])}`); });
-      $('seedChart').innerHTML = `<div class="bar" style="font-size:11.5px;color:var(--mute);margin-bottom:6px"><span><span style="color:${C_A}">●</span> ${esc(a.name)}</span><span><span style="color:${C_B}">●</span> ${esc(b.name)}</span></div>` + F.svg(body); }
+    /* each repeat's own figure, side by side (user 2026-12-20: the dot chart was hard to read): what a day makes with that
+       seed in A and in B, and the difference; the mean at the bottom */
+    { const day = r => r.runs.map(x => (x.produced / x.measured) * 86400), va = day(a), vb = day(b), df = (x, y) => { const d = y - x; return `<td class="${Math.abs(d) < 0.5 ? '' : d > 0 ? 'good' : 'bad'}">${d > 0 ? '+' : d < 0 ? '−' : ''}${f0(Math.abs(d))}</td>`; };
+      const avg = xs => xs.reduce((p, q) => p + q, 0) / xs.length;
+      $('seedChart').innerHTML = `<table class="kt"><tr><th>반복</th><th><span style="color:${C_A}">■</span> A</th><th><span style="color:${C_B}">■</span> B</th><th>차이</th></tr>`
+        + run.seeds.map((sd, i) => `<tr><td>${i + 1}회차</td><td>${f0(va[i])}</td><td>${f0(vb[i])}</td>${df(va[i], vb[i])}</tr>`).join('')
+        + `<tr style="font-weight:600"><td>평균</td><td>${f0(avg(va))}</td><td>${f0(avg(vb))}</td>${df(avg(va), avg(vb))}</tr></table>`; }
 
     const hand = (s, p, sd) => {
       const label = id => lab(sd, id), c = E.factoryCapacity(sd.d.G, p), sim = s.kpi.throughputPerHour.mean;
       return `<div style="margin-bottom:10px"><b style="color:inherit;font-family:var(--sans)">${esc(s.name)}</b><br>
-        ${c ? `가장 느린 공정 ${esc(label(c.id))} ${c.cycle.toFixed(1)} s → 손계산 상한 <b>${f1(c.perHour)}</b> 개/h<br>
-        시뮬 <b>${f1(sim)}</b> 개/h${c.perHour > 0 ? ` (변동·불량·대기로 ${Math.max(0, (1 - sim / c.perHour) * 100).toFixed(1)}% 낮음)` : ''}<br>` : ''}
+        ${c ? `가장 느린 공정 ${esc(label(c.id))} ${c.cycle.toFixed(1)}초 → 손계산 상한 <b>${c.perHour.toFixed(1)}</b> (개/시간)<br>
+        시뮬 <b>${sim.toFixed(1)}</b> (개/시간)${c.perHour > 0 ? ` (변동·불량·대기로 ${Math.max(0, (1 - sim / c.perHour) * 100).toFixed(1)}% 낮음)` : ''}<br>` : ''}
         시뮬 병목 <b>${esc(label(s.bottleneck))}</b></div>`;
     };
-    $('hand').innerHTML = hand(a, pa, SA) + hand(b, pb, SB) + '<span style="color:var(--dim)">흐름이 나뉘는 라인은 나뉜 비율만큼 설비 부담이 줄어, 손계산 상한보다 시뮬이 높을 수 있습니다. AMR·지게차·작업자 흐름은 싣고 → 가고 → 내리고 → 돌아오는 한 바퀴를 한 공정처럼 셉니다.</span>';
+    $('hand').innerHTML = hand(a, pa, SA) + hand(b, pb, SB);
 
-    // the two saves need not be the same line: rows go by the place's name (M03 3. …, M01 → M02 AMR)
-    const byName = (r, sd) => Object.fromEntries(Object.entries(r.utilisation).map(([id, u]) => [lab(sd, id), u])), ua = byName(a, SA), ubn = byName(b, SB), load = u => (u ? u.busy + u.down : 0);
+    /* the two saves need not be the same line: a machine is matched by its code (M02 in A and M02 in B are the same place even
+       when one is the manual station and the other the automatic cell), a carrier by its ends; both names are shown when they differ */
+    const rowsOf = (r, sd) => Object.fromEntries(Object.entries(r.utilisation).map(([id, u]) => { const t = sd.d.byId[id]; return [t ? t.code : lab(sd, id), { u, name: lab(sd, id) }]; })), ua = rowsOf(a, SA), ubn = rowsOf(b, SB), load = x => (x ? x.u.busy + x.u.down : 0);
     const ids = [...new Set([...Object.keys(ua), ...Object.keys(ubn)])].sort((x, y) => Math.max(load(ua[y]), load(ubn[y])) - Math.max(load(ua[x]), load(ubn[x]))).slice(0, 8);
-    const bar = (u, nm, id) => (!u ? '<div class="u" style="opacity:.45"><span>이 안에는 없음</span></div>' : `<div class="u" data-tip="${esc(`${id} · ${nm}<br>가동 ${(u.busy * 100).toFixed(1)}% · 막힘 ${(u.blocked * 100).toFixed(1)}% · 고장 ${(u.down * 100).toFixed(1)}%`)}"><u style="width:${u.busy * 100}%;background:var(--busy)"></u><u style="width:${u.blocked * 100}%;background:var(--blocked)"></u><u style="width:${u.down * 100}%;background:var(--down)"></u><span>${(u.busy * 100).toFixed(0)}%</span></div>`);
+    const bar = x => { if (!x) return '<div class="u"><span>–</span></div>'; const u = x.u;
+      return `<div class="u" data-tip="${esc(`${x.name}<br>가동 ${(u.busy * 100).toFixed(0)}% · 막힘 ${(u.blocked * 100).toFixed(0)}% · 고장 ${(u.down * 100).toFixed(0)}%`)}"><u style="width:${u.busy * 100}%;background:var(--busy)"></u><u style="width:${u.blocked * 100}%;background:var(--blocked)"></u><u style="width:${u.down * 100}%;background:var(--down)"></u><span>${(u.busy * 100).toFixed(0)}%</span></div>`; };
     let ub = `<span></span><span class="hd"><span style="color:${C_A}">■</span> A</span><span class="hd"><span style="color:${C_B}">■</span> B</span>`;
-    for (const id of ids) ub += `<span class="id" title="${esc(id)}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(id)}</span>${bar(ua[id], a.name, id)}${bar(ubn[id], b.name, id)}`;
-    $('ub').style.gridTemplateColumns = 'minmax(90px,150px) 1fr 1fr'; $('ub').innerHTML = ub;
+    for (const id of ids) { const x = ua[id], y = ubn[id], rest = n => (n.startsWith(id + ' ') ? n.slice(id.length + 1) : n), nm = x && y && x.name !== y.name ? `${x.name} / ${rest(y.name)}` : (x || y).name;
+      ub += `<span class="id" title="${esc(nm)}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nm)}</span>${bar(x)}${bar(y)}`; }
+    $('ub').style.gridTemplateColumns = 'minmax(90px,200px) 1fr 1fr'; $('ub').innerHTML = ub;
   }
 
   /* ================================================================ optimisation (GA) */
