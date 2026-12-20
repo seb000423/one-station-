@@ -1,5 +1,6 @@
-// ONE SIMULATION, ?src=build: opens the factory laid out in ONE BUILDER (Factory Builder) with the machines saved in
-// Machine Builder, on the same stage as the demo line, and runs it.
+// ONE SIMULATION, ?sim=<id>: runs a simulation saved in ONE BUILDER (「▶ 시뮬레이션 저장」, js/sim-saves.js): the factory
+// laid out in Factory Builder with the machines saved in Machine Builder, as they were when saved. Without an id it
+// shows the saved list to pick from.
 // Each machine works from its card (cycle time, yield). Parts follow the process flows drawn in Factory Builder:
 // they ride through a machine along its own route (its conveyors), leave at its outlet and are carried to the next
 // inlet by what the flow names (conveyor, AMR, forklift, worker). Nothing teleports: every part is one object from
@@ -9,20 +10,23 @@
   const $ = id => document.getElementById(id), T = window.THREE, L = window.OneLibrary;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // the factory as ONE BUILDER keeps it (both builders open empty; Factory Builder's 예시 공정 불러오기 opens the partner plant line)
-  // a stored factory that is still an older copy of the example (before .plant5) is replaced by the current example
-  const P = window.OnePlant, saved = read('one.build.factory'), oldEx = saved && P && ['예시 공정 · 감마 라인', '감마 라인 (협력사 설비)'].includes(saved.meta?.name) && !read('one.build.factory.plant5');
+  /* 저장한 시뮬레이션을 고른 것만 돌립니다 (ONE BUILDER 「▶ 시뮬레이션 저장」, js/sim-saves.js): ?sim=<id>.
+     id가 없으면 저장 목록을 보여 주고 고르기를 기다립니다. VR 헤드셋(/vr, ?vr=코드)은 데스크톱이 연 저장본을 엽니다. */
+  const SV = window.OneSimSaves, qs = new URLSearchParams(location.search), vrFollow = /^\d{6}$/.test(qs.get('vr') || '') || location.pathname.replace(/\/$/, '') === '/vr';
+  const simId = qs.get('sim') || (vrFollow ? SV.current : null), chosen = simId ? SV.get(simId) : null;
+  if (!chosen) { pickList(simId ? '고른 저장본을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
+  if (!qs.get('measure')) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
   // (plain copies: the example factory / machines come frozen, and the products are filtered out of them below)
   const copy = o => o && JSON.parse(JSON.stringify(o));
-  // the builder's factory as it is (an empty one shows a note; the example line is opened in Factory Builder: 예시 공정 불러오기)
-  const fdoc = copy((!oldEx && saved) || (P && oldEx ? P.defaultFactory() : null)), lib = copy(P ? P.withPlant(read('one.build.machines') || {}) : read('one.build.machines') || {});
+  const P = window.OnePlant, fdoc = copy(chosen.factory), lib = copy(P ? P.withPlant(chosen.machines || {}) : chosen.machines || {});
   // products set out in advance on the example stations (before the builder removed them): not shown, products enter the line
   if (!read('one.build.factory.noprod')) { const isProd = x => x?.params?.src === 'product' && !x.params.feed; if (fdoc) fdoc.blocks = fdoc.blocks.filter(b => !isProd(b));
     for (const [id, m] of Object.entries(lib)) if (id.startsWith('plant-')) for (const d of Object.values(m.versions || {})) d.nodes = d.nodes.filter(x => !isProd(x)); }
 
   // header: this page now shows the builder's factory
   const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
-  document.querySelector('.crumb').textContent = fdoc ? `Factory Builder · ${fdoc.meta.name || '공장'}` : 'Factory Builder';
+  document.querySelector('.crumb').textContent = `시뮬레이션 · ${chosen.name}`;
+  listBtn();
   $('modes').hidden = true; const legend = document.querySelector('.legend'), footer = document.querySelector('footer');
   legend.hidden = true; footer.style.display = 'none';
 
@@ -418,12 +422,21 @@
   stage.tune(stage.world); if (mono) stage.studio(stage.world, true);
   const xrayHot = o => machines.some(x => objs.get(x.it.id)?.o === o);
   chip('X-RAY', b => { xray = !xray; if (xray) stage.addTwin(root, xrayHot); stage.ghost(xray); b.classList.toggle('on', xray); });
+  /* 보기 켜고 끄기 (user 2026-12-20, like the builder's): floor lines, routes, cell areas and the name tags, each on its own chip.
+     Remembered in this browser; nothing in the saved simulation changes. */
+  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, carts: true }, read('one.sim.show') || {});
+  const applyShow = () => { for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
+    if (k) o.visible = SHOW[k]; o.traverse(x => { if (x.userData.cell) x.visible = SHOW.cells; }); } };
+  for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 노선', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'],
+    ['mtags', '설비 이름표', '설비 이름과 상태 점'], ['otags', '객체 이름표', '이름표를 단 객체 (진공로 등)'], ['carts', '대차 수량', '대차에 실린 개수 표시']]) {
+    const b = chip(txt, () => { SHOW[k] = !SHOW[k]; try { localStorage.setItem('one.sim.show', JSON.stringify(SHOW)); } catch (e) { /* not remembered */ } b.classList.toggle('on', SHOW[k]); applyShow(); }); b.classList.toggle('on', SHOW[k]); b.title = `${tip} 보이기 · 숨기기`; }
+  applyShow();
   // a model that arrives while X-RAY is on gets its outline too (otherwise it would vanish in the ghost view)
   L.onModel(g => { if (disposed) return; stage.tune(g); if (xray) stage.addTwin(g, xrayHot); if (mono) stage.studio(g, true); });
 
   // machine labels (projected HTML) with a state dot
   const tags = $('tags'), v3 = new T.Vector3(), box = new T.Box3();
-  const els = machines.map(x => { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--idle)"></i><b>${esc(x.code)}</b>${esc(x.name)}`; mine.push(el); tags.appendChild(el); return { x, el, s: st.get(x.it.id) }; });
+  const els = machines.map(x => { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--idle)"></i><b>${esc(x.code)}</b>${esc(x.name)}`; mine.push(el); tags.appendChild(el); return { x, el, s: st.get(x.it.id), k: 'mtags' }; });
   // area names (params.label of a 구역 marking, 구역 표기 규칙): a tag the same size as the machines', at the area's left end just
   // inside its line on the aisle side; no dot (an area is not run)
   const zoneTags = [];
@@ -433,17 +446,17 @@
     const lx = -L / 2 + 300, ly = m.params.labelSide === 'back' ? W / 2 - 700 : -W / 2 + 700; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
   for (const m of fdoc.markings || []) if (m.params?.label) {
     const el = document.createElement('div'); el.className = 'tag zone'; el.textContent = m.params.label; mine.push(el); tags.appendChild(el);
-    zoneTags.push({ el, p: SC.toS(zoneLabelAt(m)) }); }
+    zoneTags.push({ el, p: SC.toS(zoneLabelAt(m)), k: m.kind === 'aisle' ? 'walks' : 'zones' }); }
   // 대차 적재 수량 (user 2026-12-19): each cart in a cart flow wears a tag counting what is on it, 1/32 … 32/32
   const cartTags = allCarts.map(ct => { const el = document.createElement('div'); el.className = 'tag'; mine.push(el); tags.appendChild(el); return { ct, el }; });
   // blocks that wear a name tag like a machine (params.ticket), with a grey dot: they are not run as machines
-  for (const b of fdoc.blocks || []) if (b.params?.ticket) { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--dim)"></i>${esc(b.name)}`; mine.push(el); tags.appendChild(el); els.push({ x: { it: { id: b.id } }, el, s: null }); }
+  for (const b of fdoc.blocks || []) if (b.params?.ticket) { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--dim)"></i>${esc(b.name)}`; mine.push(el); tags.appendChild(el); els.push({ x: { it: { id: b.id } }, el, s: null, k: 'otags' }); }
   const updateTags = () => { const rc = $('c').getBoundingClientRect();
-    for (const { ct, el } of cartTags) { v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700])).project(camera); el.style.display = Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
+    for (const { ct, el } of cartTags) { v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700])).project(camera); el.style.display = SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
       el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; const t = `대차 ${ct.parts.length}/${ct.cap}`; if (el.textContent !== t) el.textContent = t; }
-    for (const z of zoneTags) { v3.copy(z.p).project(camera); z.el.style.display = Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; z.el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; }
-    for (const { x, el, s } of els) { const o = objs.get(x.it.id)?.o; if (!o) continue; box.setFromObject(o); box.getCenter(v3); v3.y = box.max.y + 0.1; v3.project(camera);
-    el.style.display = Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px';
+    for (const z of zoneTags) { v3.copy(z.p).project(camera); z.el.style.display = SHOW[z.k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; z.el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; }
+    for (const { x, el, s, k } of els) { const o = objs.get(x.it.id)?.o; if (!o) continue; box.setFromObject(o); box.getCenter(v3); v3.y = box.max.y + 0.1; v3.project(camera);
+    el.style.display = SHOW[k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px';
     el.firstChild.style.background = !s ? 'var(--dim)' : `var(--${s.state === 'busy' ? 'busy' : s.state === 'blocked' ? 'blocked' : 'idle'})`; } };
 
   // clock: play / pause, speed
@@ -519,6 +532,7 @@
       ...links.map(k => k.kind === 'direct' ? { from: k.from.id, to: k.to.id, kind: 'direct', len: 0, speed: 1, ratio: k.ratio }
         : k.kind === 'conv' ? { from: k.from.id, to: k.to.id, kind: 'conv', len: k.len, speed: k.v, ratio: k.ratio }
         : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: k.via === 'amr' && cartOf(k.from.id) > 1 ? 60 : 4, load: k.via === 'amr' ? cartOf(k.from.id) : 1, count: 1 })] };
+  if (SV && chosen) SV.setGraph(chosen.id, graph); // kept with the save: scenario compare runs saves that are not open
   window.ONE_SIMB = { st, links, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
@@ -527,4 +541,26 @@
       stage.world.remove(root); for (const g of [bnRing, bn0]) if (g && g.parent) g.parent.remove(g); stage.overlay.remove(slab);
       for (const el of mine) el.remove(); } };
   document.dispatchEvent(new Event('one-sim-ready'));
+  /* 저장 목록: 고르면 ?sim=<id>로 열려 바로 재생합니다. 이름 바꾸기(✎)와 지우기(×)도 여기서 합니다. */
+  function pickList(note) {
+    const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
+    document.querySelector('.crumb').textContent = '저장한 시뮬레이션'; $('modes').hidden = true;
+    const lg = document.querySelector('.legend'); if (lg) lg.hidden = true; const ft = document.querySelector('footer'); if (ft) ft.style.display = 'none';
+    const box = $('loading'); box.hidden = false; box.classList.add('picker'); document.querySelector('main').classList.add('picking');   // the results panel waits for a run
+    const hi = qs.get('new'), fmtD = s => { const d = new Date(s); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const draw = () => { const l = SV.list();
+      box.innerHTML = `<div class="pick"><h2>저장한 시뮬레이션 <small>${l.length}개 · 이 브라우저에 저장</small></h2>
+        ${note ? `<p class="pnote">${esc(note)}</p>` : ''}
+        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 저장본을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
+          : `<p class="pnote">아직 저장한 시뮬레이션이 없습니다.<br>ONE BUILDER의 Factory Builder에서 공장을 꾸민 뒤 <b>▶ 시뮬레이션 저장</b>을 누르면 여기에 나옵니다.</p>`}
+        <div class="pacts"><a class="btn" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a></div></div>`; };
+    box.onclick = e => { const b = e.target.closest('[data-a]'), li = b && b.closest('li'); if (!li) return; const id = li.dataset.id, m = SV.list().find(x => x.id === id); if (!m) return;
+      if (b.dataset.a === 'play') location.href = '/sim?sim=' + encodeURIComponent(id);
+      else if (b.dataset.a === 'ren') { const n = prompt('저장본 이름', m.name); if (n && n.trim()) { SV.rename(id, n); draw(); } }
+      else if (b.dataset.a === 'del' && confirm(`「${m.name}」 저장본을 지울까요? 되돌릴 수 없습니다. (ONE BUILDER의 공장은 그대로입니다)`)) { SV.remove(id); draw(); } };
+    draw();
+  }
+  // header: back to the list from a running simulation
+  function listBtn() { if (document.getElementById('bList')) return; const a = document.createElement('a'); a.id = 'bList'; a.className = 'back'; a.href = '/sim'; a.textContent = '저장 목록';
+    a.title = '저장한 시뮬레이션 목록에서 다른 것을 고릅니다'; document.querySelector('.crumb').after(a); }
 })();

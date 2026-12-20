@@ -1,0 +1,35 @@
+// 저장한 시뮬레이션: ONE BUILDER의 「▶ 시뮬레이션 저장」이 그때의 공장과 내 설비를 통째로 복사해 두고,
+// ONE SIMULATION은 이 목록에서 하나를 골라 재생합니다. 저장본은 이 브라우저(localStorage)에만 있습니다.
+// 키가 one.build. 로 시작하므로 VR 연결(js/sim-link.js)이 헤드셋으로 같이 보냅니다.
+//   one.build.sims         목록 [{ id, name, savedAt, machines, flows }] (새것이 앞)
+//   one.build.sim.<id>     본문 { factory, machines }
+//   one.build.sim.current  지금 SIMULATION에서 연 저장본 (헤드셋이 같은 것을 엽니다)
+(() => {
+  'use strict';
+  const IDX = 'one.build.sims', CUR = 'one.build.sim.current', body = id => 'one.build.sim.' + id;
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));   // throws when the browser is full: the caller says so
+  const GV = 2;
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const list = () => { const l = read(IDX); return Array.isArray(l) ? l.filter(x => x && x.id) : []; };
+  const summary = f => ({ machines: (f.machines || []).length, flows: (f.flows || f.process?.flows || []).length });
+  window.OneSimSaves = {
+    list,
+    get(id) { const m = list().find(x => x.id === id), b = m && read(body(id)); return b && b.factory ? { ...m, ...b } : null; },
+    save({ name, factory, machines }) {
+      const meta = { id: newId(), name: String(name || factory?.meta?.name || '시뮬레이션').slice(0, 80), savedAt: new Date().toISOString(), ...summary(factory || {}) };
+      try { write(body(meta.id), { factory, machines: machines || {} }); write(IDX, [meta, ...list()]); }
+      catch (e) { try { localStorage.removeItem(body(meta.id)); } catch { /* */ }
+        throw new Error('브라우저 저장 공간이 부족합니다 · SIMULATION 목록에서 안 쓰는 저장본을 지우고 다시 저장해 주세요'); }
+      return meta;
+    },
+    rename(id, name) { const l = list(), m = l.find(x => x.id === id); if (!m || !String(name).trim()) return; m.name = String(name).trim().slice(0, 80); write(IDX, l); },
+    remove(id) { try { localStorage.removeItem(body(id)); localStorage.removeItem('one.build.simg.' + id); write(IDX, list().filter(x => x.id !== id)); if (read(CUR) === id) localStorage.removeItem(CUR); } catch { /* */ } },
+    /* the save's line as its 3D run measured it (machines, flows, carrier drives), kept so scenario compare can run a save
+       that is not the one open; GV = the format's version (an older one is measured again) */
+    graph(id) { const g = read('one.build.simg.' + id); return g && g.v === GV ? g.g : null; },
+    setGraph(id, g) { try { write('one.build.simg.' + id, { v: GV, g }); } catch { /* full: compare measures it again */ } },
+    get current() { return read(CUR); },
+    set current(id) { try { if (id) write(CUR, id); else localStorage.removeItem(CUR); } catch { /* */ } },
+  };
+})();
