@@ -73,6 +73,14 @@ export const MachineCard = z.object({
   ok_rate: z.number().min(0).max(1).nullable().default(null),
   footprint: z.tuple([z.number(), z.number()]).nullable().default(null),
   operators: z.number().nonnegative().default(0),
+  /* 공정 조건: how the machine works. piece = one part a cycle (`parallel` machines side by side); manual = one part a cycle
+     a person (`parallel` people at once); batch = `batch_size` parts gather, are processed together for `batch_time` s and
+     come out together (`parallel` units take turns, e.g. furnaces) */
+  mode: z.enum(['piece', 'manual', 'batch']).default('piece'),
+  parallel: z.number().int().positive().default(1),
+  batch_size: z.number().int().positive().nullable().default(null),
+  batch_time: z.number().positive().nullable().default(null),
+  batch_full: z.boolean().default(true),
   inlet: z.string().nullable().default(null),
   outlet: z.string().nullable().default(null),
 });

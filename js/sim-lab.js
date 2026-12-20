@@ -11,12 +11,12 @@
   const f1 = v => (Number.isFinite(v) ? v.toFixed(Math.abs(v) < 10 ? 2 : 1) : '–'), f0 = v => Math.round(v).toLocaleString('ko-KR');
 
   /* ---------------------------------------------------------------- the line (from the 3D run) */
-  let G = null, sig = '', TUN = [], byId = {}, NAMES = {};
+  let G = null, sig = '', TUN = [], CARS = [], byId = {}, NAMES = {};
   const build = p => E.buildFactoryLine(G, p);
   const label = id => NAMES[id] || id;
   function adopt(g) {
     G = g; TUN = E.factoryTunables(g).map(s => ({ ...s, name: s.name.startsWith(s.code + ' ') ? s.name.slice(s.code.length + 1) : s.name }));
-    byId = Object.fromEntries(TUN.map(s => [s.id, s]));
+    byId = Object.fromEntries(TUN.map(s => [s.id, s])); CARS = E.factoryCarriers(g);
     NAMES = {}; for (const n of build({}).nodes) NAMES[n.id] = n.name || n.id;
     for (const s of TUN) NAMES[s.id] = `${s.code} ${s.name}`;
     buildCompareForms(); buildGenes();
@@ -71,32 +71,43 @@
 
   /* ================================================================ scenario compare */
   const SIDES = [{ key: 'A', color: C_A, name: '현재안' }, { key: 'B', color: C_B, name: '개선안' }];
-  const slowest = () => TUN.slice().sort((a, b) => b.ct / Math.max(0.01, b.ok) - a.ct / Math.max(0.01, a.ok));
+  // seconds a part at this machine alone (a furnace: time of a charge ÷ parts in it ÷ furnaces)
+  const eff = s => (s.mode === 'batch' && s.batchSize ? s.batchTime / s.batchSize : s.ct) / Math.max(1, s.parallel);
+  const slowest = () => TUN.slice().sort((a, b) => eff(b) / Math.max(0.01, b.ok) - eff(a) / Math.max(0.01, a.ok));
+  const PAR = { piece: '동시 처리 수 (대)', manual: '동시 작업 인원 (명)', batch: '대수 (기)' };
   function formHtml(side) {
     let h = `<div class="card"><h3><span class="sw" style="background:${side.color}"></span><input id="nm${side.key}" value="${esc(side.name)}" style="background:transparent;border:0;border-bottom:1px solid var(--line);font-weight:600;font-size:13.5px;flex:1;min-width:0"></h3><div class="fields">`;
+    const inp = (s, k, label, def, attr) => `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>${label}</span><input type="number" ${attr} data-k="${k}" data-id="${esc(s.id)}" data-def="${def}" value="${def}">`;
     for (const s of TUN) {
-      h += `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>${esc(s.name)} 사이클 (s)</span><input type="number" min="0.5" step="0.5" data-k="ct" data-id="${esc(s.id)}" data-def="${s.ct}" value="${s.ct}">`;
-      h += `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>양품률 (%)</span><input type="number" min="50" max="100" step="0.5" data-k="ok" data-id="${esc(s.id)}" data-def="${+(s.ok * 100).toFixed(2)}" value="${+(s.ok * 100).toFixed(2)}">`;
-      h += `<span class="lab" title="${esc(s.name)}"><b>${esc(s.code)}</b>앞 대기 자리 (개)</span><input type="number" min="0" max="20" step="1" data-k="buf" data-id="${esc(s.id)}" data-def="0" value="0">`;
+      // what there is to change follows how the machine works (its 공정 조건 from the builder)
+      if (s.mode === 'batch' && s.batchSize) { h += inp(s, 'bsz', `${esc(s.name)} 1회 수용량 (개)`, s.batchSize, 'min="1" step="10"') + inp(s, 'bh', '1회 가동 시간 (시간)', +(s.batchTime / 3600).toFixed(2), 'min="0.1" step="0.5"'); }
+      else h += inp(s, 'ct', `${esc(s.name)} ${s.mode === 'manual' ? '1인 작업 시간' : '사이클'} (s)`, s.ct, 'min="0.5" step="0.5"');
+      h += inp(s, 'par', PAR[s.mode], s.parallel, 'min="1" max="50" step="1"');
+      if (s.mode !== 'batch') h += inp(s, 'ok', '양품률 (%)', +(s.ok * 100).toFixed(2), 'min="50" max="100" step="0.5"');
+      h += inp(s, 'buf', s.mode === 'batch' ? '투입 대기 추가 자리 (개)' : '앞 대기 자리 (개)', 0, `min="0" max="${s.mode === 'batch' ? 2000 : 20}" step="1"`);
     }
+    for (const c of CARS) { const s = { id: c.id, code: c.via, name: label(c.id) }, nm = `${esc(byId[c.from]?.code || '')} → ${esc(byId[c.to]?.code || '')}`;
+      h += inp(s, 'cnt', `${nm} 대수 (대)`, c.count, 'min="1" max="20" step="1"') + inp(s, 'load', `${nm} 1회 적재 (개)`, c.load, 'min="1" max="500" step="1"'); }
     return h + '</div></div>';
   }
   const inputs = k => [...document.querySelectorAll(`#scnForms .card:nth-child(${k === 'A' ? 1 : 2}) input[data-k]`)];
   const mark = el => el.classList.toggle('chg', Math.abs(+el.value - +el.dataset.def) > 1e-9);
   function readSide(k) {
-    const p = { stations: {}, extraBuffer: {} };
+    const p = { stations: {}, extraBuffer: {}, carriers: {} };
     for (const el of inputs(k)) {
       const v = +el.value; if (!Number.isFinite(v) || Math.abs(v - +el.dataset.def) < 1e-9) continue;
-      const id = el.dataset.id;
-      if (el.dataset.k === 'buf') p.extraBuffer[id] = Math.max(0, Math.min(20, Math.round(v)));
-      else { const o = (p.stations[id] ??= {}); if (el.dataset.k === 'ct') o.ct = Math.max(0.5, v); else o.okRate = Math.max(0.5, Math.min(1, v / 100)); }
+      const id = el.dataset.id, f = el.dataset.k;
+      if (f === 'buf') p.extraBuffer[id] = Math.max(0, Math.min(2000, Math.round(v)));
+      else if (f === 'cnt' || f === 'load') (p.carriers[id] ??= {})[f === 'cnt' ? 'count' : 'load'] = Math.max(1, Math.round(v));
+      else { const o = (p.stations[id] ??= {}); if (f === 'ct') o.ct = Math.max(0.5, v); else if (f === 'par') o.parallel = Math.max(1, Math.round(v)); else if (f === 'bsz') o.batchSize = Math.max(1, Math.round(v)); else if (f === 'bh') o.batchTime = Math.max(60, v * 3600); else o.okRate = Math.max(0.5, Math.min(1, v / 100)); }
     }
     return p;
   }
   function writeSide(k, p) {
     for (const el of inputs(k)) {
-      const st = p.stations?.[el.dataset.id], b = p.extraBuffer?.[el.dataset.id];
-      el.value = el.dataset.k === 'ct' ? (st?.ct ?? el.dataset.def) : el.dataset.k === 'ok' ? (st?.okRate !== undefined ? +(st.okRate * 100).toFixed(1) : el.dataset.def) : (b ?? 0);
+      const st = p.stations?.[el.dataset.id], b = p.extraBuffer?.[el.dataset.id], c = p.carriers?.[el.dataset.id], f = el.dataset.k, d = el.dataset.def;
+      el.value = f === 'ct' ? (st?.ct ?? d) : f === 'ok' ? (st?.okRate !== undefined ? +(st.okRate * 100).toFixed(1) : d) : f === 'par' ? (st?.parallel ?? d) : f === 'bsz' ? (st?.batchSize ?? d)
+        : f === 'bh' ? (st?.batchTime !== undefined ? +(st.batchTime / 3600).toFixed(2) : d) : f === 'cnt' ? (c?.count ?? d) : f === 'load' ? (c?.load ?? d) : (b ?? 0);
       mark(el);
     }
   }
@@ -105,11 +116,15 @@
     document.querySelectorAll('#scnForms input[data-k]').forEach(el => el.addEventListener('input', () => mark(el)));
     const sl = slowest(), b0 = sl[0], b1 = sl[1], r1 = v => +v.toFixed(1);
     const presets = [];
-    if (b0) presets.push({ label: `${b0.code} 사이클 20% 단축`, name: `${b0.code} 20% 단축`, p: { stations: { [b0.id]: { ct: r1(b0.ct * 0.8) } } } });
-    if (b0 && b1) presets.push({ label: `${b0.code}·${b1.code} 20% 단축`, name: `${b0.code}·${b1.code} 단축`, p: { stations: { [b0.id]: { ct: r1(b0.ct * 0.8) }, [b1.id]: { ct: r1(b1.ct * 0.8) } } } });
-    if (b0) presets.push({ label: `${b0.code} 앞 대기 자리 +3`, name: `${b0.code} 앞 버퍼 3`, p: { extraBuffer: { [b0.id]: 3 } } });
+    const batch0 = b0 && b0.mode === 'batch' && b0.batchSize;
+    if (batch0) { presets.push({ label: `${b0.code} 1기 추가`, name: `${b0.code} ${b0.parallel + 1}기`, p: { stations: { [b0.id]: { parallel: b0.parallel + 1 } } } });
+      presets.push({ label: `${b0.code} 수용량 +50%`, name: `${b0.code} 수용량 ${Math.round(b0.batchSize * 1.5)}개`, p: { stations: { [b0.id]: { batchSize: Math.round(b0.batchSize * 1.5) } } } }); }
+    for (const c of CARS.slice(0, 1)) presets.push({ label: `${c.via} 1대 추가`, name: `${c.via} ${c.count + 1}대`, p: { carriers: Object.fromEntries(CARS.map(x => [x.id, { count: x.count + 1 }])) } });
+    if (b0 && !batch0) presets.push({ label: `${b0.code} 사이클 20% 단축`, name: `${b0.code} 20% 단축`, p: { stations: { [b0.id]: { ct: r1(b0.ct * 0.8) } } } });
+    if (b0 && b1 && !batch0 && b1.mode !== 'batch') presets.push({ label: `${b0.code}·${b1.code} 20% 단축`, name: `${b0.code}·${b1.code} 단축`, p: { stations: { [b0.id]: { ct: r1(b0.ct * 0.8) }, [b1.id]: { ct: r1(b1.ct * 0.8) } } } });
+    if (b0 && !batch0) presets.push({ label: `${b0.code} 앞 대기 자리 +3`, name: `${b0.code} 앞 버퍼 3`, p: { extraBuffer: { [b0.id]: 3 } } });
     presets.push({ label: '모든 설비 10% 단축', name: '전체 10% 단축', p: { stations: Object.fromEntries(TUN.map(s => [s.id, { ct: r1(s.ct * 0.9) }])) } });
-    if (b0) presets.push({ label: `${b0.code} 양품률 −5%p`, name: `${b0.code} 불량 증가`, p: { stations: { [b0.id]: { okRate: Math.max(0.5, b0.ok - 0.05) } } } });
+    if (b0 && !batch0) presets.push({ label: `${b0.code} 양품률 −5%p`, name: `${b0.code} 불량 증가`, p: { stations: { [b0.id]: { okRate: Math.max(0.5, b0.ok - 0.05) } } } });
     $('presets').innerHTML = '';
     for (const pr of presets) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = pr.label; b.onclick = () => { writeSide('B', pr.p); $('nmB').value = pr.name; }; $('presets').appendChild(b); }
     if (presets[0]) { writeSide('B', presets[0].p); $('nmB').value = presets[0].name; }
@@ -117,6 +132,7 @@
   }
 
   const KPI = [
+    { k: 'perDay', label: '하루 생산량', unit: '개', fmt: f0, up: true },
     { k: 'throughputPerHour', label: '시간당 생산', unit: '개/h', fmt: f1, up: true },
     { k: 'perShift', label: '8시간당 생산', unit: '개', fmt: f0, up: true },
     { k: 'leadTime', label: '리드타임 (투입 → 완성)', unit: '분', fmt: v => f1(v / 60), up: false },
@@ -127,10 +143,14 @@
 
   $('runCmp').onclick = () => {
     if (!G) return;
-    const reps = +$('reps').value, shift = +$('shift').value;
-    const run = { horizon: shift * 3600 + 3600, warmup: 3600, seeds: Array.from({ length: reps }, (_, i) => i + 1) };
+    const reps = +$('reps').value, shift = +$('shift').value, target = Math.max(0, +$('target').value || 0);
+    // a furnace that runs for hours needs days: the first day (two of ten) fills the empty plant and is left out
+    const warm = shift >= 240 ? 48 : shift >= 48 ? 24 : 1, run = { horizon: (shift >= 48 ? shift : shift + 1) * 3600, warmup: warm * 3600, seeds: Array.from({ length: reps }, (_, i) => i + 1), target };
     const pa = readSide('A'), pb = readSide('B'), na = $('nmA').value || '현재안', nb = $('nmB').value || '개선안';
-    $('runCmp').disabled = true; $('cmpBusy').textContent = `계산 중… (${reps}회 × 2안, ${shift + 1}시간씩)`;
+    if (target) { pa.targetPerDay = target; pb.targetPerDay = target; }
+    const longest = Math.max(0, ...TUN.map(s => (s.mode === 'batch' ? Math.max(s.batchTime, (pa.stations[s.id]?.batchTime || 0), (pb.stations[s.id]?.batchTime || 0)) : 0)));
+    if (longest * 2 > run.horizon - run.warmup) { $('cmpBusy').textContent = `한 번에 ${(longest / 3600).toFixed(1)}시간 도는 설비가 있습니다 · 측정을 일 단위(2일 이상)로 골라 주세요`; return; }
+    $('runCmp').disabled = true; $('cmpBusy').textContent = `계산 중… (${reps}회 × 2안, ${(run.horizon / 3600)}시간씩)`;
     setTimeout(() => {
       try {
         const t0 = performance.now();
@@ -153,8 +173,10 @@
       const sign = r.delta > 0 ? '+' : r.delta < 0 ? '−' : '±';
       h += `<tr><td>${k.label} <small style="color:var(--dim)">${k.unit}</small></td><td>${pm(a.kpi[k.k], k, a)}</td><td>${pm(b.kpi[k.k], k, b)}</td><td>${sign}${k.fmt(Math.abs(r.delta))}<small>± ${k.fmt(r.half)}</small> <small>(${r.pct >= 0 ? '+' : ''}${r.pct.toFixed(1)}%)</small></td><td>${v}</td></tr>`;
     }
+    if (run.target) { const cell = r => { const v = r.kpi.perDay.mean, ok = v >= run.target * 0.99; return `<td><span class="verdict ${ok ? 'up' : 'down'}">${ok ? '달성' : `${f0(run.target - v)}개 부족`}</span></td>`; };
+      h += `<tr><td>목표 ${f0(run.target)}개/일 <small style="color:var(--dim)">달성 여부</small></td>${cell(a)}${cell(b)}<td></td><td></td></tr>`; }
     $('kt').innerHTML = h;
-    $('ktNote').textContent = `평균 ± 95% 신뢰구간, 시드 ${run.seeds.join('·')} (두 안 같은 시드). 측정 ${(run.horizon - run.warmup) / 3600}시간, 앞 1시간은 워밍업으로 빼고 셉니다. 판정은 시드별 차이의 신뢰구간이 0을 포함하지 않을 때만 '개선/악화'입니다. 사이클 변동 ±${Math.round(E.FACTORY_CV * 100)}%, 불량은 설비 카드의 양품률로 냅니다.`;
+    $('ktNote').textContent = `평균 ± 95% 신뢰구간, 시드 ${run.seeds.join('·')} (두 안 같은 시드). 측정 ${(run.horizon - run.warmup) / 3600}시간, 앞 ${run.warmup / 3600}시간은 워밍업으로 빼고 셉니다.${run.target ? ` 목표 ${f0(run.target)}개/일: 원자재가 그 속도로만 들어갑니다.` : ''} 판정은 시드별 차이의 신뢰구간이 0을 포함하지 않을 때만 '개선/악화'입니다. 사이클 변동 ±${Math.round(E.FACTORY_CV * 100)}%, 불량은 설비 카드의 양품률로 냅니다.`;
 
     { const xs = run.seeds, va = a.runs.map(r => r.throughputPerHour), vb = b.runs.map(r => r.throughputPerHour);
       const yy = nice(Math.min(...va, ...vb) * 0.97, Math.max(...va, ...vb) * 1.03);
@@ -187,7 +209,7 @@
     // default costs scale with the line: a 10 % faster cycle costs 5 % of today's output, a waiting place 1 %
     const cap = E.factoryCapacity(G)?.perHour || 1, cost = f => +Math.max(0.01, cap * f).toPrecision(2);
     GENES = [];
-    for (const s of sl) GENES.push({ on: top.has(s.id), gene: E.ctGene(s.id, `${s.code} 사이클 단축`, s.ct), cost: cost(0.05), unit: '1단계 (−10%)', show: v => (v ? `−${v * 10}% (${(s.ct * (1 - 0.1 * v)).toFixed(1)} s)` : '그대로') });
+    for (const s of sl.filter(x => x.mode !== 'batch')) GENES.push({ on: top.has(s.id), gene: E.ctGene(s.id, `${s.code} 사이클 단축`, s.ct), cost: cost(0.05), unit: '1단계 (−10%)', show: v => (v ? `−${v * 10}% (${(s.ct * (1 - 0.1 * v)).toFixed(1)} s)` : '그대로') });
     for (const s of sl.slice(0, 3)) GENES.push({ on: s.id === sl[0].id, gene: E.bufferGene(s.id, `${s.code} 앞 대기 자리`, 4), cost: cost(0.01), unit: '자리 1개', show: v => `${v}개` });
     $('genes').innerHTML = GENES.map((g, i) => `<span class="lab"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-g="${i}" ${g.on ? 'checked' : ''} style="width:auto">${esc(g.gene.label)} <span style="color:var(--dim)">(${g.gene.min}–${g.gene.max}) · 비용/${esc(g.unit)}</span></label></span><input type="number" step="any" min="0" data-gc="${i}" value="${g.cost}">`).join('');
     if (ga) { clearTimeout(ga.timer); ga = null; } $('runOpt').disabled = false; $('stopOpt').disabled = true;

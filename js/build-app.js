@@ -552,7 +552,17 @@
         if (it.path === 'building.walls') html += field(num('length', '길이', 'm', 0.5), (Math.hypot(x.to[0] - x.from[0], x.to[1] - x.from[1]) / 1000).toFixed(2), 'wall.length');
         else if (it.path !== 'building.columns') for (const f of typeof d.fields === 'function' ? d.fields(Object.assign({}, d.params, x.params)) : d.fields || []) { const pv = x.params[f.key] ?? d.params[f.key]; html += field(f, pv, 'p.' + f.key); }
         if (it.path === 'machines') { html += `<span class="k">태그 접두어</span><span class="v">${esc(x.tagPrefix)}</span><span class="k">참조</span><span class="v">${esc(x.ref)}</span>`;
-          if (d.size) html += `<span class="k">외곽</span><span class="v">${d.size.join(' × ')} mm</span>`; if (d.process) html += `<span class="k">공정 분류</span><span class="v" style="font-family:var(--sans)">${esc(d.process)}</span>`; }
+          if (d.size) html += `<span class="k">외곽</span><span class="v">${d.size.join(' × ')} mm</span>`; if (d.process) html += `<span class="k">공정 분류</span><span class="v" style="font-family:var(--sans)">${esc(d.process)}</span>`;
+          /* 공정 조건 (user 2026-12-20): what the simulation reads from this machine. The way it works decides which values
+             there are: 단품 = cycle + how many side by side, 수작업 = time a person + people at once, 배치 = parts a charge +
+             time of a charge + how many units (a furnace). Kept on the instance (set_card), so two of the same machine can differ. */
+          const c = SCN.condOf(it), M = { piece: ['사이클 타임', '동시 처리 수', '대'], manual: ['1인 작업 시간', '동시 작업 인원', '명'], batch: ['', '대수', '기'] }[c.mode];
+          html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">공정 조건 · 시뮬레이션으로 넘어가는 값</span>` + field({ key: 'mode', label: '처리 방식', type: 'select', options: [['piece', '단품 처리 (1개씩)'], ['manual', '수작업 (사람이 1개씩)'], ['batch', '배치 처리 (모아서 한꺼번에)']] }, c.mode, 'cond.mode');
+          if (c.mode === 'batch') html += field(num('batch_size', '1회 수용량', '개', 1, 1), c.batch_size, 'cond.batch_size') + field(num('batch_h', '1회 가동 시간', '시간', 0.5, 0.1), c.batch_time ? +(c.batch_time / 3600).toFixed(2) : '', 'cond.batch_h')
+            + field({ key: 'batch_full', label: '가득 차야 시작', type: 'select', options: [['1', '예'], ['0', '아니오 (있는 만큼)']] }, c.batch_full ? '1' : '0', 'cond.batch_full');
+          else html += field(num('cycle_time', M[0], '초', 0.5, 0.1), c.cycle_time, 'cond.cycle_time');
+          html += field(num('parallel', M[1], M[2], 1, 1), c.parallel, 'cond.parallel') + field(num('ok', '양품률', '%', 0.5, 0), +(c.ok_rate * 100).toFixed(2), 'cond.ok') + field(num('cartLoad', '대차 적재 수량', '개', 1, 0), x.params?.cartLoad ?? '', 'p.cartLoad')
+            + `<span class="k">하루 능력</span><span class="v">${c.perDay ? Math.round(c.perDay).toLocaleString('ko-KR') + '개 (24시간, 이 설비 혼자)' : '값을 넣으면 계산됩니다'}</span>`; }
         const ldoc = it.local && SCN.localDoc(it.local), split = !!x.params?.exploded;
         if (split) { const A = SCN.cellArea(ldoc, x.params); html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">셀 영역 · 입구는 −X 변, 출구는 +X 변</span>`;
           for (const [k, lb, v] of [['area_w', '영역 가로', A.w], ['area_d', '영역 세로', A.d], ['area_x', '중심 이동 X', A.x], ['area_y', '중심 이동 Y', A.y]]) html += field(num(k, lb, 'mm', 100), v, 'p.' + k); }
@@ -826,6 +836,11 @@
     if (k === 'meta.name') { exec('set_meta', { name: raw || (tab === 'factory' ? '공장' : '설비') }); return; }
     if (k === 'flow.new') { if (!raw) return; const nid = exec('connect_flow', { from: `${sel}.outlet`, to: `${raw}.inlet` }); if (nid) toast('흐름을 이었습니다 · 운반 수단은 흐름 편집에서 고릅니다'); return; }
     if (k === 'flow.via') { exec('set_flow', { id: sel, via: raw }); return; } if (k === 'flow.ratio') { exec('set_flow', { id: sel, ratio: Math.max(0, Math.min(1, +raw)) }); return; }
+    if (k.startsWith('cond.')) { const ck = k.slice(5), card = ck === 'mode' ? { mode: raw } : ck === 'batch_full' ? { batch_full: raw === '1' } : ck === 'batch_h' ? (v > 0 ? { batch_time: Math.round(v * 3600) } : null)
+        : ck === 'ok' ? { ok_rate: Math.max(0, Math.min(1, v / 100)) } : ck === 'parallel' || ck === 'batch_size' ? (v >= 1 ? { [ck]: Math.round(v) } : null) : v > 0 ? { [ck]: v } : null;
+      if (!card) { toast('0보다 큰 값을 넣어 주세요', true); drawProps(); return; }
+      if (card.mode === 'batch') { const c = SCN.condOf(factoryItems(doc).find(x => x.id === sel)); if (!c.batch_size) card.batch_size = 320; if (!c.batch_time) card.batch_time = 8 * 3600; } // a charge to start from
+      exec('set_card', { id: sel, card }); return; }
     if (k.startsWith('card.')) { const ck = k.slice(5); exec('set_card', { [ck]: ck === 'inlet' || ck === 'outlet' ? (raw || null) : v }); return; }
     if (k === 'slab.w' || k === 'slab.d') { const r = slabRect(doc), w = k === 'slab.w' ? v * 1000 : r.x1 - r.x0, d = k === 'slab.d' ? v * 1000 : r.y1 - r.y0; if (w > 0 && d > 0) exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w, r.y0], [r.x0 + w, r.y0 + d], [r.x0, r.y0 + d]] }); return; }
     if (k === 'name') { exec('rename', { id: sel, name: raw }); return; }

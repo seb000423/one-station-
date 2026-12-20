@@ -132,7 +132,16 @@
     /** The machine route in factory mm (inlet → outlet), or null. */
     function instancePath(it) { const doc = it.local && localDoc(it.local); if (doc) return machinePath(doc, it.item.params).map(p => toFactory(p, it.item));
       const P = instancePorts(it); return P ? [P.inlet, P.outlet] : null; }
-    return { factoryItems, slabRect, placeObj, buildFactoryObj, routeObj, buildLocalMachine, toS, portCandidates, portAt, portsOf, instancePorts, machinePath, instancePath, localDoc, cellArea };
+    /* 공정 조건 of a placed machine (what the simulation reads): the instance's own values (cardOverride) over its machine's
+       card over the library card. mode piece = one part a cycle, manual = one part a cycle a person, batch = a charge of
+       batch_size parts for batch_time s; parallel = machines side by side / people at once / units taking turns. */
+    function condOf(it) { const x = it.item, def = it.def && L.FACTORY[it.def], ov = x.cardOverride || {}, card = (it.local && localDoc(it.local)?.card) || (def ? { cycle_time: x.params?.cycle_time ?? def.params.cycle_time, ok_rate: x.params?.ok_rate ?? def.params.ok_rate } : {});
+      const g = k => ov[k] ?? card[k] ?? null, mode = g('mode') || 'piece';
+      const c = { mode, cycle_time: g('cycle_time'), ok_rate: g('ok_rate') ?? 1, parallel: Math.max(1, Math.round(g('parallel') || 1)), batch_size: g('batch_size'), batch_time: g('batch_time'), batch_full: g('batch_full') !== false };
+      // parts a day (24 h) this machine alone can make
+      c.perDay = mode === 'batch' ? (c.batch_size && c.batch_time ? 86400 / c.batch_time * c.batch_size * c.parallel : null) : c.cycle_time ? 86400 / c.cycle_time * c.parallel : null;
+      return c; }
+    return { factoryItems, slabRect, placeObj, buildFactoryObj, routeObj, buildLocalMachine, toS, portCandidates, portAt, portsOf, instancePorts, machinePath, instancePath, localDoc, cellArea, condOf };
   }
   window.OneScene = { create };
 })();

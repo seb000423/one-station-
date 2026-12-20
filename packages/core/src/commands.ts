@@ -271,8 +271,9 @@ export const factoryCommands = {
     run: (d: Factory, a) => { (need(d, a.id).item as unknown as { name: string }).name = a.name; },
   }),
   set_card: def({
-    scope: 'factory', description: '설비 인스턴스의 카드 값 덮어쓰기 (사이클·가동률·불량률·작업자 수)',
-    args: z.object({ id: z.string(), card: z.object({ cycle_time: z.number().nonnegative(), availability: z.number().min(0).max(1), ok_rate: z.number().min(0).max(1), operators: z.number().nonnegative() }).partial() }),
+    scope: 'factory', description: '설비 인스턴스의 카드 값 덮어쓰기 (사이클·가동률·불량률·작업자 수, 공정 조건: 처리 방식 · 동시 처리 수 · 배치 수용량/시간)',
+    args: z.object({ id: z.string(), card: z.object({ cycle_time: z.number().nonnegative(), availability: z.number().min(0).max(1), ok_rate: z.number().min(0).max(1), operators: z.number().nonnegative(),
+      mode: z.enum(['piece', 'manual', 'batch']), parallel: z.number().int().positive(), batch_size: z.number().int().positive(), batch_time: z.number().positive(), batch_full: z.boolean() }).partial() }),
     run: (d: Factory, a) => {
       const m = d.machines.find(x => x.id === a.id); if (!m) throw new CommandError(`no machine ${a.id}`);
       Object.assign(m.cardOverride, a.card);
@@ -400,8 +401,9 @@ export const machineCommands = {
     },
   }),
   set_card: def({
-    scope: 'machine', description: '설비 카드 값 변경 (사이클 s · 양품률 · 작업자 수 · 투입/배출 소켓)',
-    args: z.object({ cycle_time: z.number().nonnegative().nullable(), ok_rate: z.number().min(0).max(1).nullable(), operators: z.number().nonnegative(), inlet: z.string().nullable(), outlet: z.string().nullable() }).partial(),
+    scope: 'machine', description: '설비 카드 값 변경 (사이클 s · 양품률 · 작업자 수 · 투입/배출 소켓, 공정 조건: 처리 방식 · 동시 처리 수 · 배치 수용량/시간)',
+    args: z.object({ cycle_time: z.number().nonnegative().nullable(), ok_rate: z.number().min(0).max(1).nullable(), operators: z.number().nonnegative(), inlet: z.string().nullable(), outlet: z.string().nullable(),
+      mode: z.enum(['piece', 'manual', 'batch']), parallel: z.number().int().positive(), batch_size: z.number().int().positive().nullable(), batch_time: z.number().positive().nullable(), batch_full: z.boolean() }).partial(),
     run: (m: Machine, a) => { Object.assign(m.card, a); },
   }),
   set_sequence: def({

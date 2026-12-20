@@ -33,7 +33,7 @@
 | `snap` | 객체 위치를 그리드에 맞춤 (기본 500 mm, 표준 v2.1) | `id`, `grid?` |
 | `set_param` | 객체 설정값 하나 변경 (params.key = value, value가 null이면 삭제) | `id`, `key`, `value` |
 | `rename` | 객체 이름 변경 | `id`, `name` |
-| `set_card` | 설비 인스턴스의 카드 값 덮어쓰기 (사이클·가동률·불량률·작업자 수) | `id`, `card` |
+| `set_card` | 설비 인스턴스의 카드 값 덮어쓰기 (사이클·가동률·불량률·작업자 수, 공정 조건: 처리 방식 · 동시 처리 수 · 배치 수용량/시간) | `id`, `card` |
 | `delete` | 객체 삭제 (그 객체에 연결된 자재 흐름도 함께 삭제) | `id` |
 | `duplicate` | 객체 복사 (offset mm 만큼 옮겨서). 반환: 새 id | `id`, `offset?` |
 | `mirror` | 객체를 세로선 x = axis (또는 가로선 y = axis) 기준으로 대칭 복사. 반환: 새 id | `id`, `axis`, `along?` |
@@ -48,7 +48,7 @@
 | `set_parent` | 노드를 다른 노드 위에 붙이거나 (parent id) 떼어 바닥으로 (null). 자기 자신·자손 아래로는 붙일 수 없음 | `id`, `parent` |
 | `rename` | 노드 이름 변경 | `id`, `name` |
 | `set_meta` | 설비 이름 · 외곽 크기(W × D × H mm) · 작업 칸 고정 여부 · fidelity 변경 | `name?`, `bbox?`, `cellFixed?`, `fidelity?` |
-| `set_card` | 설비 카드 값 변경 (사이클 s · 양품률 · 작업자 수 · 투입/배출 소켓) | `cycle_time?`, `ok_rate?`, `operators?`, `inlet?`, `outlet?` |
+| `set_card` | 설비 카드 값 변경 (사이클 s · 양품률 · 작업자 수 · 투입/배출 소켓, 공정 조건: 처리 방식 · 동시 처리 수 · 배치 수용량/시간) | `cycle_time?`, `ok_rate?`, `operators?`, `inlet?`, `outlet?`, `mode?`, `parallel?`, `batch_size?`, `batch_time?`, `batch_full?` |
 | `set_sequence` | 동작 순서 전체 바꾸기: 단계마다 조건을 기다린 뒤 출력을 켜고/끄고, 지연 후 다음 단계 (마지막 단계 다음은 next, 없으면 첫 단계) | `steps` |
 | `set_program` | 로봇 티칭 프로그램 바꾸기 (노드 하나의 점과 줄 전체를 교체 · 줄이 없으면 프로그램 삭제) | `node`, `name?`, `points`, `lines` |
 | `set_param` | 블록 파라미터 변경 | `id`, `key`, `value` |
