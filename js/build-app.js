@@ -1536,12 +1536,17 @@
   // one object alone, even a cell (whose plain select takes its objects along)
   function selectOnly(id) { multi = new Set(); sel = id || null; drawTree(); drawObjSel(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); }
   function focusSel() { const o = sel && objs.get(sel)?.obj; if (!o) return; tmpBox.setFromObject(o); if (!tmpBox.isEmpty()) stage.fit(tmpBox.clone().expandByScalar(tab === 'factory' ? 2 : 0.4), 1.2); }
+  /* 평면 보기 (user 2026-12-20: two lines that stand level looked out of line, because the view was turned a few degrees):
+     straight down, the building's X across the screen and its back wall at the top, so what is level in the plant is level
+     on screen. Dragging turns the view as usual; pressing the chip again goes back to the three-quarter view. */
+  let plan = false;
+  function setPlan(on) { plan = on; stage.setDir(on ? new T.Vector3(0, 1, 0.0006) : null); $('planChip')?.classList.toggle('on', on); if (sel && on) focusSel(); else fitAll(); }
   function fitAll() {
     const doc = ed().doc;
     if (tab === 'factory') { const r = slabRect(doc), a = toS([r.x0, r.y0, 0]), b = toS([r.x1, r.y1, 4000]); stage.fit(new T.Box3().setFromPoints([a, b]), 1.05); }
     else { const [W, D, H] = doc.meta.bbox.map(v => v / 1000), box = new T.Box3(new T.Vector3(-W / 2, 0, -D / 2), new T.Vector3(W / 2, H, D / 2)); if (!doc.meta.cellFixed) for (const v of objs.values()) box.expandByObject(v.obj); stage.fit(box, 1.2); }
   }
-  $('views').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'fit') fitAll(); else if (b.dataset.v === 'xray') setXray(!xray); else if (b.dataset.v in SHOW) toggleLayer(b.dataset.v); else focusSel(); });
+  $('views').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'fit') fitAll(); else if (b.dataset.v === 'plan') setPlan(!plan); else if (b.dataset.v === 'xray') setXray(!xray); else if (b.dataset.v in SHOW) toggleLayer(b.dataset.v); else focusSel(); });
   let xray = false;
   const setXray = on => { xray = on; if (on) { if (drag) { drag = null; controls.enabled = true; } select(null); } updateHint(); if (on) stage.addTwin(root, o => !!(o.userData.node && nodeDef(o.userData.node)?.work)); stage.ghost(on); $('xrayChip').classList.toggle('on', on); };
 
