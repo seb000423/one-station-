@@ -140,6 +140,25 @@ table.kt td:first-child{font-family:var(--sans)}
 table.kt td small{color:var(--dim);margin-left:4px}
 .verdict{font-family:var(--sans);font-size:12px;padding:2px 7px;border-radius:2px;border:1px solid var(--line);color:var(--mute)}
 .verdict.up{color:var(--busy);border-color:#1f5e3b}.verdict.down{color:var(--down);border-color:#6b2224}
+.cmpbar select{max-width:260px;font-weight:600}.cmpbar .sw{width:10px;height:10px;border-radius:2px;flex:none}.cmpbar .vs{color:var(--dim);font-family:var(--mono);font-size:11px}
+.cmpbar .gap{flex:1}.cmpbar label{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px;white-space:nowrap}
+.cmpbar input{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:5px 8px;width:84px;font-family:var(--mono);text-align:right}
+.hero{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:stretch}
+.hero .side{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px 18px;min-width:0;border-top:3px solid var(--c)}
+.hero .nm{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero .big{font-family:var(--mono);font-size:40px;font-weight:500;line-height:1.15;font-variant-numeric:tabular-nums;margin-top:4px}
+.hero .big small{font-size:14px;color:var(--mute);margin-left:6px;font-family:var(--sans)}
+.hero .meter{height:6px;background:var(--panel2);border-radius:3px;margin:10px 0 8px;overflow:hidden}.hero .meter i{display:block;height:100%;border-radius:3px}
+.hero .st{font-size:13px}.hero .st b{font-weight:600}.hero .bn{margin-top:6px;font-size:12.5px;color:var(--mute)}.hero .bn b{color:var(--fg);font-weight:500}
+.hero .mid{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:0 6px;min-width:150px;text-align:center}
+.hero .mid span{font-size:11.5px;color:var(--mute)}.hero .mid b{font-family:var(--mono);font-size:26px;font-weight:500;font-variant-numeric:tabular-nums}
+.good{color:var(--busy)}.bad{color:var(--down)}
+.card h3 small{font-weight:400;color:var(--dim);font-size:11.5px}
+details.fold{border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+details.fold>summary{padding:11px 16px;cursor:pointer;font-weight:600;font-size:13.5px;list-style-position:inside}
+details.fold>summary small{font-weight:400;color:var(--dim);font-size:11.5px;margin-left:8px}
+details.fold[open]>summary{border-bottom:1px solid var(--line)}details.fold>.grid2{padding:16px}details.fold>.grid2 .card{background:var(--bg)}details.fold>.note{padding:0 16px 14px;margin:0}
+@media (max-width:900px){.hero{grid-template-columns:1fr}.hero .mid{flex-direction:row;justify-content:flex-start;gap:12px}}
 .hand{font-size:12px;color:var(--mute);line-height:1.6}
 .hand b{color:var(--fg);font-family:var(--mono);font-weight:500}
 .ub{display:grid;grid-template-columns:34px 1fr 1fr;gap:4px 10px;align-items:center;font-size:11.5px}
@@ -216,22 +235,28 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
       </section>
     </aside>
     <div class="page" id="pg-cmp" hidden><div class="wrap">
-      <div><h1>시나리오 비교</h1><p class="lead">저장한 시뮬레이션 두 개를 이름으로 골라, 같은 난수 시드로 여러 번 돌려 평균과 95% 신뢰구간을 냅니다. 같은 시드를 쓰므로 차이는 조건을 바꾼 효과만 남고, 판정은 시드별 차이로 합니다. 설비마다 공정 조건(사이클·인원·배치 수용량과 시간·대수)과 양품률·앞 대기 자리를, 운반마다 대수와 적재 수량을 바꿔 볼 수 있고, 손계산 상한(가장 느린 공정)도 함께 봅니다. 진공로처럼 한 번에 몇 시간씩 도는 설비가 있으면 측정을 일 단위로 고르세요.</p></div>
-      <div class="grid2" id="scnForms"></div>
-      <div class="card"><div class="bar">
-        <span>반복</span><select id="reps"><option value="3">3회</option><option value="5" selected>5회</option><option value="10">10회</option></select>
-        <span>목표 생산량</span><input type="number" id="target" min="0" step="100" placeholder="제한 없음" style="width:96px" title="하루 계획 수량. 넣으면 라인의 원자재가 이 속도로만 들어가고(더 만들 수 있어도 계획만큼만), 결과에 달성 여부가 나옵니다. 비우면 낼 수 있는 만큼 냅니다."><span style="color:var(--mute)">개/일</span>
-        <span>측정</span><select id="shift"><option value="8">8시간 (워밍업 1시간 제외)</option><option value="16">16시간</option><option value="48">2일 (첫 1일 제외)</option><option value="120">5일 (첫 1일 제외)</option><option value="240">10일 (첫 2일 제외)</option></select>
-        <button class="btn pri" id="runCmp">비교 실행</button><span class="busy" id="cmpBusy"></span>
-      </div></div>
+      <h1>시나리오 비교</h1>
+      <div class="card"><div class="bar cmpbar">
+        <span class="sw" style="background:#3d86d6"></span><select id="svA" aria-label="A안으로 비교할 저장본"></select>
+        <span class="vs">vs</span>
+        <span class="sw" style="background:#b08a1a"></span><select id="svB" aria-label="B안으로 비교할 저장본"></select>
+        <span class="gap"></span>
+        <label>목표 <input type="number" id="target" min="0" step="100" placeholder="없음" title="하루 계획 수량. 넣으면 원자재가 이 속도로만 들어가고 달성 여부가 나옵니다. 비우면 낼 수 있는 만큼 냅니다."> 개/일</label>
+        <label>측정 <select id="shift"><option value="8">8시간</option><option value="16">16시간</option><option value="48">2일</option><option value="120">5일</option><option value="240">10일</option></select></label>
+        <label>반복 <select id="reps"><option value="3">3회</option><option value="5" selected>5회</option><option value="10">10회</option></select></label>
+        <button class="btn pri" id="runCmp">비교 실행</button>
+      </div><div class="busy" id="cmpBusy" style="margin-top:8px"></div></div>
       <div id="cmpOut" hidden style="display:grid;gap:16px">
-        <div class="card"><h3>결과</h3><table class="kt" id="kt"></table><p class="note" id="ktNote"></p></div>
+        <div class="hero" id="hero"></div>
         <div class="grid2">
-          <div class="card"><h3>시드별 시간당 생산</h3><div id="seedChart"></div></div>
-          <div class="card"><h3>손계산과 병목</h3><div class="hand" id="hand"></div></div>
+          <div class="card"><h3>지표</h3><table class="kt" id="kt"></table></div>
+          <div class="card"><h3>공정 가동률 <small>가동 · 막힘 · 고장</small></h3><div class="ub" id="ub"></div></div>
         </div>
-        <div class="card"><h3>공정 가동률 (가동 · 막힘 · 고장), 바쁜 순 10개</h3><div class="ub" id="ub"></div></div>
       </div>
+      <details class="fold" id="condFold"><summary>조건 바꿔 보기 <small>저장본의 값 위에 이 비교에서만 덮어씁니다</small></summary><div class="grid2" id="scnForms"></div></details>
+      <details class="fold" id="whyFold"><summary>계산 근거 <small>시드별 결과 · 손계산 · 측정 방법</small></summary>
+        <div class="grid2"><div class="card"><h3>시드별 시간당 생산</h3><div id="seedChart"></div></div><div class="card"><h3>손계산과 병목</h3><div class="hand" id="hand"></div></div></div>
+        <p class="note" id="ktNote"></p></details>
     </div></div>
     <div class="page" id="pg-opt" hidden><div class="wrap">
       <div><h1>최적화 (유전 알고리즘)</h1><p class="lead">설비 사이클 단축과 앞 대기 자리 조합을 찾습니다. 점수 = 시간당 생산 − 투자 비용(시간당 생산으로 환산)입니다. 세대마다 후보 전체를 시뮬레이션하고, 가장 좋은 안이 어떻게 좋아지는지 보여 줍니다.</p></div>
