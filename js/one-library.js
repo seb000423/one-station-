@@ -86,7 +86,7 @@
   /* 1. building */
   fdef('floor-slab', { name: '바닥 슬래브', group: 'building', grade: 1, kind: { cmd: 'slab' }, why: '모든 배치와 이동 경로가 놓이는 기준면' });
   fdef('floor-marking', { name: '바닥 마킹 (통로·안전구역·보관구역)', group: 'building', grade: 1, kind: { cmd: 'add_marking' }, why: '통로·구역 표시',
-    params: { variant: 'aisle', style: 'lane', length: 8000, width: 3000 }, fields: [sel('variant', '종류', [['aisle', '통로선'], ['zone', '보관 구역'], ['safety', '안전 구역']]), sel('style', '통로 표기', [['lane', '주행 통로 (진행 화살표)'], ['walk', '보행로 (녹색 바닥 · 보행자 표시)']]), num('length', '길이'), num('width', '폭')] });
+    params: { variant: 'aisle', style: 'lane', labelStyle: 'tag', length: 8000, width: 3000 }, fields: [sel('variant', '종류', [['aisle', '통로선'], ['zone', '보관 구역'], ['safety', '안전 구역']]), sel('style', '통로 표기', [['lane', '주행 통로 (진행 화살표)'], ['walk', '보행로 (녹색 바닥 · 보행자 표시)']]), sel('labelStyle', '구역 이름 표시', [['tag', '이름표'], ['floor', '바닥 글씨']]), num('length', '길이'), num('width', '폭')] });
   fdef('outer-wall', { name: '외벽', group: 'building', grade: 1, kind: { cmd: 'draw_wall' }, why: '공장 경계이자 이동 경로상의 장애물', params: { length: 6000 }, fields: [num('length', '길이')] });
   fdef('partition', { name: '내벽·파티션', group: 'building', grade: 1, kind: { cmd: 'add_block', type: 'partition' }, why: '생산·창고·사무 구역을 나눔',
     params: { length: 4000, h: 3000, variant: 'glass' }, fields: [num('length', '길이'), num('h', '높이'), sel('variant', '형식', [['glass', '유리 상부'], ['panel', '패널'], ['mesh', '메시']])],
@@ -97,7 +97,7 @@
   fdef('door', { name: '출입문 (사람)', group: 'building', grade: 1, kind: { cmd: 'add_opening', kind: 'door' }, why: '작업자가 드나드는 통과점', params: { w: 1000, h: 2100 }, fields: [num('w', '폭'), num('h', '높이')] });
   fdef('shutter', { name: '고속 셔터·오버헤드 도어', group: 'building', grade: 1, kind: { cmd: 'add_opening', kind: 'shutter' }, why: 'AMR·지게차가 드나드는 통과점', params: { w: 3500, h: 4000 }, fields: [num('w', '폭'), num('h', '높이')] });
   fdef('dock', { name: '로딩 도크 (레벨러·쉘터)', group: 'building', grade: 1, kind: { cmd: 'add_opening', kind: 'dock' }, why: '자재가 들어오고 제품이 나가는 지점', params: { w: 3000, h: 3200 }, fields: [num('w', '폭'), num('h', '높이')] });
-  fdef('emergency-exit', { name: '비상구', group: 'building', grade: 2, kind: { cmd: 'add_opening', kind: 'exit' }, why: '법적으로 필요한 대피 출구', params: { w: 1000, h: 2100 }, fields: [num('w', '폭'), num('h', '높이')] });
+  fdef('emergency-exit', { name: '비상구', group: 'building', grade: 2, kind: { cmd: 'add_opening', kind: 'exit' }, why: '법적으로 필요한 대피 배출', params: { w: 1000, h: 2100 }, fields: [num('w', '폭'), num('h', '높이')] });
 
   /* 2. power and air */
   fdef('distribution-panel', { name: '분전반 (MCC·동력·전등)', group: 'power', grade: 1, kind: { cmd: 'add_block', type: 'distribution-panel' }, why: '설비마다 전기를 나눠 주는 곳',
@@ -129,7 +129,7 @@
     grade: 2, kind: { cmd: 'add_block', type: 'assembly-point' }, why: '비상시 대피 경로와 모이는 곳',
     params: { d: 4000 }, fields: [num('d', '지름')],
     build: p => { const g = new T.Group(), r = mm(p.d) / 2; flatRing(g, 'markw', r - 0.12, r); flatRing(g, 'markw', r * 0.3, r * 0.3 + 0.08); bx(g, 'frame', 0.05, 2.2, 0.05, r * 0.8, 0, 0); bx(g, 'light', 0.6, 0.4, 0.03, r * 0.8, 1.8, 0); return g; } });
-  fdef('safety-guard', { name: '안전 펜스·볼라드·가드레일', group: 'fire', grade: 1, kind: { cmd: 'add_block', type: 'safety-guard' }, why: '로봇 셀 구획, 통로·설비 보호',
+  fdef('safety-guard', { name: '안전 펜스·볼라드·가드레일', group: 'fire', grade: 1, kind: { cmd: 'add_block', type: 'safety-guard' }, why: '로봇 구획, 통로·설비 보호',
     params: { variant: 'fence', length: 3000 }, fields: [sel('variant', '종류', [['fence', '안전 펜스'], ['bollard', '볼라드'], ['guardrail', '가드레일']]), num('length', '길이')],
     build: p => { const g = new T.Group(), L = mm(p.length);
       if (p.variant === 'bollard') { const n = Math.max(1, Math.round(L / 1.5) + 1); for (let i = 0; i < n; i++) { const x = n === 1 ? 0 : -L / 2 + (L * i) / (n - 1); cy(g, 'accent', 0.06, 1.0, x); cy(g, 'dark', 0.062, 0.08, x, 0.75); } }
@@ -142,13 +142,13 @@
     params: { variant: 'roller', length: 4000, w: 800, h: 800 }, fields: [sel('variant', '형식', [['belt', '벨트'], ['roller', '롤러'], ['chain', '체인'], ['timing', '타이밍벨트']]), num('length', '길이'), num('w', '폭'), num('h', '반송 높이')],
     build: p => conveyorShape(p.variant, mm(p.length), mm(p.w), mm(p.h)) });
   fdef('forklift', { name: '지게차·전동 지게차', group: 'logistics', grade: 2, kind: { cmd: 'add_mover', kind: 'forklift' }, why: '파렛트·무거운 자재 운반' });
-  fdef('cart', { name: '대차·카트', group: 'logistics', grade: 2, kind: { cmd: 'add_block', type: 'cart' }, why: '사람이 밀고 다니는 부품 운반',
+  fdef('cart', { name: '대차', group: 'logistics', grade: 2, kind: { cmd: 'add_block', type: 'cart' }, why: '사람이 밀고 다니는 부품 운반',
     params: { variant: 'basic' }, fields: [sel('variant', '종류', [['basic', '대차'], ['product', '제품 적재 대차 (선반)']]), num('levels', '선반 단', '단', 1, 1), num('cols', '선반당 가로 개수', '개', 1, 1), num('rows', '선반당 세로 개수', '개', 1, 1), num('fill', '실은 개수', '개', 1, 0)],
     build: p => { if (p && p.variant === 'product') return productCart(p); const g = new T.Group(); for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(g, 'rubber', 0.06, 0.04, sx * 0.4, 0.06, sz * 0.25, 'z'); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.12); bx(g, 'body', 1.0, 0.04, 0.6, 0, 0.6); legs(g, 1.0, 0.6, 0.62, 0.02, 0.025); bx(g, 'frame', 0.03, 0.4, 0.6, -0.5, 0.62); return g; } });
   fdef('amr', { name: 'AMR·AGV·RGV', group: 'logistics', grade: 2, kind: { cmd: 'add_mover', kind: 'amr' }, why: '구역 사이 물류 자동 이동', params: { variant: 'amr' }, fields: [sel('variant', '종류', [['amr', 'AMR'], ['agv', 'AGV'], ['rgv', 'RGV (레일)']])] });
   // drawn point by point on the floor (Factory Builder); stored in factory.json nav.paths, AMRs drive along it in the simulation
-  fdef('amr-route', { name: 'AMR 경로 (바닥에 점 찍어 그리기)', group: 'logistics', grade: 2, kind: { cmd: 'add_path', kind: 'amr' }, why: 'AMR이 다니는 길 · 시뮬레이션에서 AMR 한 대가 시작점과 끝점 사이를 자동으로 오갑니다 (닫힌 경로는 계속 돎) · 공정 흐름의 AMR도 이 경로망을 따라갑니다' });
-  fdef('amr-dock', { name: 'AMR 도킹·픽업 스테이션 (설비 입출구)', group: 'logistics', grade: 1, kind: { cmd: 'add_block', type: 'amr-dock' }, why: 'AMR이 설비에 붙어 싣고 내리는 지점',
+  fdef('amr-route', { name: 'AMR 경로 (바닥에 점 찍어 그리기)', group: 'logistics', grade: 2, kind: { cmd: 'add_path', kind: 'amr' }, why: 'AMR이 다니는 길 · 시뮬레이션에서 AMR 한 대가 시작점과 끝점 사이를 자동으로 오갑니다 (닫힌 경로는 계속 돎) · 흐름의 AMR도 이 경로망을 따라갑니다' });
+  fdef('amr-dock', { name: 'AMR 도킹·픽업 설비 (설비 투입·배출)', group: 'logistics', grade: 1, kind: { cmd: 'add_block', type: 'amr-dock' }, why: 'AMR이 설비에 붙어 싣고 내리는 지점',
     build: () => { const g = new T.Group(); frameRect(g, 'mark', 1.4, 1.0, 0.05); bx(g, 'frame', 1.0, 0.65, 0.7, 0, 0, -0.85); const c = conveyorShape('roller', 1.0, 0.6, 0.65); c.position.z = -0.85; g.add(c); bx(g, 'glowA', 0.5, 0.01, 0.02, 0, 0.02, -0.47); return g; } });
   fdef('rack', { name: '랙 (파렛트랙·선반랙·캔틸레버)', group: 'logistics', grade: 1, kind: { cmd: 'add_storage', kind: 'rack' }, why: '원자재·완제품 보관',
     params: { variant: 'pallet', bays: 2, levels: 3 }, fields: [sel('variant', '형식', [['pallet', '파렛트랙'], ['shelf', '선반랙'], ['cantilever', '캔틸레버']]), num('bays', '칸 수', '칸', 1, 1), num('levels', '단 수', '단', 1, 1)] });
@@ -210,7 +210,7 @@
   rep('nutrunner', '너트러너 (단축·다축·핸들·로봇)', '7. 조립 — 기계류 (자동)', [1600, 1200, 2300], [20, 0.998], () => { const g = new T.Group();
     legs(g, 1.6, 1.2, 0.9); bx(g, 'body', 1.6, 0.08, 1.2, 0, 0.9); for (const s of [-1, 1]) bx(g, 'frame', 0.08, 1.4, 0.08, s * 0.7, 0.98, -0.5); bx(g, 'frame', 1.5, 0.12, 0.12, 0, 2.3, -0.5);
     const head = grp(g, 'head', 0, 1.6, -0.1); bx(head, 'light', 0.6, 0.35, 0.5); for (const x of [-0.18, 0, 0.18]) cy(head, 'steel', 0.03, 0.35, x, -0.35, 0.1); bx(g, 'steel', 0.6, 0.12, 0.4, 0, 0.98, -0.05); opPanelAt(g, 0.65, 0.98, 0.45); return g; });
-  rep('manual-station', '셀형 수작업 스테이션', '7. 조립 — 기계류 (수작업)', [1800, 1500, 2200], [60, 0.99], () => { const g = workbench(1.8, 0.8); bx(g, 'frame', 1.8, 0.04, 0.04, 0, 2.0, -0.38); bx(g, 'glowW', 1.6, 0.02, 0.1, 0, 1.96, -0.2);
+  rep('manual-station', '수작업 설비', '7. 조립 — 기계류 (수작업)', [1800, 1500, 2200], [60, 0.99], () => { const g = workbench(1.8, 0.8); bx(g, 'frame', 1.8, 0.04, 0.04, 0, 2.0, -0.38); bx(g, 'glowW', 1.6, 0.02, 0.1, 0, 1.96, -0.2);
     for (let i = 0; i < 4; i++) bx(g, 'accent', 0.2, 0.12, 0.15, -0.6 + i * 0.4, 1.25, -0.3); person(g, 0, 0.75, -Math.PI / 2); return g; }, { operators: 1 });
   rep('smt-line', 'SMT 라인 (프린터·마운터·리플로우·AOI)', '8. 조립 — 전장·전자', [8000, 1500, 1600], [30, 0.995], () => { const g = new T.Group();
     const mods = [[1.2, 'light'], [1.4, 'light'], [1.4, 'light'], [2.6, 'body'], [1.0, 'light']]; let x = -4;
@@ -299,7 +299,13 @@
           part(0.26, 0.5, 0, -0.2); part(0.1, 0.46, -0.24, -0.2, -0.5); part(0.1, 0.46, 0.24, -0.2, 0.5); part(0.11, 0.55, -0.13, 0.3, -0.3); part(0.11, 0.55, 0.13, 0.3, 0.3); s.position.x = x; s.rotation.y = (+p.pedTurn || 0) * Math.PI / 180; g.add(s); }; // pedTurn: the figures stand upright on a walkway that is itself turned
         for (let i = 0; i < n; i++) ped(-L / 2 + (i + 0.5) * L / n); }
       else if (kind === 'aisle') { flatRect(g, 'mark', L, 0.1, 0.004, 0, -W / 2); flatRect(g, 'mark', L, 0.1, 0.004, 0, W / 2); for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 3) { const a = new T.Mesh(new T.ConeGeometry(0.2, 0.5, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), mat('markw')); a.scale.y = 0.02; a.position.set(x, 0.004, 0); g.add(a); } }
-      else { frameRect(g, kind === 'safety' ? 'accent' : p.line === 'yellow' ? 'mark' : 'markw', L, W, p.line === 'yellow' ? 0.15 : 0.1, 0.004); if (kind === 'safety') for (let x = -L / 2 + 0.3; x < L / 2; x += 0.6) { const s = flatRect(g, 'accent', 0.1, 0.4, 0.005, x, -W / 2 + 0.3); s.rotation.y = 0.6; } }
+      else { frameRect(g, kind === 'safety' ? 'accent' : p.line === 'yellow' ? 'mark' : 'markw', L, W, p.line === 'yellow' ? 0.15 : 0.1, 0.004);
+        /* 바닥 글씨 (labelStyle 'floor', user 2026-12-20: too many name tags): the area's name painted on the floor inside its
+           line, like the lines themselves — read from the front of the plant; no tag is shown for it */
+        if (p.label && p.labelStyle === 'floor') { const cv = document.createElement('canvas'), c2 = cv.getContext('2d'), F = "700 96px 'Pretendard','Noto Sans KR',sans-serif"; c2.font = F;
+          cv.width = Math.ceil(c2.measureText(String(p.label)).width) + 24; cv.height = 128; c2.font = F; c2.textBaseline = 'middle'; c2.fillStyle = '#eadfae'; c2.fillText(String(p.label), 12, 68);
+          const h = Math.min(W * 0.5, 0.7), w = Math.min(L * 0.84, h * cv.width / cv.height), tx = new T.CanvasTexture(cv); tx.anisotropy = 4;
+          const t = new T.Mesh(new T.PlaneGeometry(w, w * cv.height / cv.width).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false })); t.position.y = 0.006; t.userData.noTint = true; g.add(t); } if (kind === 'safety') for (let x = -L / 2 + 0.3; x < L / 2; x += 0.6) { const s = flatRect(g, 'accent', 0.1, 0.4, 0.005, x, -W / 2 + 0.3); s.rotation.y = 0.6; } }
       return g; },
     roof: (p, w, d, eave) => { const g = new T.Group(); if (p.type === 'flat') { bx(g, 'body', w, 0.3, d, 0, eave); return g; }
       const rise = Math.min(3, d * 0.12), half = Math.hypot(d / 2, rise), ang = Math.atan2(rise, d / 2);
@@ -798,7 +804,7 @@
       if (g.userData.fx) setFx(g, { state: v.RUN ? 'busy' : 'ready', k: v.RUN || 0, hit: (v.RUN || 0) > 0.05 && (v.RUN || 0) < 0.3 }); } });
   // the same part placed on its own in Factory Builder (a factory block): a cell split into its objects
   fdef('model-part', { name: '모델 객체', group: 'model', kind: { cmd: 'add_block', type: 'model-part' }, params: B['model-part'].params, fields: B['model-part'].fields, build: p => B['model-part'].build(p),
-    why: '셀을 이루는 객체 하나 · 크기와 위치를 따로 바꿉니다' });
+    why: '설비를 이루는 객체 하나 · 크기와 위치를 따로 바꿉니다' });
   /** Motion of a placed model part at k = 0…1 of its cycle (robots swing their arm, index tables turn). */
   function poseModel(g, k) { const tr = g.userData.track, rig = g.userData.rig; if (!tr || !rig) return poseRig(rig, g.userData.kind, k);
     const x = ((Math.max(0, Math.min(1, k)) + (g.userData.phase || 0)) % 1) * (tr.length - 1), i = Math.min(tr.length - 2, Math.floor(x)), f = x - i, a = tr[i], b = tr[i + 1]; // between two rows

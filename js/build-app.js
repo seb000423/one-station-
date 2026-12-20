@@ -31,7 +31,7 @@
   const newFactory = () => S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '새 공장', levels: [{ id: 'L1', name: '1F', height: 7000 }] },
     building: { slabs: [{ id: S.uuidv7(), polygon: slabDefPoly() }] } });
   const newMachine = () => S.Machine.parse({ schema: S.MACHINE_SCHEMA, meta: { id: S.uuidv7(), name: '새 설비', bbox: [4000, 2400, 2000], cellFixed: false, fidelity: 'L2' } });
-  // drafts made while a fixed 4000 × 2400 × 2000 cell was the default go back to 블록 따라 (the default now)
+  // drafts made while a fixed 4000 × 2400 × 2000 cell was the default go back to 객체 따라 (the default now)
   const load = (scope, make) => { const d = LS.get(KEY[scope], null); try { if (!d) return make(); const doc = (scope === 'factory' ? S.Factory : S.Machine).parse(d);
     if (scope === 'machine' && doc.meta.cellFixed && doc.meta.bbox.join() === '4000,2400,2000') doc.meta.cellFixed = false;
     // drafts saved before delete took a block's unbound tags along still carry them (TL1_RED with no TL1): drop those
@@ -89,7 +89,7 @@
      구역선 = the zone lines on the floor and their names (in the plant these are tape on the floor, outside the machine);
      설비 범위 = a split cell's area on the floor with its chevrons. View only, remembered in this browser; nothing in the document changes. */
   //  설비 이름표 = the tags above the machines (M01 1. …); 객체 이름표 = the tags of single objects (params.ticket);
-  //  흐름선 = the arcs from machine to machine with their carrier tags (AMR …).
+  //  흐름 = the arcs from machine to machine with their carrier tags (AMR …).
   //  A selected or pointed-at object always shows its tag.
   const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, flows: true }, LS.get('one.build.show', {}));
   function applyLayers() { const f = tab === 'factory';
@@ -214,7 +214,7 @@
       if (ED.machine.doc.meta.id === id) exec('set_meta', { name: n }); toast(`이름을 '${n}'(으)로 바꿨습니다`); drawPalette(); refresh(); return; }
     if (k === 'dup') { const nid = S.uuidv7(), d = JSON.parse(JSON.stringify(m.versions[latest])); d.meta.id = nid; d.meta.version = 1; d.meta.name = m.name + ' 복사본';
       all[nid] = { name: d.meta.name, versions: { 1: d } }; LS.set(KEY.lib, all); toast(`'${d.meta.name}'을(를) 만들었습니다`); drawPalette(); return; }
-    if (k === 'del' && placed.length) { toast(`공장에 놓인 ${placed.length}대를 먼저 지워 주세요 · 지우면 그 셀이 가리킬 설비가 없어집니다`, true); return; }
+    if (k === 'del' && placed.length) { toast(`공장에 놓인 ${placed.length}대를 먼저 지워 주세요 · 지우면 놓인 설비가 가리킬 원본이 없어집니다`, true); return; }
     if (k === 'del' || k === 'reset') {
       if (!confirm(k === 'reset' ? `${m.name}을(를) 원래 협력사 설비(v1)로 되돌릴까요? 저장한 v2~v${latest}와 바꾼 이름이 지워집니다.${placed.length ? `\n공장에 놓인 ${placed.length}대도 v1을 쓰게 됩니다.` : ''}` : `${m.name}을(를) 저장한 설비에서 지울까요? 되돌릴 수 없습니다.`)) return;
       if (k === 'reset' && placed.length) ED.factory.batch('set_machine_ref', () => { for (const x of placed) ED.factory.exec('set_machine_ref', { id: x.id, ref: `local:${id}@1` }); });
@@ -247,7 +247,7 @@
         + items.map(i => itemHtml(i)).join('') + '</div></div>';
     };
     if (tab === 'factory') {
-      $('palTitle').innerHTML = '에셋 팔레트'; $('lFoldLab').textContent = '에셋 팔레트'; $('rFoldLab').textContent = '속성 (공장)';
+      $('palTitle').innerHTML = '객체 팔레트'; $('lFoldLab').textContent = '객체 팔레트'; $('rFoldLab').textContent = '속성 (공장)';
       // palette (user 2026-12-20) = what 예시 공정 A and B are made of: the 설비 예시 and the factory assets placed in them (walls, doors,
       // floor lines, AMR …). Every other factory asset stays defined, so saved factories still load, but is not offered.
       for (const g of L.FACTORY_GROUPS) sec(g.id, g.name, Object.values(L.FACTORY).filter(d => d.group === g.id && !d.retired && exampleDefs().has(d.id)).map(d => ({ key: 'f:' + d.id, name: d.name, code: d.process ? d.process.split(' ')[0] : '', grade: d.grade, why: d.why })));
@@ -255,7 +255,7 @@
       sec('examples', '설비 예시', mine.filter(i => i.builtin));
       sec('saved', '저장한 설비', mine.filter(i => !i.builtin));
     } else {
-      $('palTitle').innerHTML = '블록 팔레트'; $('lFoldLab').textContent = '블록 팔레트'; $('rFoldLab').textContent = '속성 (설비)';
+      $('palTitle').innerHTML = '객체 팔레트'; $('lFoldLab').textContent = '객체 팔레트'; $('rFoldLab').textContent = '속성 (설비)';
       // palette = 설비 예시 1~4 only: press one to open it and edit it (blocks stay defined so the examples keep working)
       const mineM = Object.entries(lib()).map(([id, m]) => ({ key: 'o:' + id, mine: id, builtin: m.builtin, name: m.name, code: 'v' + Math.max(...Object.keys(m.versions).map(Number)), why: '눌러서 불러오기 · ⋯ = 버전 고르기·이름·복제·삭제' }));
       sec('examples', '설비 예시', mineM.filter(i => i.builtin));
@@ -265,8 +265,8 @@
       const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
       palHits = all.map(i => ({ i, sc: palScore(i, toks) })).filter(x => x.sc >= 0).sort((a, b) => a.sc - b.sc || a.i.name.length - b.i.name.length).map(x => x.i);
       palSel = Math.max(0, Math.min(palSel, palHits.length - 1));
-      html = palHits.length ? `<div class="sres"><h4>에셋 ${palHits.length}개 <small>↑↓ 고르기 · Enter 놓기 · Esc 지우기</small></h4><div class="items">${palHits.map((i, n) => itemHtml(i, n === palSel ? ' sel' : '', toks)).join('')}</div></div>`
-        : `<p class="why">'${esc(q)}'에 맞는 에셋이 없습니다. 이름 일부, ${tab === 'factory' ? '영문(예: amr), 초성(예: ㅈㄱㅊ)' : '코드(예: CV), 초성(예: ㅂㅌ)'}으로도 찾을 수 있습니다.</p>`;
+      html = palHits.length ? `<div class="sres"><h4>객체 ${palHits.length}개 <small>↑↓ 고르기 · Enter 놓기 · Esc 지우기</small></h4><div class="items">${palHits.map((i, n) => itemHtml(i, n === palSel ? ' sel' : '', toks)).join('')}</div></div>`
+        : `<p class="why">'${esc(q)}'에 맞는 객체가 없습니다. 이름 일부, ${tab === 'factory' ? '영문(예: amr), 초성(예: ㅈㄱㅊ)' : '코드(예: CV), 초성(예: ㅂㅌ)'}으로도 찾을 수 있습니다.</p>`;
       // already placed: a separate list (picking one selects it in the view)
       const placed = objRows().filter(r => toks.every(t => nrm(`${r.code} ${r.name}`).includes(t) || (/^[ㄱ-ㅎ]+$/.test(t) && cho(r.name).includes(t)))).slice(0, 12);
       if (placed.length) html += `<div class="sres placed"><h4>이미 놓인 객체 ${placed.length}개 <small>누르면 골라 줍니다 · 전체는 3D 위 '객체 목록'</small></h4>${placed.map(r => `<button class="orow" data-oid="${r.id}"><b>${esc(r.code)}</b>${esc(r.name)}</button>`).join('')}</div>`;
@@ -490,10 +490,10 @@
     const doc = ed().doc, box = $('tree'); let html = '', n = 0;
     if (tab === 'factory') {
       const items = factoryItems(doc), groups = {};
-      for (const it of items) { const g = it.path === 'machines' ? '설비' : it.def === 'model-part' ? '셀 객체' : (L.FACTORY[it.def] ? L.FACTORY_GROUPS.find(x => x.id === L.FACTORY[it.def].group)?.name : '기타') || '기타'; (groups[g] || (groups[g] = [])).push(it); }
+      for (const it of items) { const g = it.path === 'machines' ? '설비' : it.def === 'model-part' ? '설비 객체' : (L.FACTORY[it.def] ? L.FACTORY_GROUPS.find(x => x.id === L.FACTORY[it.def].group)?.name : '기타') || '기타'; (groups[g] || (groups[g] = [])).push(it); }
       html += `<div data-id="${esc(doc.building.slabs[0]?.id || '')}" class="${sel === doc.building.slabs[0]?.id ? 'on' : ''}"><code>바닥</code><span>${esc(doc.meta.name)} · ${((slabRect(doc).x1 - slabRect(doc).x0) / 1000).toFixed(1)} × ${((slabRect(doc).y1 - slabRect(doc).y0) / 1000).toFixed(1)} m</span></div>`;
-      if (doc.flows.length) { groups['공정 흐름'] = null; }
-      for (const [g, list] of Object.entries(groups)) { if (!list) { html += `<div class="grp">공정 흐름 · ${doc.flows.length}</div>`; const nm = end => { const x = items.find(y => y.id === end.split('.')[0]); return x ? itemCode(x) || itemName(x) : '?'; };
+      if (doc.flows.length) { groups['흐름'] = null; }
+      for (const [g, list] of Object.entries(groups)) { if (!list) { html += `<div class="grp">흐름 · ${doc.flows.length}</div>`; const nm = end => { const x = items.find(y => y.id === end.split('.')[0]); return x ? itemCode(x) || itemName(x) : '?'; };
           for (const f of doc.flows) { n++; html += `<div data-id="${f.id}" class="${sel === f.id ? 'on' : ''}"><code>${esc(VIA[f.via || 'auto'])}</code><span>${esc(nm(f.from))} → ${esc(nm(f.to))}</span></div>`; } continue; }
         html += `<div class="grp">${esc(g)} · ${list.length}</div>`; for (const it of list) { n++; html += `<div data-id="${it.id}" class="${selIds().includes(it.id) ? 'on' : ''}"><code>${esc(itemCode(it))}</code><span>${esc(itemName(it))}</span></div>`; } }
     } else {
@@ -513,23 +513,23 @@
   };
   const slabDefSec = () => { const [w, d] = slabDef();
     return `<div class="sec"><h2>기본 바닥 크기 <small>새 공장</small></h2><p class="why">새 공장을 만들면 바닥 슬래브가 이 크기로 시작합니다. 이 브라우저에 기억됩니다.</p><div class="props">${field(num('w', '가로', 'm', 1), w, 'def.w')}${field(num('d', '세로', 'm', 1), d, 'def.d')}</div><div class="acts"><button class="btn" data-act="slabDef">지금 공장 바닥을 ${w} × ${d} m로</button></div></div>`; };
-  const howtoFactory = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 에셋을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>저장한 설비</b>에서 공장에 놓을 수 있습니다.</li><li><b>▶ 시뮬레이션 저장</b>으로 지금 공장을 이름 붙여 저장해 두고, <b>시뮬레이션 목록</b>(ONE SIMULATION)에서 골라 재생합니다.</li></ol>`;
-  const howtoMachine = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 블록을 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요. 스토퍼·워크는 컨베이어 위에 대면 그 위에 올라가고, 센서는 컨베이어 옆면(레일)에 붙습니다.</li><li>블록을 고르면 오른쪽에 길이·속도 같은 값과 <b>조작 패드</b>(이동·회전·높이)가 나옵니다. 방향키도 됩니다.</li><li>로봇·램프 같은 블록을 프레임·단상 위로 옮기면 윗면에, 센서는 옆면에 붙습니다. 받침 높이를 바꾸면 같이 움직입니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>위의 <b>동작 시험</b>을 누르면 아래에 Control Panel이 열립니다. 객체마다 ON / OFF를 누르면 설비가 움직이고, 센서·끝 위치 같은 상태는 자동으로 바뀝니다.</li><li>아래 <b>동작 순서</b>의 <b>블록으로 만들기</b>는 놓인 컨베이어·스토퍼·센서·공정·리프트를 보고 순서를 새로 만듭니다(지금 순서는 지워지고 실행 취소로 되돌림). <b>워크 다시 투입</b>은 워크를 처음 놓은 자리로 다시 올려 같은 시험을 반복합니다.</li><li>바닥의 <b>원 + 화살표</b>는 설비 원점과 X 방향(투입 → 배출)을 나타내는 기준 표시입니다. 객체가 아니라 지워지지 않습니다.</li><li>위 막대의 <b>객체 선택</b> 목록으로 이름을 골라 선택하고, <b>전체 지우기</b>로 지금 탭의 객체를 한 번에 지웁니다(Ctrl+Z로 복구).</li><li><b>저장</b>하면 설비 카드가 만들어지고 Factory Builder의 <b>저장한 설비</b>에 나옵니다.</li></ol>`;
+  const howtoFactory = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 객체를 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>저장한 설비</b>에서 공장에 놓을 수 있습니다.</li><li><b>▶ 시뮬레이션 저장</b>으로 지금 공장을 이름 붙여 저장해 두고, <b>시뮬레이션 목록</b>(ONE SIMULATION)에서 골라 재생합니다.</li></ol>`;
+  const howtoMachine = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 객체를 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요. 스토퍼·워크는 컨베이어 위에 대면 그 위에 올라가고, 센서는 컨베이어 옆면(레일)에 붙습니다.</li><li>객체를 고르면 오른쪽에 길이·속도 같은 값과 <b>조작 패드</b>(이동·회전·높이)가 나옵니다. 방향키도 됩니다.</li><li>로봇·램프 같은 객체를 프레임·단상 위로 옮기면 윗면에, 센서는 옆면에 붙습니다. 받침 높이를 바꾸면 같이 움직입니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>위의 <b>동작 시험</b>을 누르면 아래에 Control Panel이 열립니다. 객체마다 ON / OFF를 누르면 설비가 움직이고, 센서·끝 위치 같은 상태는 자동으로 바뀝니다.</li><li>아래 <b>동작 순서</b>의 <b>객체로 만들기</b>는 놓인 컨베이어·스토퍼·센서·공정·리프트를 보고 순서를 새로 만듭니다(지금 순서는 지워지고 실행 취소로 되돌림). <b>워크 다시 투입</b>은 워크를 처음 놓은 자리로 다시 올려 같은 시험을 반복합니다.</li><li>바닥의 <b>원 + 화살표</b>는 설비 원점과 X 방향(투입 → 배출)을 나타내는 기준 표시입니다. 객체가 아니라 지워지지 않습니다.</li><li>위 막대의 <b>객체 선택</b> 목록으로 이름을 골라 선택하고, <b>전체 지우기</b>로 지금 탭의 객체를 한 번에 지웁니다(Ctrl+Z로 복구).</li><li><b>저장</b>하면 설비 카드가 만들어지고 Factory Builder의 <b>저장한 설비</b>에 나옵니다.</li></ol>`;
   function drawProps() {
     const doc = ed().doc, box = $('props'); let html = '';
     const many = selIds(), cp = cellParts(sel), wholeCell = cp.length && many.every(id => id === sel || cp.includes(id)); // a split cell picked as a whole shows the cell
     if (many.length > 1 && !wholeCell) {
       const names = many.map(id => { if (tab === 'factory') { const it = factoryItems(doc).find(x => x.id === id); return it ? (itemCode(it) ? itemCode(it) + ' ' : '') + itemName(it) : ''; } const n = doc.nodes.find(x => x.id === id); return n ? nodeCode(n) + ' ' + n.name : ''; });
-      box.innerHTML = `<div class="sec"><h2>${many.length}개 선택 <small>Shift+클릭으로 더하거나 빼기</small></h2><p class="why">끌거나 아래 조작 패드로 한꺼번에 옮기고 돌립니다. 회전은 묶음 가운데를 중심으로 돕니다.</p><div class="taglist">${names.map(n => `<span>${esc(n)}</span>`).join('')}</div></div>${teleop(tab === 'factory')}`;
+      box.innerHTML = `<div class="sec"><h2>${many.length}개 선택 <small>Shift+클릭으로 더하거나 빼기</small></h2><div class="taglist">${names.map(n => `<span>${esc(n)}</span>`).join('')}</div></div>${teleop(tab === 'factory')}`;
       return; }
     if (tab === 'factory') {
       const it = sel && factoryItems(doc).find(x => x.id === sel), slab = doc.building.slabs.find(s => s.id === sel), flow = sel && doc.flows.find(f => f.id === sel);
       if (flow) { const nm = end => { const x = factoryItems(doc).find(y => y.id === end.split('.')[0]); return x ? (itemCode(x) ? itemCode(x) + ' ' : '') + itemName(x) : '?'; };
-        html = `<div class="sec"><h2>공정 흐름</h2><p class="why">${esc(nm(flow.from))} 출구 → ${esc(nm(flow.to))} 입구</p><div class="props">
+        html = `<div class="sec"><h2>흐름</h2><p class="why">${esc(nm(flow.from))} 배출 → ${esc(nm(flow.to))} 투입</p><div class="props">
           <span class="k">옮기는 수단</span><select data-k="flow.via">${Object.entries(VIA).map(([v, t]) => `<option value="${v}"${(flow.via || 'auto') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
           ${field(num('ratio', '분기 비율', '0~1', 0.05), flow.ratio, 'flow.ratio')}</div>
-          <p class="why" style="margin-top:10px">자동: 두 끝이 맞닿으면 컨베이어, 아니면 공장에 있는 AMR·지게차·작업자 중 가까운 것이 옮깁니다.</p><div class="acts"><button class="btn" data-act="del">흐름 삭제</button></div></div>`; }
-      else if (slab) { const r = slabRect(doc); html = `<div class="sec"><h2>바닥 슬래브</h2><p class="why">모든 배치와 이동 경로가 놓이는 기준면입니다. 원점은 왼쪽 아래(입고) 모서리입니다.</p><div class="props">${field(num('w', '가로', 'm', 0.5), (r.x1 - r.x0) / 1000, 'slab.w')}${field(num('d', '세로', 'm', 0.5), (r.y1 - r.y0) / 1000, 'slab.d')}<span class="k">공장 이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"></div></div>${slabDefSec()}`; }
+          <div class="acts"><button class="btn" data-act="del">흐름 삭제</button></div></div>`; }
+      else if (slab) { const r = slabRect(doc); html = `<div class="sec"><h2>바닥 슬래브</h2><div class="props">${field(num('w', '가로', 'm', 0.5), (r.x1 - r.x0) / 1000, 'slab.w')}${field(num('d', '세로', 'm', 0.5), (r.y1 - r.y0) / 1000, 'slab.d')}<span class="k">공장 이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"></div></div>${slabDefSec()}`; }
       else if (it) {
         const d = L.FACTORY[it.def] || {}, x = it.item, pos = x.transform ? x.transform.position : x.points ? routeCentre(x.points) : [(x.from[0] + x.to[0]) / 2, (x.from[1] + x.to[1]) / 2, 0];
         html = `<div class="sec"><h2>${esc(itemName(it))} <small>${esc(itemCode(it))}</small></h2>${d.why ? `<p class="why">${esc(d.why)}</p>` : ''}<div class="props">`;
@@ -537,7 +537,7 @@
         html += `<span class="k">위치 X · Y</span><span class="v">${(pos[0] / 1000).toFixed(2)} · ${(pos[1] / 1000).toFixed(2)} m</span>`;
         if (x.transform) html += `<span class="k">방향</span><span class="v">${x.transform.rotation[2]}°</span>`;
         if (it.path === 'movers' && x.kind === 'amr') { const rs = doc.nav.paths.filter(r => r.kind === 'amr'), cur = x.params.path || '';
-          html += `<span class="k">다닐 경로</span><select data-k="mover.path"><option value=""${cur ? '' : ' selected'}>자동 (가까운 경로·공정 흐름)</option>${rs.map(r => `<option value="${r.id}"${r.id === cur ? ' selected' : ''}>${esc(r.name || 'AMR 경로')}</option>`).join('')}</select>`;
+          html += `<span class="k">다닐 경로</span><select data-k="mover.path"><option value=""${cur ? '' : ' selected'}>자동 (가까운 경로·흐름)</option>${rs.map(r => `<option value="${r.id}"${r.id === cur ? ' selected' : ''}>${esc(r.name || 'AMR 경로')}</option>`).join('')}</select>`;
           if (!rs.length) html += `<span class="k"></span><span class="v" style="font-family:var(--sans);color:var(--mute)">물류·보관 → AMR 경로로 먼저 그립니다</span>`;
           const rp = cur && rs.find(r => r.id === cur);
           if (rp) { const fo = x.params.follow || 'shuttle', rv = !!x.params.reverse, closed = Math.hypot(rp.points[0][0] - rp.points[rp.points.length - 1][0], rp.points[0][1] - rp.points[rp.points.length - 1][1]) < 300;
@@ -556,21 +556,23 @@
           /* 공정 조건 (user 2026-12-20): what the simulation reads from this machine. The way it works decides which values
              there are: 단품 = cycle + how many side by side, 수작업 = time a person + people at once, 배치 = parts a charge +
              time of a charge + how many units (a furnace). Kept on the instance (set_card), so two of the same machine can differ. */
-          const c = SCN.condOf(it), M = { piece: ['사이클 타임', '동시 처리 수', '대'], manual: ['1인 작업 시간', '동시 작업 인원', '명'], batch: ['', '대수', '기'] }[c.mode];
+          const c = SCN.condOf(it), M = { piece: ['사이클', '동시 처리 수', '대'], manual: ['1인 작업 시간', '동시 작업 인원', '명'], batch: ['', '대수', '기'] }[c.mode];
           html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">공정 조건 · 시뮬레이션으로 넘어가는 값</span>` + field({ key: 'mode', label: '처리 방식', type: 'select', options: [['piece', '단품 처리 (1개씩)'], ['manual', '수작업 (사람이 1개씩)'], ['batch', '배치 처리 (모아서 한꺼번에)']] }, c.mode, 'cond.mode');
           if (c.mode === 'batch') html += field(num('batch_size', '1회 수용량', '개', 1, 1), c.batch_size, 'cond.batch_size') + field(num('batch_h', '1회 가동 시간', '시간', 0.5, 0.1), c.batch_time ? +(c.batch_time / 3600).toFixed(2) : '', 'cond.batch_h')
             + field({ key: 'batch_full', label: '가득 차야 시작', type: 'select', options: [['1', '예'], ['0', '아니오 (있는 만큼)']] }, c.batch_full ? '1' : '0', 'cond.batch_full');
           else html += field(num('cycle_time', M[0], '초', 0.5, 0.1), c.cycle_time, 'cond.cycle_time');
           html += field(num('parallel', M[1], M[2], 1, 1), c.parallel, 'cond.parallel') + field(num('ok', '양품률', '%', 0.5, 0), +(c.ok_rate * 100).toFixed(2), 'cond.ok') + field(num('cartLoad', '대차 적재 수량', '개', 1, 0), x.params?.cartLoad ?? '', 'p.cartLoad')
+            + (() => { const P = portsF(it), pr = x.params || {}; if (!P) return ''; const cell = (w, i, auto) => `<input type="number" step="100" data-k="port.${w}.${i}" value="${Array.isArray(pr[w + 'At']) ? pr[w + 'At'][i] : ''}" placeholder="${Math.round(auto[i])}">`;
+              return `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">투입 · 배출 위치 · 공장 좌표, 비우면 자동</span><span class="k">투입 X · Y</span><span class="unit">${cell('in', 0, P.inA)}${cell('in', 1, P.inA)}<small>mm</small></span><span class="k">배출 X · Y</span><span class="unit">${cell('out', 0, P.outA)}${cell('out', 1, P.outA)}<small>mm</small></span>`; })()
             + `<span class="k">하루 능력</span><span class="v">${c.perDay ? Math.round(c.perDay).toLocaleString('ko-KR') + '개 (24시간, 이 설비 혼자)' : '값을 넣으면 계산됩니다'}</span>`; }
         const ldoc = it.local && SCN.localDoc(it.local), split = !!x.params?.exploded;
-        if (split) { const A = SCN.cellArea(ldoc, x.params); html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">셀 영역 · 입구는 −X 변, 출구는 +X 변</span>`;
+        if (split) { const A = SCN.cellArea(ldoc, x.params); html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">설비 영역 · 투입은 −X 변, 배출은 +X 변</span>`;
           for (const [k, lb, v] of [['area_w', '영역 가로', A.w], ['area_d', '영역 세로', A.d], ['area_x', '중심 이동 X', A.x], ['area_y', '중심 이동 Y', A.y]]) html += field(num(k, lb, 'mm', 100), v, 'p.' + k); }
         const cell = it.path === 'blocks' && blockCell(x) && doc.machines.find(m => m.id === blockCell(x));
-        if (cell) html += `<span class="k">셀</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔 (셀 공정 중 한 사이클 움직임)' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : '고정 객체'}</span>`;
-        html += `</div>${cell && x.params.kind !== 'static' ? `<p class="why" style="margin-top:10px">고른 동안 동작을 미리 보여 줍니다. 시뮬레이션에서는 셀이 일할 때 움직입니다.</p>` : ''}${split ? `<p class="why" style="margin-top:10px">이 셀은 객체 ${cellParts(x.id).length}개로 나뉘어 있습니다. 객체를 눌러 하나씩 크기·위치·동작 시간을 바꿉니다. 셀을 고르면 객체가 함께 움직입니다. Machine Builder에서 이 설비를 고치면 새 버전이 되고, 새로 놓는 셀부터 반영됩니다(이미 나눈 객체는 그대로).</p><div class="acts"><button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : it.local ? `<p class="why" style="margin-top:10px">${window.OnePlant?.splittable(ldoc) ? '객체로 나누면 공장 안에서 객체 하나하나를 바로 고르고 고칩니다. ' : ''}Machine Builder에서 고치면 새 버전이 되고 이 공장의 같은 설비가 그 버전을 씁니다.</p><div class="acts">${window.OnePlant?.splittable(ldoc) ? '<button class="btn" data-act="split">객체로 나누기</button>' : ''}<button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : ''}</div>${it.path === 'machines' || it.path === 'storage' ? flowSec(x.id) : ''}${it.path === 'building.slabs' ? '' : teleop(true)}`;
+        if (cell) html += `<span class="k">설비</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : '고정 객체'}</span>`;
+        html += `</div>${cell && x.params.kind !== 'static' ? '' : ''}${split ? `<div class="acts"><button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : it.local ? `<div class="acts">${window.OnePlant?.splittable(ldoc) ? '<button class="btn" data-act="split">객체로 나누기</button>' : ''}<button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : ''}</div>${it.path === 'machines' || it.path === 'storage' ? flowSec(x.id) : ''}${it.path === 'building.slabs' ? '' : teleop(true)}`;
       } else html = `<div class="sec"><h2>공장</h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">배치 현황</span><span class="v">${factoryItems(doc).length}개 · 설비 ${doc.machines.length}대</span><span class="k">바닥 크기</span><span class="v">${((slabRect(doc).x1 - slabRect(doc).x0) / 1000).toFixed(1)} × ${((slabRect(doc).y1 - slabRect(doc).y0) / 1000).toFixed(1)} m</span></div>
-        ${window.OnePlant ? `<p class="why" style="margin-top:10px">예시 공정 A: A동 1F (1 감마 조립 → 2 페이스트 도포 → 3 브레이징 → 4 감마 검사) · 예시 공정 B: A와 같은 배치에 2를 자동 페이스트 도포 셀로 교체</p><div class="acts"><button class="btn" data-act="example">예시 공정 A 불러오기</button><button class="btn" data-act="exampleB">예시 공정 B 불러오기</button></div>` : ''}</div>` + slabDefSec();
+        ${window.OnePlant ? `<div class="acts" style="margin-top:10px"><button class="btn" data-act="example">예시 공정 A 불러오기</button><button class="btn" data-act="exampleB">예시 공정 B 불러오기</button></div>` : ''}</div>`; // (the 기본 바닥 크기 section and the explanations were taken out, user 2026-12-20: only what is used stays)
     } else {
       const n = sel && doc.nodes.find(x => x.id === sel);
       if (n) { const d = nodeDef(n) || { fields: [], params: {} }, P = nodeCode(n), p = n.transform.position;
@@ -585,9 +587,9 @@
         html += `</div>${teleop(false)}`;
       } else {
         const ct = doc.card;
-        html = `<div class="sec"><h2>설비 <small>${doc.meta.fidelity}</small></h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">${doc.meta.cellFixed ? '작업 칸' : '외곽 (블록 기준)'}</span><span class="v">${(doc.meta.cellFixed ? doc.meta.bbox : contentSize() || doc.meta.bbox).join(' × ')} mm</span>
+        html = `<div class="sec"><h2>설비 <small>${doc.meta.fidelity}</small></h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">${doc.meta.cellFixed ? '작업 칸' : '외곽 (객체 기준)'}</span><span class="v">${(doc.meta.cellFixed ? doc.meta.bbox : contentSize() || doc.meta.bbox).join(' × ')} mm</span>
           ${field(num('cycle_time', '사이클', 's', 0.5), ct.cycle_time ?? '', 'card.cycle_time')}${field(num('ok_rate', '양품률', '0~1', 0.01), ct.ok_rate ?? '', 'card.ok_rate')}${field(num('operators', '작업자', '명', 1), ct.operators, 'card.operators')}
-          <span class="k">입구</span>${portSelect('inlet')}<span class="k">출구</span>${portSelect('outlet')}
+          <span class="k">투입</span>${portSelect('inlet')}<span class="k">배출</span>${portSelect('outlet')}
           <span class="k">카드</span><span class="v">사이클 ${ct.cycle_time ?? '–'} s · 양품률 ${ct.ok_rate != null ? (ct.ok_rate * 100).toFixed(1) + '%' : '–'}</span></div></div>`;
       }
     }
@@ -604,7 +606,7 @@
       <label class="tin"><span>회전</span><input type="number" data-tang min="1" max="180" step="1" value="${t.ang}"><small>°</small></label>
       <div class="rotr"><button data-rot="-1">⟲ ${t.ang}°</button><button data-rot="1">${t.ang}° ⟳</button></div>
       ${tab === 'machine' && flowIds().length ? `<div class="rotr"><button data-flip="1" title="투입과 배출을 바꿉니다 · 제자리에서 돌고, 이어진 라인은 전체가 같이 바뀝니다 · 바닥의 화살표 방향으로 흐릅니다">⇄ 흐름 방향 뒤집기${flowIds().length > 1 ? ` (${flowIds().length}개)` : ''}</button></div>` : ''}
-      ${tab === 'machine' ? `<div class="rotr"><button data-z="1" title="위에 올린 블록은 올라가고, 바닥에 선 컨베이어·단상은 다리가 늘어납니다">높이 ▲</button><button data-z="-1">높이 ▼</button></div>` : ''}</div></div>
+      ${tab === 'machine' ? `<div class="rotr"><button data-z="1" title="위에 올린 객체는 올라가고, 바닥에 선 컨베이어·단상은 다리가 늘어납니다">높이 ▲</button><button data-z="-1">높이 ▼</button></div>` : ''}</div></div>
       <div class="acts">${canDup ? '<button class="btn" data-act="dup">복사</button>' : ''}<button class="btn" data-act="del">삭제</button></div></div>`; };
   // screen direction → the stored axis (±X / ±Y) it points along most, so ▲ always moves "up the screen"
   function screenAxis(dir) { const f = new T.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize(); const r = new T.Vector3(-f.z, 0, f.x);
@@ -678,7 +680,7 @@
       const dz = z - n.transform.position[2]; if (Math.abs(dz) > 0.5) moveNode(id, [0, 0, dz]);
       // dropped onto another stopper / sensor / block on the same base: slide to the nearest free spot
       if (base && ids.length === 1 && !d.work) { const m = ED.machine.doc.nodes.find(x => x.id === id), l = storedToLocal(base, m.transform.position), f = freeSlot(base, d, l, id);
-        if (f && Math.hypot(f[0] - l[0], f[1] - l[1]) > 1) { const q = localToStored(base, f[0], f[1], m.transform.position[2]); moveNode(id, [q[0] - m.transform.position[0], q[1] - m.transform.position[1], 0]); toast('다른 블록과 겹쳐 옆 빈자리로 옮겼습니다'); } } } }
+        if (f && Math.hypot(f[0] - l[0], f[1] - l[1]) > 1) { const q = localToStored(base, f[0], f[1], m.transform.position[2]); moveNode(id, [q[0] - m.transform.position[0], q[1] - m.transform.position[1], 0]); toast('다른 객체와 겹쳐 옆 빈자리로 옮겼습니다'); } } } }
   function setParamKeepKids(id, key, value) { const doc = ED.machine.doc, n = doc.nodes.find(x => x.id === id); if (!n) return;
     ed().batch('set_param', () => { const before = nodeTop(n); exec('set_param', { id, key, value }, true); const after = nodeTop(ED.machine.doc.nodes.find(x => x.id === id));
       // what sits on its top follows; what hangs on its sides or stands inside it stays
@@ -781,26 +783,27 @@
     for (const b of doc.blocks) { const c = byId.get(b.parent || (b.params && b.params.cell)); if (!c) continue; const r = -(c.yaw || 0) * Math.PI / 180, dx = b.transform.position[0] - c.c[0], dy = b.transform.position[1] - c.c[1];
       const lx = dx * Math.cos(r) - dy * Math.sin(r), ly = dx * Math.sin(r) + dy * Math.cos(r), o = Math.max(Math.abs(lx) - c.size[0] / 2, Math.abs(ly) - c.size[1] / 2);
       if (o > 100 && (!far.has(c.id) || far.get(c.id).o < o)) far.set(c.id, { b, o }); }
-    for (const [cid, { b, o }] of far) { const c = byId.get(cid); out.push({ rule: 'F1', lv: 'warn', ids: [b.id, cid], at: [b.transform.position[0], b.transform.position[1], 0], txt: `${b.name || '객체'}이(가) ${c.name} 셀 영역 밖으로 ${Math.round(o)} mm 나가 있습니다 · 셀 전체 이동으로 옮기거나 셀 영역을 넓히세요` }); }
+    for (const [cid, { b, o }] of far) { const c = byId.get(cid); out.push({ rule: 'F1', lv: 'warn', ids: [b.id, cid], at: [b.transform.position[0], b.transform.position[1], 0], txt: `${b.name || '객체'}이(가) ${c.name} 설비 영역 밖으로 ${Math.round(o)} mm 나가 있습니다 · 설비 전체 이동으로 옮기거나 설비 영역을 넓히세요` }); }
     return out; }
   const chkG = new T.Group(); ov.add(chkG); let issues = [];
   const chkMat = { err: new T.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }), warn: new T.MeshBasicMaterial({ color: 0xffc107, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }) }, chkGeo = new T.RingGeometry(0.07, 0.11, 28).rotateX(-Math.PI / 2);
   function updateCheck() { const on = mode !== 'run'; issues = !on ? [] : tab === 'machine' ? designIssues(ED.machine.doc) : factoryIssues(ED.factory.doc); chkG.clear();
+    chkG.visible = !$('chkList').hidden; // the rings on the floor mark the list's items: shown only while the list is open (user 2026-12-20: a ring with no list beside it meant nothing)
     for (const it of issues) { const m = new T.Mesh(chkGeo, chkMat[it.lv]), p = toS(it.at); m.position.set(p.x, p.y + 0.015, p.z); m.renderOrder = 10; chkG.add(m); }
     if (!on) $('chkList').hidden = true; // the list closes in 동작 시험
     $('chkTitle').textContent = tab === 'machine' ? '설계 검사 · 실제 라인에서 안 되는 것' : '배치 검사 · 공장에서 안 되는 것 (F1 겹침 · F2 간격 600 mm · F3 통로 · F4 바닥 · F5 흐름 방향 · F6 흐름 경로)';
-    const b = $('chkChip'), ne = issues.filter(i => i.lv === 'err').length; b.hidden = !on; const nm = tab === 'machine' ? '설계 검사' : '배치 검사'; b.textContent = issues.length ? `${nm} ⚠ ${issues.length}` : `${nm} ✓`; b.title = tab === 'machine' ? '이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침과 설계 구조 규칙 R1~R10을 검사합니다' : '셀 겹침 · 간격 600 mm · 통로 · 바닥 · 흐름 방향·길이·경로 (F1~F6)를 검사합니다'; b.classList.toggle('bad', ne > 0); b.classList.toggle('warn', !ne && issues.length > 0);
+    const b = $('chkChip'), ne = issues.filter(i => i.lv === 'err').length; b.hidden = !on; const nm = tab === 'machine' ? '설계 검사' : '배치 검사'; b.textContent = issues.length ? `${nm} ⚠ ${issues.length}` : `${nm} ✓`; b.title = tab === 'machine' ? '이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침과 설계 구조 규칙 R1~R10을 검사합니다' : '설비 겹침 · 간격 600 mm · 통로 · 바닥 · 흐름 방향·길이·경로 (F1~F6)를 검사합니다'; b.classList.toggle('bad', ne > 0); b.classList.toggle('warn', !ne && issues.length > 0);
     if (!$('chkList').hidden) drawCheck(); }
-  function drawCheck() { $('chkRows').innerHTML = issues.length ? issues.map((it, i) => `<div class="chkrow ${it.lv}" data-ci="${i}"><span>${it.lv === 'err' ? '●' : '▲'}</span><p>${esc(it.txt)}</p>${it.fix ? `<button data-cf="${i}">${esc(it.fix.label)}</button>` : ''}</div>`).join('') : (tab === 'machine' ? '<p class="ok">문제가 없습니다 · 이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침과 설계 구조 규칙 R1~R10 (받침·올리기·결합·겹침·로봇 반경·작업자 자리·짝 설비·통로·경광등·작업 칸)을 봤습니다</p>' : '<p class="ok">문제가 없습니다 · 셀 겹침, 셀 사이 600 mm, 통로 침범, 바닥 밖, 흐름 방향·길이, 흐름이 다른 셀을 가로지르는지 봤습니다</p>'); }
-  $('chkChip').onclick = () => { const on = $('chkList').hidden; $('chkList').hidden = !on; if (on) { $('objList').hidden = true; drawCheck(); } };
+  function drawCheck() { $('chkRows').innerHTML = issues.length ? issues.map((it, i) => `<div class="chkrow ${it.lv}" data-ci="${i}"><span>${it.lv === 'err' ? '●' : '▲'}</span><p>${esc(it.txt)}</p>${it.fix ? `<button data-cf="${i}">${esc(it.fix.label)}</button>` : ''}</div>`).join('') : (tab === 'machine' ? '<p class="ok">문제가 없습니다 · 이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침과 설계 구조 규칙 R1~R10 (받침·올리기·결합·겹침·로봇 반경·작업자 자리·짝 설비·통로·경광등·작업 칸)을 봤습니다</p>' : '<p class="ok">문제가 없습니다 · 설비 겹침, 설비 사이 600 mm, 통로 침범, 바닥 밖, 흐름 방향·길이, 흐름이 다른 설비를 가로지르는지 봤습니다</p>'); }
+  $('chkChip').onclick = () => { const on = $('chkList').hidden; $('chkList').hidden = !on; if (on) { $('objList').hidden = true; drawCheck(); } chkG.visible = on; };
   $('chkRows').onclick = e => { const f = e.target.closest('[data-cf]'); if (f) { const it = issues[+f.dataset.cf]; if (it?.fix) { ed().batch('design fix', () => it.fix.run()); refresh(); toast(`고쳤습니다 · ${it.fix.label}`); } return; }
     const r = e.target.closest('[data-ci]'); if (!r) return; const it = issues[+r.dataset.ci]; if (!it) return; select(it.ids[0], true); if (it.ids.length > 1) { multi = new Set(it.ids); drawTree(); updateSelMark(); } };
   function raiseSel(dz) { if (!sel || mode === 'run' || xray || tab !== 'machine') return; const doc = ED.machine.doc, picked = selIds(), ids = [...joinedConveyors(doc, picked.filter(id => { const d = nodeDef(doc.nodes.find(n => n.id === id)); return d?.conveyor || d?.corner || d?.curve; }))].filter(id => !picked.includes(id)).concat(picked), set = new Set(ids); let msg = '';
     if (ids.length > picked.length) msg = `이어진 컨베이어 ${ids.length - picked.length}개도 같은 높이로 같이 움직였습니다`;
     ed().batch('height', () => { for (const id of ids) { const n = ED.machine.doc.nodes.find(x => x.id === id), d = n && nodeDef(n); if (!n || (n.parent && set.has(n.parent))) continue;
       if (d.heightKey && !n.parent) { const cur = +(n.params[d.heightKey] ?? d.params[d.heightKey]); setParamKeepKids(id, d.heightKey, Math.max(100, cur + dz)); }
-      else if (n.parent) msg = '받침 위에 붙은 블록은 받침 높이를 따라갑니다. 받침(컨베이어·프레임·단상)을 골라 높이를 바꾸세요';
-      else msg = `${d.name}은(는) 바닥에 서는 블록입니다. 단상·프레임 위로 옮기면 그 높이에 올라갑니다`; } });
+      else if (n.parent) msg = '받침 위에 붙은 객체는 받침 높이를 따라갑니다. 받침(컨베이어·프레임·단상)을 골라 높이를 바꾸세요';
+      else msg = `${d.name}은(는) 바닥에 서는 객체입니다. 단상·프레임 위로 옮기면 그 높이에 올라갑니다`; } });
     if (msg) toast(msg); }
   function turnSel(deg) { if (!sel || mode === 'run' || xray) return; const doc = ed().doc, norm = a => ((Math.round(a) % 360) + 360) % 360;
     const ids = selIds().filter(x => !isSlab(x));
@@ -815,18 +818,18 @@
       return; }
     if (tab === 'factory') { const it = factoryItems(doc).find(x => x.id === sel); if (!it) return; const yaw = it.item.transform ? it.item.transform.rotation[2] : (it.item.params?.yaw || 0); exec('move', { id: sel, yaw: norm(yaw + deg) }); }
     else { const n = doc.nodes.find(x => x.id === sel); if (n) exec('move', { id: sel, rotation: [0, 0, norm(n.transform.rotation[2] + deg)] }); } }
-  // 입구 / 출구: automatic (first → last conveyor of the chain) unless one is picked
+  // 투입 / 배출: automatic (first → last conveyor of the chain) unless one is picked
   const portSelect = which => { const doc = ED.machine.doc, cur = doc.card[which] || '', c = SCN.portCandidates(doc), P = SCN.portsOf(doc), auto = P[which];
     const autoLabel = auto && auto.key ? (c.find(x => x.key === auto.key)?.label || '') : '외곽 ' + (which === 'inlet' ? '−X 면' : '+X 면');
     return `<select data-k="card.${which}"><option value=""${cur ? '' : ' selected'}>자동 · ${esc(autoLabel)}</option>${c.map(x => `<option value="${esc(x.key)}"${x.key === cur ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`; };
   const num = (key, label, unit, step) => ({ key, label, type: 'num', unit, step });
-  // 공정 흐름 of a placed machine: what comes in, what goes out, delete one, link to the next machine
+  // 흐름 of a placed machine: what comes in, what goes out, delete one, link to the next machine
   const VIA_KO = { auto: '자동', conveyor: '컨베이어', amr: 'AMR', forklift: '지게차', worker: '작업자' };
   function flowSec(id) { const doc = ED.factory.doc, items = factoryItems(doc), nm = end => { const x = items.find(y => y.id === end.split('.')[0]); return x ? (itemCode(x) || itemName(x)) : '?'; };
-    const mine = doc.flows.filter(f => f.from.split('.')[0] === id || f.to.split('.')[0] === id), others = items.filter(x => (x.path === 'machines' || x.path === 'storage') && x.id !== id && !doc.flows.some(f => f.from.split('.')[0] === id && f.to.split('.')[0] === x.id));
-    return `<div class="sec"><h2>공정 흐름 <small>${mine.length}</small></h2>${mine.map(f => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12px"><span style="flex:1">${f.to.startsWith(id + '.') ? '들어옴' : '나감'} · <b style="font-family:var(--mono)">${esc(nm(f.from))} → ${esc(nm(f.to))}</b> <span style="color:var(--mute)">${VIA_KO[f.via] || f.via}</span></span><button class="btn" data-pickflow="${f.id}" title="흐름을 골라 운반 수단·비율을 바꿉니다">편집</button><button class="btn" data-delflow="${f.id}">삭제</button></div>`).join('') || '<p class="why">아직 이어진 흐름이 없습니다.</p>'}
-      ${others.length ? `<div class="props" style="margin-top:8px"><span class="k">다음 설비로 잇기</span><select data-k="flow.new"><option value="">— 고르기 —</option>${others.map(x => `<option value="${x.id}">${esc((itemCode(x) ? itemCode(x) + ' ' : '') + itemName(x))}</option>`).join('')}</select></div>` : ''}
-      <p class="why" style="margin-top:6px">화면에서는 주황 출구 화살표를 끌어 다음 설비에 놓아도 이어집니다. 흐름 선이나 라벨을 눌러도 편집·삭제할 수 있습니다.</p></div>`; }
+    const mine = doc.flows.filter(f => f.from.split('.')[0] === id || f.to.split('.')[0] === id), others = items.filter(x => (x.path === 'machines' || x.path === 'storage') && x.id !== id), linked = x => doc.flows.some(f => f.from.split('.')[0] === id && f.to.split('.')[0] === x.id); // every machine is listed (user 2026-12-20); one already linked says so
+    return `<div class="sec"><h2>흐름 <small>${mine.length}</small></h2>${mine.map(f => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:12px"><span style="flex:1">${f.to.startsWith(id + '.') ? '들어옴' : '나감'} · <b style="font-family:var(--mono)">${esc(nm(f.from))} → ${esc(nm(f.to))}</b> <span style="color:var(--mute)">${VIA_KO[f.via] || f.via}</span></span><button class="btn" data-pickflow="${f.id}" title="흐름을 골라 운반 수단·비율을 바꿉니다">편집</button><button class="btn" data-delflow="${f.id}">삭제</button></div>`).join('') || '<p class="why keep">아직 이어진 흐름이 없습니다.</p>'}
+      ${others.length ? `<div class="props" style="margin-top:8px"><span class="k">다음 설비로 잇기</span><select data-k="flow.new"><option value="">— 고르기 —</option>${others.map(x => `<option value="${x.id}"${linked(x) ? ' disabled' : ''}>${esc((itemCode(x) ? itemCode(x) + ' ' : '') + itemName(x))}${linked(x) ? ' · 이미 이어짐' : ''}</option>`).join('')}</select></div>` : ''}
+      </div>`; }
   $('props').addEventListener('change', e => {
     if ('tstep' in e.target.dataset || 'tang' in e.target.dataset) { const v = Math.abs(+e.target.value); if (v > 0) TELE[tab]['tstep' in e.target.dataset ? 'step' : 'ang'] = Math.min('tang' in e.target.dataset ? 180 : 100000, v); drawProps(); return; }
     const k = e.target.dataset.k;
@@ -836,6 +839,10 @@
     if (k === 'meta.name') { exec('set_meta', { name: raw || (tab === 'factory' ? '공장' : '설비') }); return; }
     if (k === 'flow.new') { if (!raw) return; const nid = exec('connect_flow', { from: `${sel}.outlet`, to: `${raw}.inlet` }); if (nid) toast('흐름을 이었습니다 · 운반 수단은 흐름 편집에서 고릅니다'); return; }
     if (k === 'flow.via') { exec('set_flow', { id: sel, via: raw }); return; } if (k === 'flow.ratio') { exec('set_flow', { id: sel, ratio: Math.max(0, Math.min(1, +raw)) }); return; }
+    if (k.startsWith('port.')) { const [, w, i] = k.split('.'), key = w + 'At', it = factoryItems(doc).find(x => x.id === sel), P = it && portsF(it); if (!P) return;
+      // a spot of its own for where parts come in / go out; emptied = back to the automatic one
+      if (raw === '') { exec('set_param', { id: sel, key, value: null }); toast(`${w === 'in' ? '투입' : '배출'} 위치를 자동으로 되돌렸습니다`); return; }
+      const cur = Array.isArray(it.item.params?.[key]) ? it.item.params[key].slice(0, 2) : (w === 'in' ? P.inA : P.outA).slice(0, 2).map(Math.round); cur[+i] = Math.round(v); exec('set_param', { id: sel, key, value: cur }); return; }
     if (k.startsWith('cond.')) { const ck = k.slice(5), card = ck === 'mode' ? { mode: raw } : ck === 'batch_full' ? { batch_full: raw === '1' } : ck === 'batch_h' ? (v > 0 ? { batch_time: Math.round(v * 3600) } : null)
         : ck === 'ok' ? { ok_rate: Math.max(0, Math.min(1, v / 100)) } : ck === 'parallel' || ck === 'batch_size' ? (v >= 1 ? { [ck]: Math.round(v) } : null) : v > 0 ? { [ck]: v } : null;
       if (!card) { toast('0보다 큰 값을 넣어 주세요', true); drawProps(); return; }
@@ -903,7 +910,7 @@
     $('io').innerHTML = doc.io.filter(t => IO.all || real.has(t.tag)).map(t => { const n = owner(t), P = n ? nodeCode(n) : '', v = RUN.tags[t.tag], auto = !!t.binding || (t.dir === 'in' && /_(NG|DONE|OK|BUSY|READY)$/.test(t.tag)), manual = mode === 'run' && (t.dir === 'out' || !auto);
       const kind = !real.has(t.tag) ? '기타 태그' : t.dir === 'out' ? '명령' : auto ? '상태 (자동)' : '상태 (직접 켜기)';
       return `<tr class="${selP && P === selP ? 'hl' : ''}${real.has(t.tag) ? '' : ' xtra'}"><td class="ko">${esc(n ? n.name : '')}</td><td>${esc(t.tag)}</td><td class="ko">${esc(meaning(t, P))}</td><td><span class="kind">${kind}</span></td><td class="val${manual ? ' click' : ''}${v === true ? ' on' : ''}" data-tag="${esc(t.tag)}">${fmtVal(t, v)}</td></tr>`; }).join('')
-      || '<tr><td colspan="5" style="color:var(--dim);font-family:var(--sans)">블록을 놓으면 그 블록의 신호가 여기에 생깁니다.</td></tr>';
+      || '<tr><td colspan="5" style="color:var(--dim);font-family:var(--sans)">객체를 놓으면 그 객체의 신호가 여기에 생깁니다.</td></tr>';
   }
   // the ON / OFF area shows whole rows only (a scrolled half-row looked cut off)
   function fitSwRows() { const el = $('ioSw'), ctl = el.closest('.ctl'), card = el.querySelector('.sw'); if (!ctl || !card || $('subSw').classList.contains('shut')) return;
@@ -995,7 +1002,7 @@
   function addGrip(on) { const id = ROB.sel, r = robState(id), rig = rigFor(id), o = robObj(id); if (!r) return; const p = prog(id), t = tcpOf(id), up = [t[0], t[1], t[2] + 150];
     const ik = ikR(rig, o, toS(up), r.deg, { iters: 40 }); L.rigSet(rig, r.deg); if (!ik || ik.err > 30) { toast(`이 자리 150 mm 위에 손이 닿지 않습니다 (${Math.round(ik?.err ?? 0)} mm 못 미침) · 손끝을 조금 낮추거나 안쪽으로 옮기세요`, true); return; }
     const word = on ? '집기' : '놓기', a = newPid(p); p.points.push({ id: a, name: `${word} 위`, j: round1(ik.deg), tcp: up.map(Math.round) }); const b = newPid(p); p.points.push({ id: b, name: word, j: round1(r.deg), tcp: t });
-    const at = putLines(id, p, gripLines(a, b, on)); saveProg(p); toast(`${at + 1}번째 줄부터 ${word} 블록 · ${a} 위 → ${b} ${on ? '집고' : '놓고'} → ${a} 위 (4줄)`); }
+    const at = putLines(id, p, gripLines(a, b, on)); saveProg(p); toast(`${at + 1}번째 줄부터 ${word} 객체 · ${a} 위 → ${b} ${on ? '집고' : '놓고'} → ${a} 위 (4줄)`); }
   /* 픽 앤 플레이스 만들기: from the structure rules the robot's targets in reach are known; the nearest tray is the pick,
      the nearest jig / index table the place; approach points 150 mm above each; the program waits for START and sets DONE itself. */
   function genPickPlace() { const id = ROB.sel, n = ED.machine.doc.nodes.find(x => x.id === id), r = robState(id), rig = rigFor(id), o = robObj(id); if (!n) return;
@@ -1061,10 +1068,10 @@
         </div>
         <div class="pprog">
           <h5>점 <em>${p.points.length}</em></h5>
-          <div class="ppts">${p.points.map(q => `<div class="ppt" data-pt="${q.id}"><b>${q.id}</b><input data-f="pname" value="${esc(q.name || '')}" placeholder="이름"><small>${(q.tcp || []).join(', ')}</small><button data-pa="go" title="이 자세로">↷</button><button data-pa="re" title="지금 자세로 다시 기록">●</button><button data-pa="del" title="지우기">×</button></div>`).join('') || '<p class="why">● 점 기록을 누르면 지금 자세가 P1부터 쌓이고 그 점으로 가는 줄도 하나 생깁니다</p>'}</div>
+          <div class="ppts">${p.points.map(q => `<div class="ppt" data-pt="${q.id}"><b>${q.id}</b><input data-f="pname" value="${esc(q.name || '')}" placeholder="이름"><small>${(q.tcp || []).join(', ')}</small><button data-pa="go" title="이 자세로">↷</button><button data-pa="re" title="지금 자세로 다시 기록">●</button><button data-pa="del" title="지우기">×</button></div>`).join('') || '<p class="why keep">● 점 기록을 누르면 지금 자세가 P1부터 쌓이고 그 점으로 가는 줄도 하나 생깁니다</p>'}</div>
           <h5>프로그램 <em>${p.lines.length}줄 · 끝나면 ${esc(nodeCode(n))}_DONE 자동 켜짐</em></h5>
           <div class="padd"><button data-grip="1" title="지금 손끝 자리에서 집는 4줄: 150 mm 위 → 내려가 → 그리퍼 닫기 → 위로">＋ 집기</button><button data-grip="0" title="지금 손끝 자리에 놓는 4줄: 150 mm 위 → 내려가 → 그리퍼 열기 → 위로">＋ 놓기</button>${p.points.length ? '<button data-chain="1" title="기록한 점을 P1부터 차례로 관절 이동으로 잇습니다 (지금 줄은 지움)">점 순서대로 잇기</button>' : ''}<span class="sep">한 줄</span><button data-add="MOVJ">관절 이동</button><button data-add="MOVL">직선 이동</button><button data-add="GRIP">그리퍼</button><button data-add="ARC">아크</button><button data-add="WAIT">신호 대기</button><button data-add="SET">신호 출력</button><button data-add="DELAY">기다림</button></div>
-          <div class="plines">${p.lines.map(line).join('') || '<p class="why">줄을 더하거나 점 순서대로 잇기 · 픽 앤 플레이스를 누르세요. ▶ 실행이나 RB_START 신호로 돕니다</p>'}</div></div></div>`;
+          <div class="plines">${p.lines.map(line).join('') || '<p class="why keep">줄을 더하거나 점 순서대로 잇기 · 픽 앤 플레이스를 누르세요. ▶ 실행이나 RB_START 신호로 돕니다</p>'}</div></div></div>`;
     drawPath();
     box.querySelector('#pRobot').onchange = e => { ROB.sel = e.target.value; drawPend(); };
     box.querySelector('#pStepJ').onchange = e => { ROB.deg = +e.target.value; }; box.querySelector('#pStepM').onchange = e => { ROB.mm = +e.target.value; };
@@ -1129,10 +1136,10 @@
           <p class="tcp">작업자 프로그램: 걷기 = 그 점까지 걸어감 · 손 뻗기 = 그 점으로 손을 뻗음 (1 m 안) · 집기 = 손 가까이(450 mm)의 워크를 듦 · 놓기 = 손 아래 면에 내려놓음. 자리를 옮기고 ● 지금 자리 기록, 또는 ◎ 3D에서 찍기로 점을 만드세요.</p></div>
         <div class="pprog">
           <h5>점 <em>${p.points.length}</em></h5>
-          <div class="ppts">${p.points.map(q => `<div class="ppt" data-pt="${q.id}"><b>${q.id}</b><input data-f="pname" value="${esc(q.name || '')}" placeholder="이름"><small>${(q.tcp || []).join(', ')}</small><button data-pa="go" title="이 자리로 (손 뻗는 점이면 그 앞에 섬)">↷</button><button data-pa="del" title="지우기">×</button></div>`).join('') || '<p class="why">● 지금 자리 기록이나 ◎ 3D에서 찍기로 점을 만드세요</p>'}</div>
+          <div class="ppts">${p.points.map(q => `<div class="ppt" data-pt="${q.id}"><b>${q.id}</b><input data-f="pname" value="${esc(q.name || '')}" placeholder="이름"><small>${(q.tcp || []).join(', ')}</small><button data-pa="go" title="이 자리로 (손 뻗는 점이면 그 앞에 섬)">↷</button><button data-pa="del" title="지우기">×</button></div>`).join('') || '<p class="why keep">● 지금 자리 기록이나 ◎ 3D에서 찍기로 점을 만드세요</p>'}</div>
           <h5>프로그램 <em>${p.lines.length}줄 · 끝나면 ${esc(P)}_DONE 자동 켜짐</em></h5>
           <div class="padd"><button data-wadd="MOVJ">걷기</button><button data-wadd="MOVL">손 뻗기</button><button data-wadd="GRIP1">집기</button><button data-wadd="GRIP0">놓기</button><button data-wadd="WAIT">신호 대기</button><button data-wadd="SET">신호 출력</button><button data-wadd="DELAY">기다림</button></div>
-          <div class="plines">${p.lines.map(line).join('') || '<p class="why">점을 만든 뒤 줄을 더하고 ▶ 실행을 누르세요</p>'}</div></div></div>`;
+          <div class="plines">${p.lines.map(line).join('') || '<p class="why keep">점을 만든 뒤 줄을 더하고 ▶ 실행을 누르세요</p>'}</div></div></div>`;
     drawPath();
     box.querySelector('#pRobot').onchange = e => { ROB.sel = e.target.value; if (ROB.pick) setPick(false); tcpBall.visible = !!rigFor(ROB.sel); drawPend(); };
     box.querySelector('#pStepM').onchange = e => { ROB.mm = +e.target.value; };
@@ -1219,8 +1226,8 @@
     if (pt && ROB.sel) { const id = ROB.sel, q = prog(id), z = q.points.find(x => x.id === pt); if (z) { z.j = round1(robState(id).deg); z.tcp = tcpOf(id); saveProg(q, true); toast(`${pt} 고침 · ${z.tcp.join(', ')} mm`); } } controls.enabled = true; tcpBall.material.opacity = 0.3; updateHint(); }
   function setAuto(on) { if (on && mode !== 'run') return; const doc = ED.machine.doc;
     if (on && doc.io.some(x => /_ESTOP$/.test(x.tag) && RUN.tags[x.tag])) { toast('비상정지가 눌려 있습니다 · 먼저 비상정지를 해제하세요', true); return; }
-    if (on && !doc.sequence.steps.length) { const r = exec('set_sequence', { steps: genSequence(doc) }, true); if (r === undefined && !ED.machine.doc.sequence.steps.length) return; log('동작 순서를 블록에서 자동으로 만들었습니다'); }
-    if (on && !doc.nodes.some(n => nodeDef(n)?.work)) toast('워크 블록이 없어 센서가 켜지지 않습니다 · 편집에서 컨베이어 위에 워크를 놓아 주세요');
+    if (on && !doc.sequence.steps.length) { const r = exec('set_sequence', { steps: genSequence(doc) }, true); if (r === undefined && !ED.machine.doc.sequence.steps.length) return; log('동작 순서를 객체에서 자동으로 만들었습니다'); }
+    if (on && !doc.nodes.some(n => nodeDef(n)?.work)) toast('워크 객체가 없어 센서가 켜지지 않습니다 · 편집에서 컨베이어 위에 워크를 놓아 주세요');
     AUTO.on = on; AUTO.i = 0; AUTO.phase = 'wait'; AUTO.t = 0; AUTO.waited = 0; $('bAuto').textContent = on ? '■ 자동 운전 멈춤' : '▶ 자동 운전'; $('bAuto').classList.toggle('pri', on); if (on) log('자동 운전 시작 · 동작 순서를 차례로 실행합니다'); drawSeq(); drawIo(); }
   // the list; a click on a step opens it for editing (조건 · 동작 · 시간 · 다음 단계), every change is one set_sequence
   AUTO.open = -1;
@@ -1247,7 +1254,7 @@
         <div class="seqline"><label>그 뒤 기다림</label><input data-f="delay" type="number" min="0" step="0.1" value="${st.delay || 0}"><label>s · 다음</label>
           <select data-f="next"><option value="">${i + 2 <= steps.length ? `${i + 2}단계` : '1단계 (처음)'}</option>${steps.map((q, k) => `<option value="${q.id}"${st.next?.[0] === q.id ? ' selected' : ''}>${k + 1}단계 ${esc(q.name || '')}</option>`).join('')}</select></div>
         <div class="seqbtns"><button data-x="up">↑</button><button data-x="down">↓</button><button data-x="dup">복제</button><button data-x="rm">단계 삭제</button><button data-x="close" class="pri">닫기</button></div></div></div>`; };
-    $('seq').innerHTML = steps.map(row).join('') + (steps.length ? '<button class="seqadd" data-x="new">+ 단계 추가</button>' : '<p class="seqempty">아직 동작 순서가 없습니다. "블록으로 만들기"를 누르면 블록(컨베이어·스토퍼·센서·공정)에서 순서를 만들고, 각 단계를 눌러 직접 고칠 수 있습니다. <button class="seqadd" data-x="new">+ 빈 단계부터</button></p>'); }
+    $('seq').innerHTML = steps.map(row).join('') + (steps.length ? '<button class="seqadd" data-x="new">+ 단계 추가</button>' : '<p class="seqempty">아직 동작 순서가 없습니다. "객체로 만들기"를 누르면 객체(컨베이어·스토퍼·센서·공정)에서 순서를 만들고, 각 단계를 눌러 직접 고칠 수 있습니다. <button class="seqadd" data-x="new">+ 빈 단계부터</button></p>'); }
   $('seq').addEventListener('click', e => { const st = e.target.closest('[data-si]'), x = e.target.closest('[data-x]')?.dataset.x;
     if (x === 'new') { const steps = seqCopy(); let n = steps.length + 1; while (steps.some(q => q.id === `s${n}`)) n++; steps.push({ id: `s${n}`, name: `${steps.length + 1}단계`, wait: [], set: [] }); AUTO.open = steps.length - 1; saveSeq(steps); return; }
     if (!st) return; const i = +st.dataset.si;
@@ -1273,11 +1280,11 @@
     saveSeq(steps); });
   $('seq').addEventListener('keydown', e => e.stopPropagation());
   $('bAuto').onclick = () => setAuto(!AUTO.on);
-  $('bSeqGen').onclick = () => { const doc = ED.machine.doc; if (doc.sequence.steps.length && !confirm('지금 동작 순서를 지우고 블록에서 다시 만들까요? (실행 취소로 되돌릴 수 있습니다)')) return; AUTO.open = -1; exec('set_sequence', { steps: genSequence(doc) }); AUTO.i = 0; AUTO.phase = 'wait'; drawSeq(); if (ED.machine.doc.sequence.steps.length) toast('동작 순서를 블록에서 만들었습니다'); };
+  $('bSeqGen').onclick = () => { const doc = ED.machine.doc; if (doc.sequence.steps.length && !confirm('지금 동작 순서를 지우고 객체에서 다시 만들까요? (실행 취소로 되돌릴 수 있습니다)')) return; AUTO.open = -1; exec('set_sequence', { steps: genSequence(doc) }); AUTO.i = 0; AUTO.phase = 'wait'; drawSeq(); if (ED.machine.doc.sequence.steps.length) toast('동작 순서를 객체에서 만들었습니다'); };
   // 워크 다시 투입: every work goes back to the spot (and height) it was placed at, as if it were loaded again;
   // 자동 운전 starts over from its first step. Conveyors, stoppers and other outputs keep their state.
   $('bWorkBack').onclick = () => { const doc = ED.machine.doc; let k = 0; for (const n of doc.nodes) if (nodeDef(n)?.work) { RUN.works[n.id] = { p: [n.transform.position[0], n.transform.position[1]], z: n.transform.position[2], stage: n.params.stage0 ?? 6 }; k++; }
-    if (!k) { toast('워크 블록이 없습니다. 팔레트의 워크를 컨베이어 위에 놓으세요', true); return; }
+    if (!k) { toast('워크 객체가 없습니다. 팔레트의 워크를 컨베이어 위에 놓으세요', true); return; }
     AUTO.i = 0; AUTO.phase = 'wait'; AUTO.t = 0; AUTO.waited = 0; log(`워크 ${k}개를 처음 놓은 자리로 다시 투입${AUTO.on ? ' · 자동 운전은 1단계부터' : ''}`); drawSeq(); };
   // the side panels: « » folds a panel to a thin strip (press the strip to open it again); the bars between the panels and
   // the 3D view drag their width (double-click = fold / unfold). Widths and folds are remembered in this browser.
@@ -1353,7 +1360,7 @@
   // thin things (an extinguisher, a sensor, a stopper) are a few pixels wide on screen: a click near them counts
   const pc = new T.Vector3();
   function pickNear(e) { const r = renderer.domElement.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; let best = null, bestA = Infinity;
-    for (const [id, v] of objs) { if (!shown(v.obj)) continue; // a layer switched off (구역선 · 보행로 · AMR 노선) is not there to press
+    for (const [id, v] of objs) { if (!shown(v.obj)) continue; // a layer switched off (구역선 · 보행로 · AMR 경로) is not there to press
       tmpBox.setFromObject(v.obj); if (tmpBox.isEmpty()) continue; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (let i = 0; i < 8; i++) { pc.set(i & 1 ? tmpBox.max.x : tmpBox.min.x, i & 2 ? tmpBox.max.y : tmpBox.min.y, i & 4 ? tmpBox.max.z : tmpBox.min.z).project(camera);
         const sx = (pc.x + 1) / 2 * r.width, sy = (1 - pc.y) / 2 * r.height; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
@@ -1406,7 +1413,7 @@
       html += `<button data-oid="${r.id}" class="${sels.has(r.id) ? 'on' : ''}" style="padding-left:${10 + r.d * 14}px"><b>${esc(r.code)}</b>${esc(r.name)}</button>`; }
     $('olList').innerHTML = html || '<p>찾는 객체가 없습니다</p>'; }
   function toggleObjList(on = $('objList').hidden) { $('objList').hidden = !on; if (on) { $('olQ').value = ''; drawObjList(); setTimeout(() => $('olQ').focus(), 0); } }
-  $('olBtn').onclick = () => { $('chkList').hidden = true; toggleObjList(); };
+  $('olBtn').onclick = () => { $('chkList').hidden = true; chkG.visible = false; toggleObjList(); };
   // the list is a dropdown (user 2026-12-20): a press anywhere outside it closes it, and the press still does its own work
   addEventListener('pointerdown', e => { if (!$('objList').hidden && !e.target.closest('#objList, #olBtn')) toggleObjList(false); }, true);
   // 설비 원점 (machine origin, floor centre, X = 투입 → 배출): the point the machine is placed by in the factory; hidden unless asked for
@@ -1414,7 +1421,7 @@
   $('originChip').onclick = () => { showOrigin = !showOrigin; LS.set('one.build.origin', showOrigin); if (originMark) originMark.visible = showOrigin; originChip(); };
   // dropdown in the bar: every object of this tab by group, the selected one shown; picking one selects and frames it
   function drawObjSel() { const rows = objRows(), cur = selIds(); let g0 = null, html = `<option value="">객체 선택 (${rows.length}개)</option>`;
-    for (const r of rows) { if (r.g !== g0) { if (g0 !== null) html += '</optgroup>'; html += `<optgroup label="${esc(r.g || (tab === 'machine' ? '블록' : '기타'))}">`; g0 = r.g; }
+    for (const r of rows) { if (r.g !== g0) { if (g0 !== null) html += '</optgroup>'; html += `<optgroup label="${esc(r.g || (tab === 'machine' ? '객체' : '기타'))}">`; g0 = r.g; }
       html += `<option value="${esc(r.id)}">${'\u00a0\u00a0'.repeat(r.d)}${esc([r.code, r.name].filter(Boolean).join(' · ') || '(이름 없음)')}</option>`; }
     if (g0 !== null) html += '</optgroup>'; const el = $('objSel'); el.innerHTML = html; el.value = cur.length === 1 && rows.some(r => r.id === cur[0]) ? cur[0] : ''; }
   $('objSel').onchange = e => { const id = e.target.value; if (xray) setXray(false); if (id) select(id, true); else select(null); e.target.blur(); };
@@ -1422,7 +1429,7 @@
   $('bClear').onclick = () => { if (mode === 'run') { toast('편집 모드에서 지울 수 있습니다', true); return; }
     const doc = ed().doc, ids = tab === 'factory' ? factoryItems(doc).filter(x => !isSlab(x.id)).map(x => x.id) : doc.nodes.filter(n => !n.parent).map(n => n.id);
     if (!ids.length) { toast('지울 객체가 없습니다'); return; }
-    if (!confirm(`${tab === 'factory' ? 'Factory Builder' : 'Machine Builder'}의 객체 ${ids.length}개를 모두 지울까요?${tab === 'machine' ? ' (블록의 신호와 동작 순서도 같이 지워집니다)' : ''}\nCtrl+Z로 한 번에 되돌릴 수 있습니다.`)) return;
+    if (!confirm(`${tab === 'factory' ? 'Factory Builder' : 'Machine Builder'}의 객체 ${ids.length}개를 모두 지울까요?${tab === 'machine' ? ' (객체의 신호와 동작 순서도 같이 지워집니다)' : ''}\nCtrl+Z로 한 번에 되돌릴 수 있습니다.`)) return;
     ed().batch(`clear ${ids.length}`, () => { for (const id of ids) exec('delete', { id }, true); if (tab === 'machine' && ed().doc.sequence.steps.length) exec('set_sequence', { steps: [] }, true); });
     select(null); toast(`${ids.length}개 지움 · Ctrl+Z로 되돌립니다`); };
   $('olQ').addEventListener('input', drawObjList);
@@ -1447,7 +1454,7 @@
     if (e.shiftKey && mode === 'edit') { toggleSel(id); return; }
     // joined conveyors (a layout, or pieces snapped end to end) are picked as one line; pressing a piece of the
     // already picked line again (without dragging) picks just that piece, and a single picked piece stays single
-    /* 이동 대상 (toolbar): 셀 전체 이동 = any press drags the whole cell (Machine Builder: every block; Factory Builder: the cell
+    /* 이동 대상 (toolbar): 설비 전체 이동 = any press drags the whole cell (Machine Builder: every block; Factory Builder: the cell
        with its objects); 객체 이동 = only the pressed object (with what sits on it), and the cell itself / its base plate stays put.
        Ctrl (⌘) + drag = 객체 이동 for this drag. */
     const mv = mode !== 'edit' ? null : (e.ctrlKey || e.metaKey) ? 'obj' : MOVE.mode; let whole = false;
@@ -1455,7 +1462,7 @@
       else { const b = ED.factory.doc.blocks.find(x => x.id === id), c = b && blockCell(b); if (c) { select(c); id = c; whole = true; } else if (cellParts(id).length) { select(id); whole = true; } } }
     let alone = false; // 객체 이동 on a cell's base plate: the plate alone, what stands on it stays where it is
     if (mv === 'obj') { if (tab === 'machine' && isCellRoot(id)) alone = true;
-      if (tab === 'factory') { const b = ED.factory.doc.blocks.find(x => x.id === id); if (b && blockCell(b)) selectOnly(id); else if (cellParts(id).length) { selectOnly(id); toast(`${objLabel(id)}: 객체 이동 중에는 셀이 고정입니다 · 셀을 옮기려면 셀 전체 이동`); return; } } }
+      if (tab === 'factory') { const b = ED.factory.doc.blocks.find(x => x.id === id); if (b && blockCell(b)) selectOnly(id); else if (cellParts(id).length) { selectOnly(id); toast(`${objLabel(id)}: 객체 이동 중에는 설비가 고정입니다 · 설비를 옮기려면 설비 전체 이동`); return; } } }
     let drill = null; if (tab === 'machine' && mode === 'edit' && !whole) { const doc = ED.machine.doc, n = doc.nodes.find(x => x.id === id), d = n && nodeDef(n);
       if (d && !n.parent && (d.conveyor || d.curve || d.corner)) { const chain = [...joinedConveyors(doc, [id])], cur = selIds();
         if (chain.length > 1 && !(cur.length === 1 && cur[0] === id)) { if (cur.length === chain.length && chain.every(x => cur.includes(x))) drill = id;
@@ -1494,7 +1501,7 @@
       toast(slotR.host ? `${n.name}: ${ED.machine.doc.nodes.find(x => x.id === slotR.host)?.name || '받침'}에 결합${slotR.why ? ` · ▲ ${slotR.why}` : ''}` : `${n.name}: 바닥에 놓음${slotR.why ? ` · ▲ ${slotR.why}` : ''}`); return; }
     if (!moved || !d) { if (!drill && pickBehind()) return; if (drill) { selectOnly(drill); toast(`${objLabel(drill) || '객체'} 하나만 골랐습니다 · 이제 끌면 이것만 움직입니다 · 빈 곳을 누르면 다시 전체 (Ctrl+끌기 = 바로 하나만)`); } return; }
     const by = S.sceneToStored([d.x, 0, d.z]);
-    if (alone) { const n = ED.machine.doc.nodes.find(x => x.id === drag0id); if (n) { const p = n.transform.position; exec('move', { id: n.id, position: [p[0] + by[0], p[1] + by[1], p[2]] }); toast(`${objLabel(n.id)}만 옮겼습니다 · 위의 객체는 그대로 (셀 전체를 옮기려면 셀 전체 이동)`); } return; }
+    if (alone) { const n = ED.machine.doc.nodes.find(x => x.id === drag0id); if (n) { const p = n.transform.position; exec('move', { id: n.id, position: [p[0] + by[0], p[1] + by[1], p[2]] }); toast(`${objLabel(n.id)}만 옮겼습니다 · 위의 객체는 그대로 (설비 전체를 옮기려면 설비 전체 이동)`); } return; }
     moveSelBy([by[0], by[1], 0]);
   };
   // Shift + drag on an empty spot: a box; everything whose centre falls inside is selected
@@ -1522,14 +1529,14 @@
   /** The ids to hand to a factory command: a cell carries its objects itself (core move / delete / duplicate), so its objects are dropped when their cell is in the set. */
   const ownIds = ids => { if (tab !== 'factory') return ids; const set = new Set(ids), doc = ED.factory.doc; return ids.filter(id => { const b = doc.blocks.find(x => x.id === id); return !(b && blockCell(b) && set.has(blockCell(b))); }); };
   function select(id, focus) { const kids = cellParts(id); if (kids.length) { selectMany([id, ...kids]); if (focus) focusSel(); return; } multi = new Set(); sel = id || null; drawTree(); drawObjSel(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); if (focus && sel) focusSel(); }
-  // 이동 대상 (객체 이동 / 셀 전체 이동), remembered per browser; G switches
-  /* 이동 대상 per tab: Factory Builder starts on 셀 전체 이동 (dragging a cell moves its area with it, so the layout checks
+  // 이동 대상 (객체 이동 / 설비 전체 이동), remembered per browser; G switches
+  /* 이동 대상 per tab: Factory Builder starts on 설비 전체 이동 (dragging a cell moves its area with it, so the layout checks
      F1–F6 see the move), Machine Builder on 객체 이동 (building a machine piece by piece) */
   const MV = { factory: LS.get('one.build.move.factory', 'cell'), machine: LS.get('one.build.move.machine', LS.get('one.build.move', 'obj')) };
   const MOVE = { get mode() { return MV[tab] || 'obj'; } };
   function markMove() { for (const b of document.querySelectorAll('#mvSeg [data-mv]')) b.classList.toggle('on', b.dataset.mv === MOVE.mode); }
   function setMove(m) { MV[tab] = m; LS.set('one.build.move.' + tab, m); markMove(); }
-  for (const b of document.querySelectorAll('#mvSeg [data-mv]')) b.onclick = () => { setMove(b.dataset.mv); toast(b.dataset.mv === 'cell' ? '셀 전체 이동: 어디를 눌러 끌어도 셀 전체가 움직입니다' : '객체 이동: 누른 객체(와 그 위에 놓인 것)만 움직입니다 · 셀 베이스를 끌면 베이스만'); }; markMove();
+  for (const b of document.querySelectorAll('#mvSeg [data-mv]')) b.onclick = () => { setMove(b.dataset.mv); toast(b.dataset.mv === 'cell' ? '설비 전체 이동: 어디를 눌러 끌어도 설비 전체가 움직입니다' : '객체 이동: 누른 객체(와 그 위에 놓인 것)만 움직입니다 · 베이스를 끌면 베이스만'); }; markMove();
   const topOf = id => { const doc = ED.machine.doc; let n = doc.nodes.find(x => x.id === id); while (n && n.parent) { const p = doc.nodes.find(x => x.id === n.parent); if (!p) break; n = p; } return n ? n.id : id; };
   // a cell's base plate: a top-level block carrying most of the machine (half of the blocks or more)
   const isCellRoot = id => { const doc = ED.machine.doc, n = doc.nodes.find(x => x.id === id); if (!n || n.parent) return false; const k = descendants(doc, id).length; return k >= 3 && k >= (doc.nodes.length - 1) / 2; };
@@ -1570,36 +1577,36 @@
     else if (k === 'escape') { if (ROB.pick) setPick(false); else if (placing) endPlace(); else select(null); }
     else if (k === 'f') sel ? focusSel() : fitAll();
     else if (k === 'x' && !mod) setXray(!xray);
-    else if (k === 'g' && !mod && mode === 'edit') { setMove(MOVE.mode === 'cell' ? 'obj' : 'cell'); toast(MOVE.mode === 'cell' ? '셀 전체 이동' : '객체 이동'); }
+    else if (k === 'g' && !mod && mode === 'edit') { setMove(MOVE.mode === 'cell' ? 'obj' : 'cell'); toast(MOVE.mode === 'cell' ? '설비 전체 이동' : '객체 이동'); }
     else if (k === 'l' && !mod) { e.preventDefault(); toggleObjList(); }
   });
   $('bUndo').onclick = () => mode === 'edit' && ed().undo();
   $('bRedo').onclick = () => mode === 'edit' && ed().redo();
-  // 공장 영역: the work cell = the area this machine has in Factory Builder (셀 영역 of its placed copy), so what is built
+  // 공장 영역: the work cell = the area this machine has in Factory Builder (설비 영역 of its placed copy), so what is built
   // here can be checked against the room it really has in the factory
   function factoryArea() { const doc = ED.machine.doc, fdoc = ED.factory.doc, inst = fdoc.machines.find(m => m.ref.startsWith(`local:${doc.meta.id}@`));
-    if (!inst) { toast('이 설비는 아직 공장에 놓이지 않았습니다 · Factory Builder에 놓은 뒤 셀 영역을 불러옵니다', true); return; }
+    if (!inst) { toast('이 설비는 아직 공장에 놓이지 않았습니다 · Factory Builder에 놓은 뒤 설비 영역을 불러옵니다', true); return; }
     // the area of the placed copy: its own area_* when set, else the box of the version it uses (+ 200 mm a side), written
     // onto the placed copy once so that loading it again does not grow with the work cell
     const ip = inst.params || {}, used = SCN.localDoc({ id: doc.meta.id, v: +inst.ref.split('@')[1] }) || doc, A = SCN.cellArea(used, ip);
     if (!ip.area_w || !ip.area_d) ED.factory.batch('cell area', () => { ED.factory.exec('set_param', { id: inst.id, key: 'area_w', value: Math.round(A.w) }); ED.factory.exec('set_param', { id: inst.id, key: 'area_d', value: Math.round(A.d) }); });
     const H = doc.meta.cellFixed ? doc.meta.bbox[2] : (contentSize() || doc.meta.bbox)[2];
     exec('set_meta', { cellFixed: true, bbox: [Math.round(A.w), Math.round(A.d), Math.max(500, Math.round(H))] }); fitAll();
-    toast(`공장의 셀 영역을 작업 칸으로 불러왔습니다 · ${Math.round(A.w)} × ${Math.round(A.d)} mm (${inst.tagPrefix.split('.').pop()})${outOfCell() ? ' · 빨간 선 = 영역 밖 블록' : ''}`, outOfCell()); }
+    toast(`공장의 설비 영역을 작업 칸으로 불러왔습니다 · ${Math.round(A.w)} × ${Math.round(A.d)} mm (${inst.tagPrefix.split('.').pop()})${outOfCell() ? ' · 빨간 선 = 영역 밖 객체' : ''}`, outOfCell()); }
   $('cellSeg').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b || tab !== 'machine') return;
     if (b.dataset.c === 'factory') { factoryArea(); return; }
     const fx = b.dataset.c === 'fixed', doc = ED.machine.doc; if (fx === !!doc.meta.cellFixed && !doc.meta.areaFrom) return;
     if (fx) { const c = contentSize(), up = v => Math.ceil(v / 100) * 100; exec('set_meta', { cellFixed: true, bbox: c ? [up(c[0] + 200), up(c[1] + 200), up(c[2] + 100)] : doc.meta.bbox }); toast('작업 칸을 고정했습니다 · 크기를 바꾸면 그 안에 놓입니다'); }
     else exec('set_meta', { cellFixed: false }); fitAll(); });
-  // 블록에 맞추기: the cell stays centred on the machine origin, so it grows to the farthest block on each side (+100 mm)
-  $('cellFit').onclick = () => { if (tab !== 'machine') return; const bx0 = contentBox(); if (bx0.isEmpty()) return toast('놓인 블록이 없습니다');
+  // 객체에 맞추기: the cell stays centred on the machine origin, so it grows to the farthest block on each side (+100 mm)
+  $('cellFit').onclick = () => { if (tab !== 'machine') return; const bx0 = contentBox(); if (bx0.isEmpty()) return toast('놓인 객체가 없습니다');
     const a = fromS(bx0.min), c = fromS(bx0.max), up = v => Math.ceil(v / 100) * 100;
     const W = up(2 * Math.max(Math.abs(a[0]), Math.abs(c[0])) + 200), D = up(2 * Math.max(Math.abs(a[1]), Math.abs(c[1])) + 200), H = up(Math.max(a[2], c[2]) + 100);
-    exec('set_meta', { cellFixed: true, bbox: [W, D, H] }); fitAll(); toast(`작업 칸을 블록에 맞췄습니다 · ${W} × ${D} × ${H} mm`); };
+    exec('set_meta', { cellFixed: true, bbox: [W, D, H] }); fitAll(); toast(`작업 칸을 객체에 맞췄습니다 · ${W} × ${D} × ${H} mm`); };
   for (const id of ['sW', 'sD', 'sH']) $(id).addEventListener('change', () => {
     const doc = ed().doc, w = +$('sW').value, d = +$('sD').value, h = +$('sH').value;
     if (tab === 'factory') { const r = slabRect(doc); if (w > 0 && d > 0) exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w * 1000, r.y0], [r.x0 + w * 1000, r.y0 + d * 1000], [r.x0, r.y0 + d * 1000]] }); }
-    else if (doc.meta.cellFixed && w > 0 && d > 0 && h > 0) { exec('set_meta', { bbox: [w, d, h].map(v => Math.round(v / 50) * 50) }); if (outOfCell()) toast('블록이 작업 칸 밖으로 나갑니다 · 빨간 선을 확인하세요', true); }
+    else if (doc.meta.cellFixed && w > 0 && d > 0 && h > 0) { exec('set_meta', { bbox: [w, d, h].map(v => Math.round(v / 50) * 50) }); if (outOfCell()) toast('객체가 작업 칸 밖으로 나갑니다 · 빨간 선을 확인하세요', true); }
 
   });
   $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.t !== tab) switchTab(b.dataset.t); });
@@ -1629,9 +1636,9 @@
       <span class="k">사이클</span><span class="v"><input id="sdCt" type="number" step="0.5" min="0" value="${c.cycle_time ?? ''}"> s</span>
       <span class="k">양품률</span><span class="v"><input id="sdOk" type="number" step="0.001" min="0" max="1" value="${c.ok_rate ?? ''}"> 0~1</span>
       <span class="k">작업자</span><span class="v"><input id="sdOp" type="number" step="1" min="0" value="${c.operators ?? ''}"> 명</span>
-      <span class="k">외곽</span><span class="v">${sz.join(' × ')} mm${doc.meta.cellFixed ? ' (작업 칸 고정)' : ' (블록 기준)'}</span>
-      <span class="k">입구 · 출구</span><span class="v" style="font-family:var(--sans)">${esc(lab('inlet', P.inlet))} · ${esc(lab('outlet', P.outlet))}</span>
-      <span class="k">구성</span><span class="v">블록 ${doc.nodes.length} · 태그 ${doc.io.length}</span>
+      <span class="k">외곽</span><span class="v">${sz.join(' × ')} mm${doc.meta.cellFixed ? ' (작업 칸 고정)' : ' (객체 기준)'}</span>
+      <span class="k">투입 · 배출</span><span class="v" style="font-family:var(--sans)">${esc(lab('inlet', P.inlet))} · ${esc(lab('outlet', P.outlet))}</span>
+      <span class="k">구성</span><span class="v">객체 ${doc.nodes.length} · 태그 ${doc.io.length}</span>
       <span class="k">메모</span><input id="sdNote" placeholder="이번 버전에서 바뀐 점 (선택)"></div>
       ${issues.length ? `<p class="${ne ? 'bad' : 'warn'}">설계 검사 ${ne ? `● 고쳐야 할 것 ${ne}개` : ''}${issues.length - ne ? ` ▲ 확인할 것 ${issues.length - ne}개` : ''} · 그대로 저장할 수 있지만 SIM에서 그대로 재현됩니다</p>` : '<p class="ok">설계 검사 통과</p>'}
       ${m ? `<label><input type="checkbox" id="sdPlaced"${placed ? ' checked' : ' disabled'}> 공장에 놓인 ${placed}대도 v${v}로 바꾸기</label><label><input type="checkbox" id="sdAsNew"> 다른 설비로 저장 (원래 설비는 그대로 두고 새 설비 v1)</label>` : ''}
@@ -1662,8 +1669,8 @@
   const drawHelp = () => { $('helpBody').innerHTML = tab === 'factory' ? howtoFactory : howtoMachine; };
   $('bHelp').onclick = () => { drawHelp(); $('helpBox').hidden = !$('helpBox').hidden; };
   $('helpX').onclick = () => { $('helpBox').hidden = true; };
-  /* ▶ 시뮬레이션 저장: 지금 공장과 내 설비를 이름 붙인 저장본으로 복사해 둡니다 (js/sim-saves.js). 재생은 ONE SIMULATION의
-     저장 목록에서 골라서 합니다. 저장한 뒤 공장을 더 고쳐도 저장본은 그대로입니다. */
+  /* ▶ 시뮬레이션 저장: 지금 공장과 내 설비를 이름 붙인 시뮬레이션으로 복사해 둡니다 (js/sim-saves.js). 재생은 ONE SIMULATION의
+     시뮬레이션 목록에서 골라서 합니다. 저장한 뒤 공장을 더 고쳐도 시뮬레이션은 그대로입니다. */
   function simSaveDialog() { document.querySelector('.savedlg')?.remove(); const f = ED.factory.doc, SV = window.OneSimSaves, n = SV.list().length;
     const now = new Date(), p2 = x => String(x).padStart(2, '0'), def = `${f.meta.name || '공장'} · ${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
     const empty = !f.machines.length && !f.blocks.length && !(f.nav?.paths || []).length;
@@ -1672,8 +1679,8 @@
       <div class="props"><span class="k">이름</span><input id="ssName" value="${esc(def)}">
       <span class="k">공장</span><span class="v" style="font-family:var(--sans)">${esc(f.meta.name || '공장')}</span>
       <span class="k">구성</span><span class="v">설비 ${f.machines.length} · 흐름 ${f.flows.length} · 객체 ${f.blocks.length}</span></div>
-      ${empty ? '<p class="warn">공장이 비어 있습니다 · 설비를 놓거나 예시 공정을 불러온 뒤 저장하세요</p>' : '<p class="ok">지금 공장을 그대로 복사해 둡니다. 저장한 뒤 공장을 고쳐도 이 저장본은 바뀌지 않습니다.</p>'}
-      <p style="color:var(--mute)">재생은 ONE SIMULATION의 <b>저장 목록</b>에서 골라서 합니다.</p>
+      ${empty ? '<p class="warn">공장이 비어 있습니다 · 설비를 놓거나 예시 공정을 불러온 뒤 저장하세요</p>' : '<p class="ok">지금 공장을 그대로 복사해 둡니다. 저장한 뒤 공장을 고쳐도 이 시뮬레이션은 바뀌지 않습니다.</p>'}
+      <p style="color:var(--mute)">재생은 ONE SIMULATION의 <b>시뮬레이션 목록</b>에서 골라서 합니다.</p>
       <div class="acts"><button class="btn" data-sd="cancel">취소</button><button class="btn" data-sd="ok"${empty ? ' disabled' : ''}>저장</button><button class="btn pri" data-sd="go"${empty ? ' disabled' : ''}>저장하고 목록 열기</button></div></div>`;
     document.body.appendChild(box); const inp = box.querySelector('#ssName'); inp.focus(); inp.select();
     box.onclick = e => { const b = e.target.closest('[data-sd]'); if (e.target === box || b?.dataset.sd === 'cancel') { box.remove(); return; } if (!b || b.disabled) return;
@@ -1738,10 +1745,10 @@
     else { const fx = !!doc.meta.cellFixed; $('sizeLab').textContent = '작업 칸'; for (const i of ['sW', 'sD', 'sH']) $(i).readOnly = !fx; [$('sW').value, $('sD').value, $('sH').value] = fx ? doc.meta.bbox : contentSize() || doc.meta.bbox; document.querySelectorAll('#cellSeg button').forEach(b => b.classList.toggle('on', b.dataset.c !== 'factory' && (b.dataset.c === 'fixed') === fx)); $('sH').hidden = $('sHx').hidden = false; $('cellSeg').hidden = false; $('cellFit').hidden = !fx; $('sizeUnit').textContent = 'mm'; $('units').textContent = 'mm · deg · Z-up · 스냅 50 mm (Alt 5 mm)'; }
     $('bUndo').disabled = !ed().canUndo || mode === 'run'; $('bRedo').disabled = !ed().canRedo || mode === 'run';
     if (tab === 'factory') { const its = factoryItems(doc); $('chipCount').innerHTML = `객체 <b>${its.length}</b> · 설비 <b>${doc.machines.length}</b>`; $('chipOrigin').hidden = true; }
-    else { $('chipCount').innerHTML = `블록 <b>${doc.nodes.length}</b> · 관절 <b>${doc.joints.length}</b> · 태그 <b>${doc.io.length}</b>`; $('chipOrigin').hidden = true; }
+    else { $('chipCount').innerHTML = `객체 <b>${doc.nodes.length}</b> · 관절 <b>${doc.joints.length}</b> · 태그 <b>${doc.io.length}</b>`; $('chipOrigin').hidden = true; }
   }
   function updateHint() { $('hint').textContent = placing ? `${placing.name}: 놓을 곳을 누르세요 · Shift+클릭 = 계속 놓기 · R 회전 · Esc/우클릭 취소` : xray ? 'X-RAY 보기 전용: 끌면 화면이 돌고, 휠은 확대입니다 · X를 다시 누르면 편집' : tab === 'machine' && mode === 'run' ? '동작 시험 중: Control Panel의 ON / OFF로 켜고 끄거나, 오른쪽 아래 ▶ 자동 운전으로 동작 순서를 돌립니다 · 편집으로 돌아가면 처음 자세로' : ''; }
-  /* ports (입구 · 출구): an ivory arrow where parts come in, an amber one where they leave; labelled in Machine Builder */
+  /* ports (투입 · 배출): an ivory arrow where parts come in, an amber one where they leave; labelled in Machine Builder */
   const portGrp = new T.Group(); ov.add(portGrp);
   const arrowGeo = (() => { const sh = new T.Shape(); sh.moveTo(0.22, 0); sh.lineTo(-0.12, 0.14); sh.lineTo(-0.05, 0); sh.lineTo(-0.12, -0.14); sh.lineTo(0.22, 0); return new T.ShapeGeometry(sh).rotateX(-Math.PI / 2); })();
   const portMat = { in: new T.MeshBasicMaterial({ color: 0xe9e3d5, side: T.DoubleSide, depthWrite: false, transparent: true, opacity: 0.95 }), out: new T.MeshBasicMaterial({ color: 0xffae42, side: T.DoubleSide, depthWrite: false, transparent: true, opacity: 0.95 }) };
@@ -1770,15 +1777,18 @@
         addPortArrow(P.inA, P.dir, 'in', 3, false); const o = addPortArrow(P.outA, P.dir, 'out', 3, false); portGrp.children[portGrp.children.length - 1].userData.port = { id: it.id, kind: 'outlet' }; portGrp.children[portGrp.children.length - 2].userData.port = { id: it.id, kind: 'inlet' }; }
       drawFlows(); } }
   // factory ports: the arrows sit just outside the object, pointing along the flow
-  function portsF(it) { const P = SCN.instancePorts(it); if (!P) return null; const off = (p, k) => [p[0] + P.dir[0] * k, p[1] + P.dir[1] * k, p[2]]; return Object.assign(P, { inA: off(P.inlet, -450), outA: off(P.outlet, 450) }); }
+  function portsF(it) { const P = SCN.instancePorts(it); if (!P) return null; const off = (p, k) => [p[0] + P.dir[0] * k, p[1] + P.dir[1] * k, p[2]];
+    // params.inAt / outAt (투입 · 배출 위치, set in the properties): the arrow stands on the spot itself, not 450 mm outside the object
+    const pr = it.item.params || {}, oa = Array.isArray(pr.outAt) ? [pr.outAt[0], pr.outAt[1], P.outlet[2]] : null, ia = Array.isArray(pr.inAt);
+    return Object.assign(P, { inA: ia ? P.inlet : off(P.inlet, -450), outA: oa || off(P.outlet, 450) }); }
 
-  /* flows (공정 흐름): drag from an amber 출구 arrow onto the next machine (or rack) to link them; machines whose
-     출구 and 입구 meet get linked by conveyor automatically. Each link shows what carries the part. */
+  /* flows (흐름): drag from an amber 배출 arrow onto the next machine (or rack) to link them; machines whose
+     배출 and 투입 meet get linked by conveyor automatically. Each link shows what carries the part. */
   const VIA = { auto: '자동', conveyor: '컨베이어', amr: 'AMR', forklift: '지게차', worker: '작업자' };
   const flowGrp = new T.Group(); ov.add(flowGrp); const flowEls = new Map();
   const flowMat = new T.LineDashedMaterial({ color: 0xffae42, dashSize: 0.35, gapSize: 0.2, transparent: true, opacity: 0.95 });
   const flowTube = new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.7 }), flowTubeOn = new T.MeshBasicMaterial({ color: 0xffc46b });
-  /* 흐름선 = 노선도 (user 2026-12-20: the arcs went through the machines, the way was hard to follow). Every flow is a line of its
+  /* 흐름 = 노선도 (user 2026-12-20: the arcs went through the machines, the way was hard to follow). Every flow is a line of its
      own colour, numbered in the order of the flows, lying on the floor. It keeps to the drawn routes (AMR · 지게차 · 보행: the
      shortest way on them, engine.astar) and turns square; flows that share a stretch of route run side by side there, LANE
      apart, each always on the same side whichever way it travels. With no route between two machines the line goes from
@@ -1900,13 +1910,13 @@
       own position, turn and size (params.length / width), so the tag follows when the area is moved, turned or resized */
   const zoneLabelAt = m => { const p = m.transform.position, a = (m.transform.rotation?.[2] || 0) * Math.PI / 180, L = +m.params.length || 0, W = +m.params.width || 0;
     const lx = -L / 2 + 300, ly = m.params.labelSide === 'back' ? W / 2 - 700 : -W / 2 + 700; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
-  function zoneAnchor(id) { const m = tab === 'factory' && ED.factory.doc.markings.find(x => x.id === id); if (!m || !m.params?.label) return null;
+  function zoneAnchor(id) { const m = tab === 'factory' && ED.factory.doc.markings.find(x => x.id === id); if (!m || !m.params?.label || m.params.labelStyle === 'floor') return null; // 바닥 글씨: the name is painted on the floor (js/one-library.js), no tag
     return Object.assign(zoneLabelAt(m), { label: String(m.params.label) }); }
   function drawLabels() {
     const r = renderer.domElement.getBoundingClientRect(), want = new Set(), sels = new Set(selIds());
     const live = tab === 'machine' && mode === 'run' && !xray;
     if (tab === 'machine') for (const n of ED.machine.doc.nodes) { if (live ? !runState(n) && n.parent : n.parent && !sels.has(n.id) && hoverId !== n.id) continue; want.add(n.id); }
-    else for (const it of factoryItems(ED.factory.doc)) if ((it.path === 'machines' && SHOW.mtags) || (it.item.params?.ticket && SHOW.otags) || (it.path === 'markings' && it.item.params?.label) || sels.has(it.id) || it.id === hoverId) want.add(it.id); // params.ticket: a block that wears a name tag like a machine
+    else for (const it of factoryItems(ED.factory.doc)) if ((it.path === 'machines' && SHOW.mtags) || (it.item.params?.ticket && SHOW.otags) || (it.path === 'markings' && it.item.params?.label && it.item.params.labelStyle !== 'floor') || sels.has(it.id) || it.id === hoverId) want.add(it.id); // params.ticket: a block that wears a name tag like a machine
     for (const [id, el] of lbls) if (!want.has(id)) { el.remove(); lbls.delete(id); }
     const items = [];
     for (const id of want) {
@@ -1951,7 +1961,7 @@
   // first visit: a small example in each document so the screens are not empty
   if (false) { // (the conveyor-station sample on a first visit is gone: Machine Builder opens blank)
     LS.set(KEY.machine + '.seeded', true); const t = tab; tab = 'machine';
-    ED.machine.exec('set_meta', { name: '컨베이어 스테이션' }); syncScene();
+    ED.machine.exec('set_meta', { name: '컨베이어 설비' }); syncScene();
     addBlock('roller-conveyor'); const cv = sel; addBlock('stopper'); select(cv); addBlock('photo-sensor'); select(cv);
     const cvn = ED.machine.doc.nodes.find(n => n.id === cv); sel = null; addBlock('control-cabinet'); const cp = sel; ED.machine.exec('move', { id: cp, position: [500, 900, 0] });
     select(cv); addBlock('work-box'); const w = sel; ED.machine.exec('move', { id: w, position: [cvn.transform.position[0] - 1100, 0, ED.machine.doc.nodes.find(n => n.id === w).transform.position[2]] });

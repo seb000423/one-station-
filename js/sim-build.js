@@ -10,11 +10,11 @@
   const $ = id => document.getElementById(id), T = window.THREE, L = window.OneLibrary;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  /* 저장한 시뮬레이션을 고른 것만 돌립니다 (ONE BUILDER 「▶ 시뮬레이션 저장」, js/sim-saves.js): ?sim=<id>.
-     id가 없으면 저장 목록을 보여 주고 고르기를 기다립니다. VR 헤드셋(/vr, ?vr=코드)은 데스크톱이 연 저장본을 엽니다. */
+  /* 시뮬레이션을 고른 것만 돌립니다 (ONE BUILDER 「▶ 시뮬레이션 저장」, js/sim-saves.js): ?sim=<id>.
+     id가 없으면 시뮬레이션 목록을 보여 주고 고르기를 기다립니다. VR 헤드셋(/vr, ?vr=코드)은 데스크톱이 연 시뮬레이션을 엽니다. */
   const SV = window.OneSimSaves, qs = new URLSearchParams(location.search), vrFollow = /^\d{6}$/.test(qs.get('vr') || '') || location.pathname.replace(/\/$/, '') === '/vr';
   const simId = qs.get('sim') || (vrFollow ? SV.current : null), chosen = simId ? SV.get(simId) : null;
-  if (!chosen) { pickList(simId ? '고른 저장본을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
+  if (!chosen) { pickList(simId ? '고른 시뮬레이션을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
   if (!qs.get('measure')) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
   // (plain copies: the example factory / machines come frozen, and the products are filtered out of them below)
   const copy = o => o && JSON.parse(JSON.stringify(o));
@@ -165,7 +165,7 @@
     /* a flow drawn with a carrier (AMR · forklift · worker) instead: each part the cell finishes waits at its outlet and that
        carrier takes it to the next machine, like any other carried flow (no conveyor is laid) */
     if (['amr', 'forklift', 'worker'].includes(f.via)) { const oa = objs.get(fid).it.item.params?.outAt; // where a finished part leaves the cell (else its outlet)
-      const a = { id: fid, kind: 'cell', P, outQ: null, outs: [], code: mc?.code || 'CELL', name: mc ? `${mc.code} ${mc.name}` : '셀', outAt: Array.isArray(oa) ? [oa[0], oa[1], 900] : null };
+      const a = { id: fid, kind: 'cell', P, outQ: null, outs: [], code: mc?.code || 'CELL', name: mc ? `${mc.code} ${mc.name}` : '설비', outAt: Array.isArray(oa) ? [oa[0], oa[1], 900] : null };
       const k = { f, from: a, to: b, via: f.via, ratio: 1, credit: 0, cell: c }; a.outs.push(k); b.ins.push(k); links.push(k); buildCarrier(k); c.out = k; c.sent = 0; cellCars.push(k); continue; }
     const k = { f, from: { P, code: mc?.code || 'CELL' }, to: b, via: 'conveyor', cell: c, q: [] };
     buildConveyor(k); b.cellIn = k; c.out = k; c.sent = 0; cellLinks.push(k); }
@@ -293,7 +293,7 @@
   /* 그린 AMR 경로마다 AMR 한 대가 스스로 다님 (흐름 설정 없이): 시작점에서 출발해 점을 차례로 지나 끝점까지 가고,
      양 끝에서 3초 멈춘 뒤 되돌아옴 (왕복). 끝점이 시작점에 닿은 닫힌 경로는 한 방향으로 계속 돔. 한 방향인 열린 경로는
      끝점에서 경로망을 따라 시작점으로 돌아가고, 돌아갈 길이 없으면 끝점에 서 있음. 시작점 3 m 안에 놓아 둔 AMR이 있으면
-     그 AMR이, 없으면 새 AMR이 다님. 공정 흐름을 나르는 AMR이 이미 지나는 경로에는 따로 붙이지 않음. */
+     그 AMR이, 없으면 새 AMR이 다님. 흐름을 나르는 AMR이 이미 지나는 경로에는 따로 붙이지 않음. */
   const patrols = [];
   if (NET) { const flowNodes = []; for (const k of links) if (k.car?.kind === 'amr') flowNodes.push(...netWay(k.pick, k.drop));
     for (const r of fdoc.nav.paths) { if (r.kind !== 'amr' || r.points.length < 2) continue; const pts = r.points.map(q => [q[0], q[1]]);
@@ -384,15 +384,14 @@
   const fmt = t => [t / 3600, t / 60 % 60, t % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
   document.querySelector('aside').innerHTML = `
     <section><h2>결과 <span id="kNote">${esc(fdoc.meta.name || '공장')}</span></h2>
-      <div class="kpis"><div class="kpi"><b id="kOk">0</b><span>완성 (양품)</span><small id="kEta" style="display:block;color:var(--mute);font-size:11px;margin-top:2px"></small></div><div class="kpi"><b id="kUph">–</b><span>시간당 생산 (실측)</span></div>
-      <div class="kpi"><b id="kWip">0</b><span>재공 (라인 위 부품)</span></div><div class="kpi"><b id="kNg">0</b><span>불량</span></div></div></section>
-    <section><h2>병목 <span>가동률 기준</span></h2><div class="bn-box"><b id="bnNow">–</b><span id="bnWhy">돌려 보면 가장 바쁜 설비가 나옵니다. 카드로 계산한 병목은 ${bn ? esc(`${bn.code} (${bn.uph.toFixed(1)}/h)`) : '없음'}입니다.</span></div></section>
-    ${cells.length ? `<section><h2>셀 <span>설비 프로그램대로</span></h2><div id="cells" style="display:grid;gap:4px;font-size:12px"></div><p class="note">로봇·작업자가 Machine Builder에서 만든 프로그램과 동작 순서 그대로 움직이고, 제품은 공정마다 모양이 바뀝니다. 한 바퀴가 끝나면 워크를 다시 트레이에 놓고 다음 바퀴를 돕니다.</p></section>` : ''}
-    <section><h2>설비 <span>가동 · 막힘</span></h2><div id="rows"></div></section>
+      <div class="kpis"><div class="kpi"><b id="kOk">0</b><span>완성</span><small id="kEta" style="display:block;color:var(--mute);font-size:11px;margin-top:2px"></small></div><div class="kpi"><b id="kUph">–</b><span>시간당 생산</span></div>
+      <div class="kpi"><b id="kWip">0</b><span>재공</span></div><div class="kpi"><b id="kNg">0</b><span>불량</span></div></div></section>
+    <section><h2>병목</h2><div class="bn-box"><b id="bnNow">–</b><span id="bnWhy">${bn ? esc(`계산상 병목 ${bn.code} (${bn.uph.toFixed(1)}개/시간)`) : ''}</span></div></section>
+    <section><h2>설비</h2>${cells.length ? '<div id="cells" style="display:grid;gap:4px;font-size:12px;margin-bottom:8px"></div>' : ''}<div id="rows"></div></section>
     <section><h2>흐름</h2><div id="links" style="display:grid;gap:4px;font-size:12px"></div>
-      <p class="note">${flows.length ? '부품은 원자재 파렛트에서 나와 각 설비의 경로를 따라 가공되고, 흐름에 정한 수단으로 다음 설비 입구까지 옮겨집니다. 불량은 설비 옆 빨간 통으로 갑니다. 원자재 파렛트가 비거나 완성품 파렛트가 차면 새 파렛트로 바뀝니다.' : '아직 설비끼리 공정 흐름이 연결되지 않았습니다. Factory Builder에서 설비의 주황 출구 화살표를 끌어 다음 설비에 놓으면 여기서 부품이 흐릅니다.'}</p>
+      ${flows.length ? '' : '<p class="note">이어진 흐름이 없습니다</p>'}
       <div style="display:flex;gap:8px;margin-top:10px"><a class="btn" href="/build" style="text-decoration:none">ONE BUILDER에서 고치기</a></div></section>`;
-  $('rows').innerHTML = mstations.map(s => `<div class="row" data-id="${s.id}"><span class="id"><i></i>${esc(s.code)}</span><span><span class="nm">${esc(s.name)}${s.assumed ? ' (사이클 가정 30 s)' : ''}</span><span class="util"><u style="background:var(--busy)"></u><u style="background:var(--blocked)"></u></span></span><span class="pc"></span></div>`).join('') || '<p class="note">흐름에 연결된 설비가 없습니다</p>';
+  $('rows').innerHTML = mstations.map(s => `<div class="row" data-id="${s.id}"><span class="id"><i></i>${esc(s.code)}</span><span><span class="nm">${esc(s.name)}${s.assumed ? ' (가정)' : ''}</span><span class="util"><u style="background:var(--busy)"></u><u style="background:var(--blocked)"></u></span></span><span class="pc"></span></div>`).join('') || '<p class="note">흐름에 연결된 설비가 없습니다</p>';
   $('links').innerHTML = [...cellLinks, ...links].map(k => `<div><b style="font-family:var(--mono)">${esc(k.from.code)} → ${esc(k.to.code)}</b> <span style="color:var(--mute)">${k.kind === 'direct' ? '바로 넘김' : VIA[k.via]}${k.ratio < 1 ? ` · ${Math.round(k.ratio * 100)}%` : ''}</span></div>`).join('') || '';
   const rowEls = mstations.map(s => ({ s, el: $('rows').querySelector(`[data-id="${s.id}"]`) }));
   $('rows').addEventListener('click', e => { const r_ = e.target.closest('[data-id]'); if (!r_) return; const s = st.get(r_.dataset.id); stage.fit(new T.Box3().setFromObject(s.o).expandByScalar(1.5), 1.2); });
@@ -404,11 +403,11 @@
     let e = 0; for (const s of st.values()) if (s.src || s.cellIn) e = Math.max(e, walk(s, new Set()) + (s.cellIn ? (s.cellIn.len / s.cellIn.v + 240) : 10)); return e ? Math.round(e) : 0; })();
   function drawPanel() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0), ng = mstations.reduce((a, s) => a + s.ng, 0), wip = parts.filter(p => !p.ng && !stations.some(s => (s.fin && s.fin.parts.includes(p)) || (s.raw && s.raw.parts.includes(p)))).length;
     if (cells.length) $('cells').innerHTML = cells.map(c => { const on = [...Object.entries(c.eng.ROB.run).filter(([, r]) => r.on), ...Object.entries(c.eng.WK.run).filter(([, w]) => w.on)].length;
-      return `<div><b>${esc(c.name)}</b> <span style="color:var(--mute)">${c.rounds + 1}바퀴째 · 완성 ${c.made || 0}개 · ${on ? `움직이는 로봇·작업자 ${on}` : '대기'}</span></div>`; }).join('');
+      return `<div><b>${esc(c.name)}</b> <span style="color:var(--mute)">${c.rounds + 1}바퀴째 · 완성 ${c.made || 0}개 · ${on ? '가동' : '대기'}</span></div>`; }).join('');
     $('kOk').textContent = made; $('kEta').textContent = made ? '' : eta ? `첫 완성 예상 ${fmt(eta)} 무렵${speed < 30 && eta > 1200 ? ' · ×60으로 빨리 보기' : ''}` : ''; $('kNg').textContent = ng; $('kWip').textContent = wip; $('kUph').textContent = simT > 600 ? (made / simT * 3600).toFixed(1) : '–'; $('clock').textContent = fmt(simT);
     let top = null; for (const { s, el } of rowEls) { const T_ = s.busy + s.blocked + s.idle || 1, b = s.busy / T_, k = s.blocked / T_; const u = el.querySelectorAll('u'); u[0].style.width = b * 100 + '%'; u[1].style.width = k * 100 + '%';
       el.querySelector('.pc').textContent = Math.round(b * 100) + '%'; el.querySelector('i').style.background = `var(--${s.state === 'busy' ? 'busy' : s.state === 'blocked' ? 'blocked' : 'idle'})`; if (!top || b > top.b) top = { s, b }; }
-    if (top && simT > 120) { $('bnNow').textContent = `${top.s.name} · 가동 ${Math.round(top.b * 100)}%`; $('bnWhy').textContent = `흐르는 동안 가장 오래 일한 설비입니다. 이 설비 앞에 부품이 쌓이고, 뒤 설비는 기다립니다.${bn ? ` 카드 기준 병목은 ${bn.code}입니다.` : ''}`;
+    if (top && simT > 120) { $('bnNow').textContent = `${top.s.name} · 가동 ${Math.round(top.b * 100)}%`; $('bnWhy').textContent = bn ? `계산상 병목 ${bn.code}` : '';
       if (bnId !== top.s.id) { if (bnRing) bnRing.parent.remove(bnRing); bnRing = ringAt(top.s.o); bnId = top.s.id; } } }
 
   // view chips: 전체 · X-RAY (see parts inside closed machines)
@@ -427,7 +426,7 @@
   const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, carts: true }, read('one.sim.show') || {});
   const applyShow = () => { for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
     if (k) o.visible = SHOW[k]; o.traverse(x => { if (x.userData.cell) x.visible = SHOW.cells; }); } };
-  for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 노선', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'],
+  for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 경로', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'],
     ['mtags', '설비 이름표', '설비 이름과 상태 점'], ['otags', '객체 이름표', '이름표를 단 객체 (진공로 등)'], ['carts', '대차 수량', '대차에 실린 개수 표시']]) {
     const b = chip(txt, () => { SHOW[k] = !SHOW[k]; try { localStorage.setItem('one.sim.show', JSON.stringify(SHOW)); } catch (e) { /* not remembered */ } b.classList.toggle('on', SHOW[k]); applyShow(); }); b.classList.toggle('on', SHOW[k]); b.title = `${tip} 보이기 · 숨기기`; }
   applyShow();
@@ -444,7 +443,7 @@
       own position, turn and size (params.length / width), so the tag follows when the area is moved, turned or resized */
   const zoneLabelAt = m => { const p = m.transform.position, a = (m.transform.rotation?.[2] || 0) * Math.PI / 180, L = +m.params.length || 0, W = +m.params.width || 0;
     const lx = -L / 2 + 300, ly = m.params.labelSide === 'back' ? W / 2 - 700 : -W / 2 + 700; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
-  for (const m of fdoc.markings || []) if (m.params?.label) {
+  for (const m of fdoc.markings || []) if (m.params?.label && m.params.labelStyle !== 'floor') { // 바닥 글씨 is painted on the floor, not a tag
     const el = document.createElement('div'); el.className = 'tag zone'; el.textContent = m.params.label; mine.push(el); tags.appendChild(el);
     zoneTags.push({ el, p: SC.toS(zoneLabelAt(m)), k: m.kind === 'aisle' ? 'walks' : 'zones' }); }
   // 대차 적재 수량 (user 2026-12-19): each cart in a cart flow wears a tag counting what is on it, 1/32 … 32/32
@@ -462,7 +461,7 @@
   // clock: play / pause, speed
   const onKey = e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); $('play').click(); } };
   const live = links.length > 0 || cells.length > 0; let playing = NEXT.playing ?? live, speed = NEXT.speed ?? (cells.length ? 1 : 10); // a cell running its program is watched at real speed
-  if (live) { footer.style.display = ''; legend.hidden = false; legend.innerHTML = '<span><i class="st-busy"></i>가동</span><span><i class="st-idle"></i>대기</span><span><i class="st-blocked"></i>막힘 (출구가 비지 않음)</span>';
+  if (live) { footer.style.display = ''; legend.hidden = false; legend.innerHTML = '<span><i class="st-busy"></i>가동</span><span><i class="st-idle"></i>대기</span><span><i class="st-blocked"></i>막힘</span>';
     $('play').textContent = playing ? '❚❚' : '▶';
     $('speeds').innerHTML = [1, 2, 10, 30, 60].map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">×${v}</button>`).join('');
     $('speeds').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; speed = +b.dataset.v; $('speeds').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
@@ -503,7 +502,7 @@
   const H = 0.1;
   let ready = !cells.length, readyT = performance.now();
   const loop = () => { const now = performance.now(), real = Math.min(0.1, (now - last) / 1000); last = now;
-    if (!ready) { ready = cellsReady() || now - readyT > 60000; if (ready) { cells.forEach(cellStart); $('loading').hidden = true; } else { $('loading').hidden = false; $('loading').textContent = '셀의 로봇·설비 모델을 불러오는 중…'; } }
+    if (!ready) { ready = cellsReady() || now - readyT > 60000; if (ready) { cells.forEach(cellStart); $('loading').hidden = true; } else { $('loading').hidden = false; $('loading').textContent = '설비 모델을 불러오는 중…'; } }
     if (!ready) { /* the clock waits for the models */ }
     else if (seekTo != null) { const end = performance.now() + 150;   // a jump may take whole frames: the view need not be smooth while it runs
       while (simT + H / 2 < seekTo && performance.now() < end) step(H);
@@ -524,7 +523,7 @@
   const cartOf = id => Math.max(1, +(fdoc.machines.find(m => m.id === id)?.params?.cartLoad || 1));
   const graph = { name: fdoc.meta.name || '공장', pitch: 420,
     stations: [...stations.map(s => ({ id: s.id, name: s.name, code: s.code, kind: s.kind, ct: s.kind === 'mach' ? (machines.find(x => x.it.id === s.id)?.ctRaw ?? s.ct) : undefined, ok: s.kind === 'mach' ? s.ok : undefined, assumed: !!s.assumed, ...(s.kind === 'mach' ? condG(s.id) : {}) })),
-      ...cellLinks.map(k => { const mc = machines.find(x => x.it.id === k.cell.id); return { id: k.cell.id, name: mc ? `${mc.code} ${mc.name}` : '셀', code: k.from.code, kind: 'cell', ct: mc?.ctRaw || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct, ...condG(k.cell.id) }; }),
+      ...cellLinks.map(k => { const mc = machines.find(x => x.it.id === k.cell.id); return { id: k.cell.id, name: mc ? `${mc.code} ${mc.name}` : '설비', code: k.from.code, kind: 'cell', ct: mc?.ctRaw || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct, ...condG(k.cell.id) }; }),
       // a cell that hands its parts to a carrier (no conveyor of its own out): a station like the others, fed from its own raw material
       ...[...new Map(links.filter(k => k.from.kind === 'cell' && !cellLinks.some(c => c.cell.id === k.from.id)).map(k => [k.from.id, k.from])).values()].map(c => { const mc = machines.find(x => x.it.id === c.id);
         return { id: c.id, name: c.name, code: c.code, kind: 'cell', ct: mc?.ctRaw || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct, ...condG(c.id) }; })],
@@ -541,26 +540,26 @@
       stage.world.remove(root); for (const g of [bnRing, bn0]) if (g && g.parent) g.parent.remove(g); stage.overlay.remove(slab);
       for (const el of mine) el.remove(); } };
   document.dispatchEvent(new Event('one-sim-ready'));
-  /* 저장 목록: 고르면 ?sim=<id>로 열려 바로 재생합니다. 이름 바꾸기(✎)와 지우기(×)도 여기서 합니다. */
+  /* 시뮬레이션 목록: 고르면 ?sim=<id>로 열려 바로 재생합니다. 이름 바꾸기(✎)와 지우기(×)도 여기서 합니다. */
   function pickList(note) {
     const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
-    document.querySelector('.crumb').textContent = '저장한 시뮬레이션'; $('modes').hidden = true;
+    document.querySelector('.crumb').textContent = '시뮬레이션'; $('modes').hidden = true;
     const lg = document.querySelector('.legend'); if (lg) lg.hidden = true; const ft = document.querySelector('footer'); if (ft) ft.style.display = 'none';
     const box = $('loading'); box.hidden = false; box.classList.add('picker'); document.querySelector('main').classList.add('picking');   // the results panel waits for a run
     const hi = qs.get('new'), fmtD = s => { const d = new Date(s); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     const draw = () => { const l = SV.list();
-      box.innerHTML = `<div class="pick"><h2>저장한 시뮬레이션 <small>${l.length}개 · 이 브라우저에 저장</small></h2>
+      box.innerHTML = `<div class="pick"><h2>시뮬레이션 <small>${l.length}개 · 이 브라우저에 저장</small></h2>
         ${note ? `<p class="pnote">${esc(note)}</p>` : ''}
-        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 저장본을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
-          : `<p class="pnote">아직 저장한 시뮬레이션이 없습니다.<br>ONE BUILDER의 Factory Builder에서 공장을 꾸민 뒤 <b>▶ 시뮬레이션 저장</b>을 누르면 여기에 나옵니다.</p>`}
+        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 시뮬레이션을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
+          : `<p class="pnote">아직 시뮬레이션이 없습니다.<br>ONE BUILDER의 Factory Builder에서 공장을 꾸민 뒤 <b>▶ 시뮬레이션 저장</b>을 누르면 여기에 나옵니다.</p>`}
         <div class="pacts"><a class="btn" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a></div></div>`; };
     box.onclick = e => { const b = e.target.closest('[data-a]'), li = b && b.closest('li'); if (!li) return; const id = li.dataset.id, m = SV.list().find(x => x.id === id); if (!m) return;
       if (b.dataset.a === 'play') location.href = '/sim?sim=' + encodeURIComponent(id);
-      else if (b.dataset.a === 'ren') { const n = prompt('저장본 이름', m.name); if (n && n.trim()) { SV.rename(id, n); draw(); } }
-      else if (b.dataset.a === 'del' && confirm(`「${m.name}」 저장본을 지울까요? 되돌릴 수 없습니다. (ONE BUILDER의 공장은 그대로입니다)`)) { SV.remove(id); draw(); } };
+      else if (b.dataset.a === 'ren') { const n = prompt('시뮬레이션 이름', m.name); if (n && n.trim()) { SV.rename(id, n); draw(); } }
+      else if (b.dataset.a === 'del' && confirm(`「${m.name}」 시뮬레이션을 지울까요? 되돌릴 수 없습니다. (ONE BUILDER의 공장은 그대로입니다)`)) { SV.remove(id); draw(); } };
     draw();
   }
   // header: back to the list from a running simulation
-  function listBtn() { if (document.getElementById('bList')) return; const a = document.createElement('a'); a.id = 'bList'; a.className = 'back'; a.href = '/sim'; a.textContent = '저장 목록';
-    a.title = '저장한 시뮬레이션 목록에서 다른 것을 고릅니다'; document.querySelector('.crumb').after(a); }
+  function listBtn() { if (document.getElementById('bList')) return; const a = document.createElement('a'); a.id = 'bList'; a.className = 'back'; a.href = '/sim'; a.textContent = '시뮬레이션 목록';
+    a.title = '시뮬레이션 목록에서 다른 것을 고릅니다'; document.querySelector('.crumb').after(a); }
 })();

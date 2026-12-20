@@ -31,7 +31,7 @@
     function stepAuto(dt) { const steps = ED.machine.doc.sequence.steps; if (!AUTO.on || !steps.length) return;
       for (let g = 0; g < 12; g++) { const st = steps[AUTO.i]; if (!st) { AUTO.i = 0; continue; }
         if (AUTO.phase === 'wait') { if (!st.wait.every(w => cmp(RUN.tags[w.tag], w.op || '==', w.value))) { AUTO.waited += dt;
-            if (/^워크 빠짐/.test(st.name || '') && AUTO.waited > 4 && !AUTO.warned) { AUTO.warned = true; log('워크가 컨베이어 끝(출구)에 섰습니다. 공장에서는 다음 설비가 가져갑니다 · ↺ 워크로 다시 투입하세요'); }
+            if (/^워크 빠짐/.test(st.name || '') && AUTO.waited > 4 && !AUTO.warned) { AUTO.warned = true; log('워크가 컨베이어 끝(배출)에 섰습니다. 공장에서는 다음 설비가 가져갑니다 · ↺ 워크로 다시 투입하세요'); }
             if (AUTO.waited > 20 && !AUTO.warned) { AUTO.warned = true; log(`${st.name}: 20초째 조건을 기다립니다 (${st.wait.map(w => `${w.tag} ${valTxt(w.tag, w.value)}`).join(', ')})`); } return; }
           for (const x of st.set) RUN.tags[x.tag] = x.value; log(`▶ ${st.name}`); AUTO.phase = 'delay'; AUTO.t = 0; AUTO.waited = 0; AUTO.warned = false; }
         AUTO.t += dt; dt = 0; if (AUTO.t < (st.delay || 0)) return;
