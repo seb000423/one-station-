@@ -240,9 +240,9 @@
       inner([x0, RY[1]], [dx, RY[1]], `${name} 벽`); const back = inner([dx + DOOR, RY[1]], [x1, RY[1]], `${name} 벽`); inner([x1, RY[0]], [x1, RY[1]], `${name} 벽`);
       X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } }); }
     // 보행로: a 2.4 m walkway painted between the office row and the cells (the room doors open onto it), from the raw-material
-    // area on the left to the lobby; walking lines with direction arrows, like the 통로선 of the palette
+    // area on the left to the lobby; a green floor with pedestrian marks (통로선 with 통로 표기 = 보행로)
     const WALK = [15500, 100000, 13300, 2400];
-    X('add_marking', { kind: 'aisle', name: '보행로 (사무동 앞)', polyline: [[WALK[0], WALK[2]], [WALK[1], WALK[2]]], params: { variant: 'aisle', length: WALK[1] - WALK[0], width: WALK[3] } });
+    X('add_marking', { kind: 'aisle', name: '보행로 (사무동 앞)', polyline: [[WALK[0], WALK[2]], [WALK[1], WALK[2]]], params: { variant: 'aisle', style: 'walk', label: '보행로', length: WALK[1] - WALK[0], width: WALK[3] } });
     return e.doc;
   }
   /** 예시 공정 B (user 2026-12-20): 예시 공정 A with the manual paste station replaced by the automatic paste cells. */

@@ -21,6 +21,7 @@
     rubber: { color: '#151517', metalness: 0, roughness: 0.9 },
     glass: { color: '#a9bcc4', metalness: 0, roughness: 0.15, transparent: true, opacity: 0.22, depthWrite: false },
     mark: { color: '#c9a24a', metalness: 0, roughness: 0.9 },
+    walkg: { color: '#03200f', metalness: 0, roughness: 0.95 },
     markw: { color: '#d8d3c6', metalness: 0, roughness: 0.9 },
     work: { color: '#c8b48a', metalness: 0.2, roughness: 0.5 },
     wood: { color: '#a8865a', metalness: 0, roughness: 0.85 },
@@ -85,7 +86,7 @@
   /* 1. building */
   fdef('floor-slab', { name: '바닥 슬래브', group: 'building', grade: 1, kind: { cmd: 'slab' }, why: '모든 배치와 이동 경로가 놓이는 기준면' });
   fdef('floor-marking', { name: '바닥 마킹 (통로·안전구역·보관구역)', group: 'building', grade: 1, kind: { cmd: 'add_marking' }, why: '통로·구역 표시',
-    params: { variant: 'aisle', length: 8000, width: 3000 }, fields: [sel('variant', '종류', [['aisle', '통로선'], ['zone', '보관 구역'], ['safety', '안전 구역']]), num('length', '길이'), num('width', '폭')] });
+    params: { variant: 'aisle', style: 'lane', length: 8000, width: 3000 }, fields: [sel('variant', '종류', [['aisle', '통로선'], ['zone', '보관 구역'], ['safety', '안전 구역']]), sel('style', '통로 표기', [['lane', '주행 통로 (진행 화살표)'], ['walk', '보행로 (녹색 바닥 · 보행자 표시)']]), num('length', '길이'), num('width', '폭')] });
   fdef('outer-wall', { name: '외벽', group: 'building', grade: 1, kind: { cmd: 'draw_wall' }, why: '공장 경계이자 이동 경로상의 장애물', params: { length: 6000 }, fields: [num('length', '길이')] });
   fdef('partition', { name: '내벽·파티션', group: 'building', grade: 1, kind: { cmd: 'add_block', type: 'partition' }, why: '생산·창고·사무 구역을 나눔',
     params: { length: 4000, h: 3000, variant: 'glass' }, fields: [num('length', '길이'), num('h', '높이'), sel('variant', '형식', [['glass', '유리 상부'], ['panel', '패널'], ['mesh', '메시']])],
@@ -290,7 +291,14 @@
     storage: (kind, p) => { if (kind === 'floor') { const g = new T.Group(), w = mm(p.w || 4000), d = mm(p.d || 3000); frameRect(g, 'mark', w, d, 0.08); for (let i = 0; i < Math.floor(w / 1.4); i++) { const c = F.container.build({ variant: 'pallet', stack: 1 }); c.position.set(-w / 2 + 0.8 + i * 1.4, 0, 0); g.add(c); } return g; } return rack(p); },
     mover: (kind, p) => kind === 'worker' ? (() => { const g = new T.Group(); person(g); return g; })() : kind === 'forklift' ? forklift() : amr(p.variant),
     marking: (kind, p) => { const g = new T.Group(), L = mm(p.length || 8000), W = mm(p.width || 3000);
-      if (kind === 'aisle') { flatRect(g, 'mark', L, 0.1, 0.004, 0, -W / 2); flatRect(g, 'mark', L, 0.1, 0.004, 0, W / 2); for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 3) { const a = new T.Mesh(new T.ConeGeometry(0.2, 0.5, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), mat('markw')); a.scale.y = 0.02; a.position.set(x, 0.004, 0); g.add(a); } }
+      /* 보행로 (style 'walk', user 2026-12-20): people walk both ways, so no direction arrows; a green painted floor between
+         yellow edge lines with a pedestrian mark every 6 m, the way a plant floor marks its walkways */
+      if (kind === 'aisle' && p.style === 'walk') { flatRect(g, 'walkg', L, W, 0.003); flatRect(g, 'mark', L, 0.1, 0.005, 0, -W / 2 + 0.05); flatRect(g, 'mark', L, 0.1, 0.005, 0, W / 2 - 0.05);
+        const n = Math.max(1, Math.round(L / 6)), k = Math.min(1, W / 2.4), ped = x => { const s = new T.Group(), part = (w, d, px, pz, rot = 0) => { const m = flatRect(s, 'markw', w * k, d * k, 0.005, px * k, pz * k); m.rotation.y = rot; };
+          const head = new T.Mesh(new T.CircleGeometry(0.13 * k, 24).rotateX(-Math.PI / 2), mat('markw')); head.position.set(0, 0.005, -0.62 * k); s.add(head);
+          part(0.26, 0.5, 0, -0.2); part(0.1, 0.46, -0.24, -0.2, -0.5); part(0.1, 0.46, 0.24, -0.2, 0.5); part(0.11, 0.55, -0.13, 0.3, -0.3); part(0.11, 0.55, 0.13, 0.3, 0.3); s.position.x = x; g.add(s); };
+        for (let i = 0; i < n; i++) ped(-L / 2 + (i + 0.5) * L / n); }
+      else if (kind === 'aisle') { flatRect(g, 'mark', L, 0.1, 0.004, 0, -W / 2); flatRect(g, 'mark', L, 0.1, 0.004, 0, W / 2); for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 3) { const a = new T.Mesh(new T.ConeGeometry(0.2, 0.5, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), mat('markw')); a.scale.y = 0.02; a.position.set(x, 0.004, 0); g.add(a); } }
       else { frameRect(g, kind === 'safety' ? 'accent' : p.line === 'yellow' ? 'mark' : 'markw', L, W, p.line === 'yellow' ? 0.15 : 0.1, 0.004); if (kind === 'safety') for (let x = -L / 2 + 0.3; x < L / 2; x += 0.6) { const s = flatRect(g, 'accent', 0.1, 0.4, 0.005, x, -W / 2 + 0.3); s.rotation.y = 0.6; } }
       return g; },
     roof: (p, w, d, eave) => { const g = new T.Group(); if (p.type === 'flat') { bx(g, 'body', w, 0.3, d, 0, eave); return g; }
