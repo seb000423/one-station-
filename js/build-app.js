@@ -1811,7 +1811,12 @@
     for (const w of ways) { const P = w.pts, n = P.length, off = [];
       for (let k = 0; k < n - 1; k++) { const e = w.edge[k], d = [P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]], L = Math.hypot(d[0], d[1]) || 1; let o = 0;
         if (e) o = lane.get(w.i) * LANE * (e.flip ? -1 : 1);
-        off.push({ d: [d[0] / L, d[1] / L], o: [-d[1] / L * o, d[0] / L * o] }); }
+        off.push({ d: [d[0] / L, d[1] / L], o: [-d[1] / L * o, d[0] / L * o], on: !!e }); }
+      /* a stretch off the routes (from the machine to the route, or past the route's end) that runs straight on from a
+         stretch in its lane stays in that lane: else the line slid sideways along it, from the lane back to the middle
+         (user 2026-12-20: a long tail past the end of the main aisle looked crooked) */
+      for (let pass = 0; pass < 2; pass++) for (let k = pass ? n - 2 : 0; pass ? k >= 0 : k < n - 1; k += pass ? -1 : 1) { const c = off[k], nb = off[k + (pass ? 1 : -1)];
+        if (!c.on && nb && nb.on && Math.abs(c.d[0] * nb.d[1] - c.d[1] * nb.d[0]) < 0.02) { c.o = nb.o.slice(); c.on = true; } }
       w.line = P.map((q, k) => { if (k === 0) return [q[0] + off[0].o[0], q[1] + off[0].o[1]]; if (k === n - 1) return [q[0] + off[k - 1].o[0], q[1] + off[k - 1].o[1]];
         const a = off[k - 1], b = off[k], cr = a.d[0] * b.d[1] - a.d[1] * b.d[0], p1 = [q[0] + a.o[0], q[1] + a.o[1]], p2 = [q[0] + b.o[0], q[1] + b.o[1]];
         if (Math.abs(cr) < 1e-6) return [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2]; const t = ((p2[0] - p1[0]) * b.d[1] - (p2[1] - p1[1]) * b.d[0]) / cr; return [p1[0] + a.d[0] * t, p1[1] + a.d[1] * t]; })

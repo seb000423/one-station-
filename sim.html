@@ -241,7 +241,7 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
         <span class="vs">vs</span>
         <span class="sw" style="background:#b08a1a"></span><select id="svB" aria-label="B안으로 비교할 저장본"></select>
         <span class="gap"></span>
-        <label>목표 <input type="number" id="target" min="0" step="100" placeholder="없음" title="하루 계획 수량. 넣으면 원자재가 이 속도로만 들어가고 달성 여부가 나옵니다. 비우면 낼 수 있는 만큼 냅니다."> 개/일</label>
+        <label>목표 (개/일) <input type="number" id="target" min="0" step="100" placeholder="없음" title="하루 계획 수량. 넣으면 원자재가 이 속도로만 들어가고 달성 여부가 나옵니다. 비우면 낼 수 있는 만큼 냅니다."></label>
         <label>측정 <select id="shift"><option value="8">8시간</option><option value="16">16시간</option><option value="48">2일</option><option value="120">5일</option><option value="240">10일</option></select></label>
         <label>반복 <select id="reps"><option value="3">3회</option><option value="5" selected>5회</option><option value="10">10회</option></select></label>
         <button class="btn pri" id="runCmp">비교 실행</button>
@@ -250,13 +250,12 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
         <div class="hero" id="hero"></div>
         <div class="grid2">
           <div class="card"><h3>지표</h3><table class="kt" id="kt"></table></div>
-          <div class="card"><h3>공정 가동률 <small>가동 · 막힘 · 고장</small></h3><div class="ub" id="ub"></div></div>
+          <div class="card"><h3>공정 가동률 <small>(%)</small></h3><div class="ub" id="ub"></div></div>
         </div>
       </div>
       <details class="fold" id="condFold"><summary>조건 바꿔 보기 <small>저장본의 값 위에 이 비교에서만 덮어씁니다</small></summary><div class="grid2" id="scnForms"></div></details>
-      <details class="fold" id="whyFold"><summary>계산 근거 <small>시드별 결과 · 손계산 · 측정 방법</small></summary>
-        <div class="grid2"><div class="card"><h3>시드별 시간당 생산</h3><div id="seedChart"></div></div><div class="card"><h3>손계산과 병목</h3><div class="hand" id="hand"></div></div></div>
-        <p class="note" id="ktNote"></p></details>
+      <details class="fold" id="whyFold"><summary>계산 근거 <small>반복별 결과 · 손계산</small></summary>
+        <div class="grid2"><div class="card"><h3>반복별 하루 생산량 <small>(개/일)</small></h3><div id="seedChart"></div></div><div class="card"><h3>손계산과 병목</h3><div class="hand" id="hand"></div></div></div></details>
     </div></div>
     <div class="page" id="pg-opt" hidden><div class="wrap">
       <div><h1>최적화 (유전 알고리즘)</h1><p class="lead">설비 사이클 단축과 앞 대기 자리 조합을 찾습니다. 점수 = 시간당 생산 − 투자 비용(시간당 생산으로 환산)입니다. 세대마다 후보 전체를 시뮬레이션하고, 가장 좋은 안이 어떻게 좋아지는지 보여 줍니다.</p></div>
