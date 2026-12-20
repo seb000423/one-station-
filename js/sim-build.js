@@ -39,10 +39,14 @@
   /* cells with their own program (Machine Builder: robot / 작업자 programs, 동작 순서): run here exactly as in 동작 시험 —
      the machine's own objects in its frame (js/one-run.js engine), placed where the cell stands. Its split objects in the
      factory are not built a second time. The cell runs its own works round after round (it is not a station of the flow). */
+  /* no people in the simulation (user 2026-12-20): the figures of 작업자 (a machine's operators, a worker placed in the factory,
+     the person standing at a library machine) are not shown; their programs still run, so the parts they carry move on
+     their own along the same way */
+  const noPeople = o => o.traverse(x => { if (x.name === 'operator' || x.name === 'person') x.visible = false; });
   const progDoc = it => { if (it.path !== 'machines' || !it.local) return null; const d = SC.localDoc(it.local); return d && d.programs?.length && d.sequence?.steps?.length ? d : null; };
   const progIds = new Set(items.filter(progDoc).map(it => it.id));
   for (const it of items) { if (it.path === 'blocks' && progIds.has(it.item.parent ?? it.item.params?.cell)) continue;
-    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } root.add(o); objs.set(it.id, { o, it }); }
+    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o); root.add(o); objs.set(it.id, { o, it }); }
 
   // floor: the plant area edged by a painted yellow safety line (100 mm) on the concrete, the stage grid underneath
   const r = SC.slabRect(fdoc), w = (r.x1 - r.x0) / 1000, d = (r.y1 - r.y0) / 1000, c = SC.toS([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0]);
@@ -61,8 +65,10 @@
     let card = {}, name = x.name;
     if (it.local) { const doc = SC.localDoc(it.local); card = doc?.card || {}; name = name || lib[it.local.id]?.name; }
     else if (def) { card = { cycle_time: x.params?.cycle_time ?? def.params.cycle_time, ok_rate: x.params?.ok_rate ?? def.params.ok_rate }; name = name || def.name; }
-    const ct = ov.cycle_time ?? card.cycle_time ?? null, ok = ov.ok_rate ?? card.ok_rate ?? 1;
-    return { it, code: x.tagPrefix.split('.').pop(), name: name || '설비', ct, ok, uph: ct ? 3600 / ct * ok : null };
+    const ctRaw = ov.cycle_time ?? card.cycle_time ?? null, ok = ov.ok_rate ?? card.ok_rate ?? 1, cond = SC.condOf(it);
+    // the 3D run moves single parts: machines side by side / people at once share the work (cycle ÷ how many)
+    const ct = ctRaw && cond.mode !== 'batch' ? ctRaw / cond.parallel : ctRaw;
+    return { it, code: x.tagPrefix.split('.').pop(), name: name || '설비', ct, ctRaw, ok, cond, uph: cond.perDay ? cond.perDay / 24 * ok : ct ? 3600 / ct * ok : null };
   });
   const rated = machines.filter(x => x.uph), bn = rated.length ? rated.reduce((a, b) => (b.uph < a.uph ? b : a)) : null;
   // the bottleneck: its cell outline on the floor in glowing amber (a thick frame just outside the cell's footprint)
@@ -88,7 +94,7 @@
     if (mir) { for (const n of doc.nodes) { n.transform.position[1] = -n.transform.position[1]; n.transform.rotation[2] = -(n.transform.rotation[2] || 0); if (Array.isArray(n.params?.nest)) n.params.nest[1] = -n.params.nest[1];
         const cv = n.params?.convey; if (cv && +n.params.d > +n.params.w) cv.dir = -(cv.dir || 1); } // a rail running along Y now carries the other way
       for (const pr of doc.programs || []) for (const pt of pr.points || []) if (Array.isArray(pt.tcp)) pt.tcp[1] = -pt.tcp[1]; }
-    for (const n of doc.nodes) { let ob; try { ob = L.buildBlock(n.blockType, n.params); } catch (e) { continue; } if (mir && n.params?.kind !== 'robot') ob.scale.z *= -1; SC.placeObj(ob, n.transform.position, n.transform.rotation[2]); ob.userData.node = n; g.add(ob); map.set(n.id, { obj: ob }); }
+    for (const n of doc.nodes) { let ob; try { ob = L.buildBlock(n.blockType, n.params); } catch (e) { continue; } if (mir && n.params?.kind !== 'robot') ob.scale.z *= -1; SC.placeObj(ob, n.transform.position, n.transform.rotation[2]); ob.userData.node = n; noPeople(ob); g.add(ob); map.set(n.id, { obj: ob }); }
     const c = { id, it, g, doc, map, name: it.item.name || doc.meta.name, rounds: 0, wait: 0 };
     c.eng = window.OneRun.create({ doc: () => doc, objs: () => map, nodeDef, nodeCode: n => n.params.tag || '', placeObj: SC.placeObj, ov: g, rng, hits: false,
       log: txt => { if (/제품 단계: 레이저 각인/.test(txt)) c.made = (c.made || 0) + 1; } });
@@ -201,7 +207,7 @@
     const own = movers.find(x => x.item.kind === kind && !usedMover.has(x.id) && pathOf(x) && Math.hypot(pathOf(x).points[0][0] - k.pick[0], pathOf(x).points[0][1] - k.pick[1]) < 1500);
     const mv = own || movers.find(x => x.item.kind === kind && !usedMover.has(x.id) && !pathOf(x));
     let g, p; if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; }
-    else { g = L.special.mover(kind, { variant: 'amr' }); root.add(g); p = k.pick.slice(); }
+    else { g = L.special.mover(kind, { variant: 'amr' }); noPeople(g); root.add(g); p = k.pick.slice(); }
     k.car = { kind, g, p, yaw: Math.atan2(od[1], od[0]) * 180 / Math.PI, state: mv ? 'back' : 'idle', part: null, speed: kind === 'worker' ? 1000 : kind === 'forklift' ? 1500 : 1200, lift: kind === 'worker' ? 1000 : kind === 'forklift' ? 150 : 400, reach: kind === 'forklift' ? 1200 : kind === 'worker' ? 350 : 0 };
     placeCar(k.car);
     // 대차 운반: the machine the flow leaves says how many parts fill a cart (params.cartLoad) — then a lift AMR moves carts
@@ -499,13 +505,20 @@
   stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
   /* the line as plain data for scenario compare / optimisation (js/sim-lab.js, engine buildFactoryLine): the same
      machines, storages and flows this run animates, with the conveyor lengths and carrier drives measured here */
+  /* 공정 조건 (the machine's card: 처리 방식, 동시 처리 수, 배치 수용량 · 시간) and the cart load of a carrier flow go along, so
+     compare runs the furnace as a furnace and an AMR as a cart a trip */
+  const condG = id => { const c = machines.find(x => x.it.id === id)?.cond; return c ? { mode: c.mode, parallel: c.parallel, ...(c.mode === 'batch' && c.batch_size && c.batch_time ? { batch: { size: c.batch_size, time: c.batch_time, full: c.batch_full } } : {}) } : {}; };
+  const cartOf = id => Math.max(1, +(fdoc.machines.find(m => m.id === id)?.params?.cartLoad || 1));
   const graph = { name: fdoc.meta.name || '공장', pitch: 420,
-    stations: [...stations.map(s => ({ id: s.id, name: s.name, code: s.code, kind: s.kind, ct: s.kind === 'mach' ? s.ct : undefined, ok: s.kind === 'mach' ? s.ok : undefined, assumed: !!s.assumed })),
-      ...cellLinks.map(k => { const mc = machines.find(x => x.it.id === k.cell.id); return { id: k.cell.id, name: mc ? `${mc.code} ${mc.name}` : '셀', code: k.from.code, kind: 'cell', ct: mc?.ct || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct }; })],
+    stations: [...stations.map(s => ({ id: s.id, name: s.name, code: s.code, kind: s.kind, ct: s.kind === 'mach' ? (machines.find(x => x.it.id === s.id)?.ctRaw ?? s.ct) : undefined, ok: s.kind === 'mach' ? s.ok : undefined, assumed: !!s.assumed, ...(s.kind === 'mach' ? condG(s.id) : {}) })),
+      ...cellLinks.map(k => { const mc = machines.find(x => x.it.id === k.cell.id); return { id: k.cell.id, name: mc ? `${mc.code} ${mc.name}` : '셀', code: k.from.code, kind: 'cell', ct: mc?.ctRaw || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct, ...condG(k.cell.id) }; }),
+      // a cell that hands its parts to a carrier (no conveyor of its own out): a station like the others, fed from its own raw material
+      ...[...new Map(links.filter(k => k.from.kind === 'cell' && !cellLinks.some(c => c.cell.id === k.from.id)).map(k => [k.from.id, k.from])).values()].map(c => { const mc = machines.find(x => x.it.id === c.id);
+        return { id: c.id, name: c.name, code: c.code, kind: 'cell', ct: mc?.ctRaw || DEF_CT, ok: mc ? mc.ok : 1, assumed: !mc?.ct, ...condG(c.id) }; })],
     links: [...cellLinks.map(k => ({ from: k.cell.id, to: k.to.id, kind: 'conv', len: k.len || 1000, speed: k.v || 300, ratio: 1 })),
       ...links.map(k => k.kind === 'direct' ? { from: k.from.id, to: k.to.id, kind: 'direct', len: 0, speed: 1, ratio: k.ratio }
         : k.kind === 'conv' ? { from: k.from.id, to: k.to.id, kind: 'conv', len: k.len, speed: k.v, ratio: k.ratio }
-        : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: 4 })] };
+        : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: k.via === 'amr' && cartOf(k.from.id) > 1 ? 60 : 4, load: k.via === 'amr' ? cartOf(k.from.id) : 1, count: 1 })] };
   window.ONE_SIMB = { st, links, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },

@@ -191,7 +191,9 @@
        flows one fills at the source while the other is emptied at the next machine; eight in all */
     const CART_LOAD = 32;
     const ST = {}, station = (id, x, y, yaw, no, name, params) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw, ...(params ? { params } : {}) }); explode(e, m); if (no <= 4) ST[id] = m; return m; }; // ST = the process machines 1–4 (a copy keeps its own code)
-    for (const [name, x0, x1, ms, no] of cells) { zone(name, x0, 16000, x1, ms === 'plant-assembly' ? 35000 : 33500, ms ? 'back' : null); // a 감마 조립 area takes in its carts behind it
+    // the two 감마 조립 areas stop short of each other: the walkway between the lines runs there (ZX = the area's own x range)
+    const ZX = { '1. 감마 조립': [80000, 89900], '1-2. 감마 조립': [91600, 100400] };
+    for (const [name, x0, x1, ms, no] of cells) { zone(name, ...[(ZX[name] || [x0])[0], 16000, (ZX[name] || [0, x1])[1]], ms === 'plant-assembly' ? 35000 : 33500, ms ? 'back' : null); // a 감마 조립 area takes in its carts behind it
       // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
       // its outlet at the front of the cell
       /* the two 감마 조립 lines face each other (user 2026-12-19, as in the plant): 1 as it is, 1-2 built as its mirror image —
@@ -209,12 +211,20 @@
        and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
        (y 34.5 m) and along it to 4's inlet at the far left */
     zone(PASTE.name, 100500, 26000, 132000, 33300, 'back'); station(PASTE.id, 116000, 29300, 0, 2, PASTE.name, { cartLoad: CART_LOAD });
-    X('set_card', { id: ST[PASTE.id], card: { cycle_time: PASTE.ct } }); // 수동 도포 30 s a part (the user's process figures); 자동: 146 s a cell / 4 cells
+    /* 공정 조건 (user 2026-12-20, the figures the simulation compares with): 조립 20 s a part; 수동 도포 30 s a part a person, two people
+       at once (the number of people is an assumption); 자동 도포 146 s a cell (the recorded cycle), four cells; 검사 30 s a part.
+       cycle_time stays the time a part for the 3D run, which moves single parts. */
+    X('set_card', { id: ST[PASTE.id], card: opt.autoPaste ? { cycle_time: 146, mode: 'piece', parallel: 4 } : { cycle_time: 30, mode: 'manual', parallel: 2 } });
+    for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('set_card', { id: m.id, card: { cycle_time: 20 } });
+    X('set_card', { id: ST['plant-inspection'], card: { cycle_time: 30 } });
     // no separate cart waiting area (user 2026-12-19): the carts wait at the end of each 감마 조립 line, two a line
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입', { cartLoad: CART_LOAD });
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
     // (장입 수량 320 = 10 carts × 32, from the user's process figures)
     X('set_card', { id: ST['plant-brazing'], card: { cycle_time: Math.round(5400 / 320) } });
+    // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, two furnaces in use (the user's process figures; the
+    // station shows four, the number in use is a value to change)
+    X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 2 } });
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
       .forEach((b, i) => { X('rename', { id: b.id, name: `브레이징 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true });
@@ -241,7 +251,18 @@
       X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } }); }
     // 보행로: a 2.4 m walkway painted between the office row and the cells (the room doors open onto it), from the raw-material
     // area on the left to the lobby; a green floor with pedestrian marks (통로선 with 통로 표기 = 보행로)
-    const WALK = [15500, 100000, 13300, 2400];
+    const WALK = [15500, 106750, 13300, 2400];
+    /* 설비 사이 보행로 (user 2026-12-20): the front walkway alone left no marked way to the machines. Branches off it, each in
+       floor that is free of machines, carts and AMR routes (none crosses a route):
+       · left, between 자재 보관 and 4 감마 검사 (x 16.5 m), up to the main aisle;
+       · between the two 감마 조립 lines (x 90.75 m), where their work tables face each other;
+       · from the lobby side (x 106 m) up to the front of 2 도포, then along its front (y 25 m). */
+    const walk = (name, a, b, width) => { const up = a[0] === b[0], id = X('add_marking', { kind: 'aisle', name, polyline: [a, b], params: { variant: 'aisle', style: 'walk', length: Math.hypot(b[0] - a[0], b[1] - a[1]), width, ...(up ? { pedTurn: -90 } : {}) } }); if (up) X('move', { id, yaw: 90 }); };
+    const WY = WALK[2] + WALK[3] / 2; // the front walkway's far edge: the branches start there
+    walk('보행로 (자재 · 검사 사이)', [16500, WY], [16500, 35000], 1500);
+    walk('보행로 (감마 조립 라인 사이)', [90750, WY], [90750, 33300], 1200);
+    walk('보행로 (로비 · 도포)', [106000, WY], [106000, 25750], 1500);
+    walk('보행로 (도포 앞)', [106750, 25000], [131500, 25000], 1500);
     X('add_marking', { kind: 'aisle', name: '보행로 (사무동 앞)', polyline: [[WALK[0], WALK[2]], [WALK[1], WALK[2]]], params: { variant: 'aisle', style: 'walk', label: '보행로', length: WALK[1] - WALK[0], width: WALK[3] } });
     return e.doc;
   }

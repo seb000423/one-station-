@@ -207,12 +207,13 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
       </section>
     </aside>
     <div class="page" id="pg-cmp" hidden><div class="wrap">
-      <div><h1>시나리오 비교</h1><p class="lead">Factory Builder에서 그린 공장으로 두 안을 같은 난수 시드로 여러 번 돌려 평균과 95% 신뢰구간을 냅니다. 같은 시드를 쓰므로 차이는 조건을 바꾼 효과만 남고, 판정은 시드별 차이로 합니다. 설비마다 사이클·양품률·앞 대기 자리를 바꿔 볼 수 있고, 손계산 상한(가장 느린 공정)도 함께 봅니다.</p></div>
+      <div><h1>시나리오 비교</h1><p class="lead">Factory Builder에서 그린 공장으로 두 안을 같은 난수 시드로 여러 번 돌려 평균과 95% 신뢰구간을 냅니다. 같은 시드를 쓰므로 차이는 조건을 바꾼 효과만 남고, 판정은 시드별 차이로 합니다. 설비마다 공정 조건(사이클·인원·배치 수용량과 시간·대수)과 양품률·앞 대기 자리를, 운반마다 대수와 적재 수량을 바꿔 볼 수 있고, 손계산 상한(가장 느린 공정)도 함께 봅니다. 진공로처럼 한 번에 몇 시간씩 도는 설비가 있으면 측정을 일 단위로 고르세요.</p></div>
       <div class="card"><div class="bar"><span class="busy">B안 예시</span><div class="presets" id="presets"></div></div></div>
       <div class="grid2" id="scnForms"></div>
       <div class="card"><div class="bar">
         <span>반복</span><select id="reps"><option value="3">3회</option><option value="5" selected>5회</option><option value="10">10회</option></select>
-        <span>측정</span><select id="shift"><option value="8">8시간 (워밍업 1시간 제외)</option><option value="16">16시간</option></select>
+        <span>목표 생산량</span><input type="number" id="target" min="0" step="100" placeholder="제한 없음" style="width:96px" title="하루 계획 수량. 넣으면 라인의 원자재가 이 속도로만 들어가고(더 만들 수 있어도 계획만큼만), 결과에 달성 여부가 나옵니다. 비우면 낼 수 있는 만큼 냅니다."><span style="color:var(--mute)">개/일</span>
+        <span>측정</span><select id="shift"><option value="8">8시간 (워밍업 1시간 제외)</option><option value="16">16시간</option><option value="48">2일 (첫 1일 제외)</option><option value="120">5일 (첫 1일 제외)</option><option value="240">10일 (첫 2일 제외)</option></select>
         <button class="btn pri" id="runCmp">비교 실행</button><span class="busy" id="cmpBusy"></span>
       </div></div>
       <div id="cmpOut" hidden style="display:grid;gap:16px">

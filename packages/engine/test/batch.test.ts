@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { LineSim, simulateLine, type LineModel } from '../src/line';
+import { buildFactoryLine, factoryCapacity, DAY, type FactoryGraph } from '../src/factory-line';
+
+const C = (v: number) => ({ kind: 'const' as const, v });
+
+describe('batch node (a furnace, a cart)', () => {
+  const line = (over: object = {}): LineModel => ({
+    nodes: [{ kind: 'source', id: 'S' }, { kind: 'batch', id: 'F', cap: 10, ct: C(100), ...over }, { kind: 'sink', id: 'K' }],
+    routes: [{ from: 'S', to: 'F' }, { from: 'F', to: 'K' }],
+  });
+  it('gathers a full charge, processes it together and lets it out together', () => {
+    const sim = new LineSim(line(), { log: true }).run(250);
+    // charges finish at 100 and 200 s: 20 parts out, the third charge is inside
+    expect(sim.result().produced).toBe(20);
+    expect(sim.log.filter(e => e.kind === 'exit').map(e => e.t)).toEqual([...Array(10).fill(100), ...Array(10).fill(200)]);
+    const c = sim.conservation(); expect(c.created).toBe(c.inLine + c.out); expect(c.inLine).toBe(10);
+  });
+  it('two units take turns: twice the output', () => {
+    expect(simulateLine(line({ units: 2 }), 1000.5).produced).toBe(200);
+    expect(simulateLine(line(), 1000.5).produced).toBe(100);
+  });
+  it('waits for a full charge: a slow feed sets the pace', () => {
+    // one part every 30 s: a charge of 10 is full after 300 s, then 100 s inside; the next one loads meanwhile
+    const m: LineModel = { nodes: [{ kind: 'source', id: 'S', interarrival: C(30) }, { kind: 'batch', id: 'F', cap: 10, ct: C(100) }, { kind: 'sink', id: 'K' }], routes: [{ from: 'S', to: 'F' }, { from: 'F', to: 'K' }] };
+    const sim = new LineSim(m, { log: true }).run(1000);
+    expect(sim.log.filter(e => e.kind === 'exit').map(e => e.t)).toEqual([...Array(10).fill(400), ...Array(10).fill(700), ...Array(10).fill(1000)]);
+  });
+  it('full: false starts after the wait with what is there', () => {
+    const m: LineModel = { nodes: [{ kind: 'source', id: 'S', interarrival: C(30) }, { kind: 'batch', id: 'F', cap: 10, ct: C(100), full: false, wait: 65 }, { kind: 'sink', id: 'K' }], routes: [{ from: 'S', to: 'F' }, { from: 'F', to: 'K' }] };
+    const sim = new LineSim(m, { log: true }).run(200);
+    // parts at 30, 60, 90: the charge starts at 95 with three, out at 195
+    expect(sim.log.filter(e => e.kind === 'exit').map(e => e.t)).toEqual([195, 195, 195]);
+  });
+  it('a finished charge leaves as fast as the next place takes it; the unit is free only when it is empty', () => {
+    const m: LineModel = { nodes: [{ kind: 'source', id: 'S' }, { kind: 'batch', id: 'F', cap: 4, ct: C(100) }, { kind: 'station', id: 'M', ct: C(50) }, { kind: 'sink', id: 'K' }],
+      routes: [{ from: 'S', to: 'F' }, { from: 'F', to: 'M' }, { from: 'M', to: 'K' }] };
+    const r = simulateLine(m, 3000.5);
+    // the station (50 s a part) is the slower one: 4 parts take 200 s to leave, so a charge every 250 s at best
+    expect(r.produced).toBeGreaterThanOrEqual(44); expect(r.produced).toBeLessThanOrEqual(60);
+    expect(r.stations.F!.blocked).toBeGreaterThan(0.3);
+  });
+});
+
+/* the brazing example worked by hand: 조립 20 s → 도포 30 s a person × 2 → 진공로 320 parts × 8 h × 2 → 검사 30 s, plan 2,800 a day */
+describe('factory line with 공정 조건', () => {
+  const graph = (size = 320, furnaces = 2): FactoryGraph => ({
+    stations: [{ id: 'A', name: '조립', code: 'M01', kind: 'mach', ct: 20 }, { id: 'P', name: '도포', code: 'M02', kind: 'mach', ct: 30, mode: 'manual', parallel: 2 },
+      { id: 'F', name: '진공로', code: 'M03', kind: 'mach', mode: 'batch', parallel: furnaces, batch: { size, time: 8 * 3600 } }, { id: 'I', name: '검사', code: 'M04', kind: 'mach', ct: 30 }],
+    links: [{ from: 'A', to: 'P', kind: 'direct', len: 0, speed: 1 }, { from: 'P', to: 'F', kind: 'direct', len: 0, speed: 1 }, { from: 'F', to: 'I', kind: 'direct', len: 0, speed: 1 }],
+  });
+  const perDay = (g: FactoryGraph, p: object = {}) => { const r = simulateLine(buildFactoryLine(g, { deterministic: true, targetPerDay: 2800, ...p }), 9 * DAY, { warmup: 3 * DAY }); return (r.produced / r.measured) * DAY; };
+  it('two furnaces of 320 make 1,920 a day (2 × 3 charges × 320), not the plan', () => {
+    expect(perDay(graph())).toBeGreaterThan(1900); expect(perDay(graph())).toBeLessThanOrEqual(1925);
+    expect(factoryCapacity(graph(), { targetPerDay: 2800 })!.id).toBe('F');
+    expect(factoryCapacity(graph(), { targetPerDay: 2800 })!.perHour).toBeCloseTo(80, 5);
+  });
+  it('a third furnace, or 470 parts a charge, makes the plan and no more', () => {
+    for (const g of [graph(320, 3), graph(470, 2)]) { const d = perDay(g); expect(d).toBeGreaterThan(2700); expect(d).toBeLessThanOrEqual(2830); }
+    expect(factoryCapacity(graph(320, 3), { targetPerDay: 2800 })!.id).toBe('PLAN');
+  });
+  it('the scenario can change the charge and the number of furnaces', () => {
+    expect(perDay(graph(), { stations: { F: { batchSize: 470 } } })).toBeGreaterThan(2700);
+    expect(perDay(graph(), { stations: { F: { parallel: 3 } } })).toBeGreaterThan(2700);
+  });
+  it('one person at 도포 (30 s) is slower than the plan needs (30.9 s is only just enough; with 조립 at 20 s it keeps up)', () => {
+    const g = graph(470); g.stations[1]!.parallel = 1;
+    expect(perDay(g)).toBeGreaterThan(2650);
+    g.stations[1]!.ct = 45; expect(perDay(g)).toBeLessThan(1950); // 45 s a part alone: 1,920 a day
+  });
+  it('a cart of 32 a trip: one AMR on a 10-minute round trip carries 4,608 a day, so 2,800 passes; a 20-minute trip does not', () => {
+    const g = graph(470); g.links[0] = { from: 'A', to: 'P', kind: 'car', len: 298000, speed: 1000, handling: 4, load: 32, via: 'AMR' }; // 600 s
+    expect(perDay(g)).toBeGreaterThan(2700);
+    g.links[0]!.len = 598000; // 1,200 s a trip: 72 trips a day × 32 = 2,304
+    const d = perDay(g); expect(d).toBeGreaterThan(2250); expect(d).toBeLessThanOrEqual(2320);
+    expect(perDay(g, { carriers: { CAR_A_P: { count: 2 } } })).toBeGreaterThan(2700);
+  });
+});

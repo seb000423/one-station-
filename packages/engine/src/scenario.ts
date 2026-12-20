@@ -7,7 +7,12 @@
 export interface LineParams {
   pallets?: number;
   /** per-station overrides (cycle time, variation, OK rate, failure figures) */
-  stations?: Record<string, { ct?: number; cv?: number; okRate?: number; mtbf?: number; mttr?: number }>;
+  stations?: Record<string, { ct?: number; cv?: number; okRate?: number; mtbf?: number; mttr?: number;
+    /** machines side by side / people at once / furnaces */ parallel?: number; /** batch: parts a charge */ batchSize?: number; /** batch: time of a charge, s */ batchTime?: number }>;
+  /** per carrier link (id = linkId): how many carriers, parts a trip */
+  carriers?: Record<string, { count?: number; load?: number }>;
+  /** 목표 생산량 (parts a day): the line's raw material is released at this pace */
+  targetPerDay?: number;
   /** extra places in front of a station, on top of the physical ones */
   extraBuffer?: Record<string, number>;
   /** run without random variation, NG and failures (for checking against hand calculation) */
@@ -20,7 +25,7 @@ export const DEFAULT_RUN: RunSettings = { horizon: 8 * 3600 + 3600, warmup: 3600
 export interface Stat { mean: number; half: number; min: number; max: number }
 export interface ScenarioResult {
   name: string; params: LineParams; runs: LineResult[];
-  kpi: { throughputPerHour: Stat; leadTime: Stat; wip: Stat; scrapped: Stat; ngRate: Stat; perShift: Stat };
+  kpi: { throughputPerHour: Stat; leadTime: Stat; wip: Stat; scrapped: Stat; ngRate: Stat; perShift: Stat; perDay: Stat };
   utilisation: Record<string, { busy: number; blocked: number; idle: number; down: number }>;
   bottleneck: string | null;
 }
@@ -51,6 +56,7 @@ export function runScenario(name: string, params: LineParams, run: RunSettings =
     kpi: {
       throughputPerHour: stat(runs.map(r => r.throughputPerHour)),
       perShift: stat(runs.map(r => (r.produced / measured) * 8 * 3600)),
+      perDay: stat(runs.map(r => (r.produced / measured) * 86400)),
       leadTime: stat(runs.map(r => r.leadTime.mean)),
       wip: stat(runs.map(r => r.wip)),
       scrapped: stat(runs.map(r => r.scrapped)),
@@ -69,7 +75,7 @@ export function compare(a: ScenarioResult, b: ScenarioResult): CompareRow[] {
   const paired = a.runs.length === b.runs.length && a.runs.length > 1;
   const per = (r: ScenarioResult, k: keyof ScenarioResult['kpi']) => r.runs.map(x => {
     const measured = x.measured;
-    return k === 'throughputPerHour' ? x.throughputPerHour : k === 'perShift' ? (x.produced / measured) * 8 * 3600 : k === 'leadTime' ? x.leadTime.mean : k === 'wip' ? x.wip : k === 'ngRate' ? ngRate(x) : x.scrapped;
+    return k === 'throughputPerHour' ? x.throughputPerHour : k === 'perShift' ? (x.produced / measured) * 8 * 3600 : k === 'perDay' ? (x.produced / measured) * 86400 : k === 'leadTime' ? x.leadTime.mean : k === 'wip' ? x.wip : k === 'ngRate' ? ngRate(x) : x.scrapped;
   });
   return (Object.keys(a.kpi) as (keyof ScenarioResult['kpi'])[]).map(k => {
     const x = a.kpi[k], y = b.kpi[k], delta = y.mean - x.mean;

@@ -13,6 +13,12 @@
  * standing at its stop, the pallet leaves the line at a sink and comes back after the return trip, then a
  * lift brings it up to the stop one at a time. A part rejected on the way (NG) is taken off its pallet at a
  * reject station; the empty pallet runs on through the line (stations pass it in `emptyCt`) like the real one.
+ *
+ * Batch nodes (a furnace, a washer, a cart carried by an AMR): parts gather until `cap` are there, then the whole
+ * charge is processed for `ct` and comes out together. `units` of them work side by side (two furnaces, three AMRs):
+ * one is loaded at a time, the next starts loading as soon as the one before has started. With `full: false` a charge
+ * starts `wait` s after its first part even if it is not full. A finished charge leaves part by part as the next place
+ * takes them; its unit is free again once it is empty.
  */
 import { Scheduler, type Ev } from './des';
 import { Rng, type Dist } from './rng';
@@ -32,6 +38,8 @@ export type NodeDef =
     /** after a pallet leaves, the next can arrive at the stop no sooner than this (stop blade back up / approach) */ turnover?: number;
     /** coming straight from the station before (no waiting place in between): travel time from that stop to this one */ approach?: number;
   }
+  | { kind: 'batch'; id: string; name?: string; /** parts in one charge */ cap: number; /** time of one charge */ ct: Dist; /** how many work side by side (default 1) */ units?: number;
+      /** false: a charge starts `wait` s after its first part, full or not (default: only when full) */ full?: boolean; wait?: number }
   | { kind: 'sink'; id: string; name?: string };
 export interface RouteDef { from: string; to: string; ratio?: number }
 /** a pallet loop: count pallets; return trip from the sink to the start lift; lift up time; lift cycle (up, unload, down); move-up time of the next pallet onto the lift */
@@ -65,6 +73,8 @@ interface N {
   // source
   created: number; arrivalEv: Ev | null; lotStart: number; holdEv: Ev | null; pending: boolean;
   /** pallets still on their place that already belong to the next station but have not set off yet */ held: Part[];
+  // batch: the charges being processed or unloaded (the one being loaded is `q`), unit-seconds spent busy / unloading
+  charges: { parts: Part[]; done: boolean }[]; waitEv: Ev | null; uBusy: number; uBlock: number; uSince: number;
 }
 
 export class ModelError extends Error {}
@@ -94,6 +104,7 @@ export class LineSim {
         state: 'idle', since: 0, ttf: Infinity, remaining: 0, ev: null, mode: 'work', ctNow: 0, workStart: 0, arriveAt: 0, freeSince: -Infinity, good: 0, lastSetupAt: 0, willFail: false,
         acc: { idle: 0, busy: 0, blocked: 0, down: 0, setup: 0 }, done: 0, ngCount: 0,
         levelArea: 0, levelSince: 0, maxLevel: 0, headEv: null, created: 0, arrivalEv: null, lotStart: -Infinity, holdEv: null, pending: false, held: [],
+        charges: [], waitEv: null, uBusy: 0, uBlock: 0, uSince: 0,
       });
     }
     for (const r of model.routes) {
@@ -110,6 +121,7 @@ export class LineSim {
     }
     for (const n of this.nodes.values()) {
       if (n.def.kind !== 'sink' && !n.out.length) throw new ModelError(`${n.id} has no outgoing route`);
+      if (n.def.kind === 'batch' && !(n.def.cap >= 1)) throw new ModelError(`${n.id}: a charge needs room for at least one part`);
       if (n.def.kind === 'station') {
         if (n.def.ng && !this.nodes.has(n.def.ng)) throw new ModelError(`${n.id}: NG exit ${n.def.ng} unknown`);
         if (n.def.pool) { const pl = this.pools.get(n.def.pool); if (!pl) throw new ModelError(`${n.id}: pool ${n.def.pool} unknown`); pl.station = n.id; }
@@ -133,6 +145,7 @@ export class LineSim {
     for (const n of this.nodes.values()) {
       n.acc = { idle: 0, busy: 0, blocked: 0, down: 0, setup: 0 }; n.since = this.now; n.done = 0; n.ngCount = 0;
       n.levelArea = 0; n.levelSince = this.now; n.maxLevel = n.q.length;
+      n.uBusy = 0; n.uBlock = 0; n.uSince = this.now;
     }
     this.wipArea = 0; this.wipSince = this.now; this.exits = []; this.exitCount = 0; this.ngExit = 0;
   }
@@ -147,6 +160,7 @@ export class LineSim {
         if (n.def.pool) { const top = this.pools.get(n.def.pool)!.top; return !!top && top.at <= this.now && top.part === null; }
         return true;
       }
+      case 'batch': return n.q.length < n.def.cap && n.charges.length < (n.def.units ?? 1);
       case 'source': return false;
     }
   }
@@ -179,7 +193,37 @@ export class LineSim {
         else this.startWork(n, p);
         return;
       }
+      case 'batch': {
+        n.q.push(p);
+        if (n.q.length >= n.def.cap) this.startCharge(n);
+        else if (n.def.full === false && n.q.length === 1) n.waitEv = this.sched.after(n.def.wait ?? 0, () => { n.waitEv = null; if (n.q.length) this.startCharge(n); });
+        return;
+      }
       case 'source': throw new Error('unreachable');
+    }
+  }
+  /* ---------- batches ---------- */
+  private unitTime(n: N): void { const dt = this.now - n.uSince; n.uSince = this.now; for (const c of n.charges) { if (c.done) n.uBlock += dt; else n.uBusy += dt; } }
+  private startCharge(n: N): void {
+    const d = n.def as Extract<NodeDef, { kind: 'batch' }>;
+    this.sched.cancel(n.waitEv); n.waitEv = null;
+    this.unitTime(n);
+    const c = { parts: n.q, done: false }; n.q = []; n.charges.push(c);
+    for (const p of c.parts) this.note('start', p, n.id);
+    this.sched.after(n.rng.sample(d.ct), () => { this.unitTime(n); c.done = true; n.done += c.parts.length; n.good += c.parts.length; for (const p of c.parts) this.note('finish', p, n.id); this.drain(n); });
+    this.wake(n); // the next unit can be loaded while this one runs
+  }
+  /** hand finished charges on, part by part, oldest charge first; a unit is free once its charge has left */
+  private drain(n: N): void {
+    for (;;) {
+      const c = n.charges.find(x => x.done); if (!c) return;
+      while (c.parts.length) {
+        const p = c.parts[0]!, d = this.destOf(n, p);
+        if (!this.canAccept(d)) { if (!d.waiters.includes(n.id)) d.waiters.push(n.id); return; }
+        c.parts.shift(); this.accept(d, p, n);
+      }
+      this.unitTime(n); n.charges.splice(n.charges.indexOf(c), 1);
+      this.wake(n);
     }
   }
   /** choose where a part goes next (once; a blocked part keeps its choice) */
@@ -232,6 +276,7 @@ export class LineSim {
   }
   private retry(u: N): void {
     if (u.def.kind === 'source') return this.sourceNext(u);
+    if (u.def.kind === 'batch') return this.drain(u);
     const p = u.q[0];
     if (!p) return;
     if (u.def.kind === 'buffer' && p.readyAt - (u.def.request ?? 0) > this.now + 1e-9) return this.bufferHead(u);
@@ -370,6 +415,11 @@ export class LineSim {
         const acc = { ...n.acc }; acc[n.state] += this.now - n.since;
         const f = (k: StationState) => (T > 0 ? acc[k] / T : 0);
         stations[n.id] = { name: n.def.name ?? n.id, busy: f('busy'), idle: f('idle'), blocked: f('blocked'), down: f('down'), setup: f('setup'), done: n.done, ng: n.ngCount, state: n.state };
+      } else if (n.def.kind === 'batch') {
+        // per unit: the share of the time its charge was being processed / was waiting to be taken out
+        const u = n.def.units ?? 1, dt = this.now - n.uSince; let busy = n.uBusy, block = n.uBlock; for (const c of n.charges) { if (c.done) block += dt; else busy += dt; }
+        const b = T > 0 ? busy / (T * u) : 0, k = T > 0 ? block / (T * u) : 0;
+        stations[n.id] = { name: n.def.name ?? n.id, busy: b, idle: Math.max(0, 1 - b - k), blocked: k, down: 0, setup: 0, done: n.done, ng: 0, state: n.charges.some(c => !c.done) ? 'busy' : n.charges.length ? 'blocked' : 'idle' };
       } else if (n.def.kind === 'buffer') {
         const area = n.levelArea + n.q.length * (this.now - n.levelSince);
         buffers[n.id] = { name: n.def.name ?? n.id, cap: n.def.cap, avg: T > 0 ? area / T : 0, max: n.maxLevel, now: n.q.length };
@@ -403,7 +453,8 @@ export class LineSim {
           progress = n.arriveAt > this.now ? 0 : Math.min(1, Math.max(0, 1 - left / n.ctNow));
         }
         stations[n.id] = { state: n.state, part: p?.id ?? null, mode: n.mode, progress, arriveAt: n.arriveAt, ct: n.ctNow, good: n.good, since: n.since, willFail: !!p && n.willFail };
-      } else if (n.def.kind === 'buffer') buffers[n.id] = [...n.held, ...n.q].map(p => p.id); // the ones about to set off for the next stop first
+      } else if (n.def.kind === 'batch') states[n.id] = n.charges.some(c => !c.done) ? 'busy' : n.charges.length ? 'blocked' : 'idle';
+      else if (n.def.kind === 'buffer') buffers[n.id] = [...n.held, ...n.q].map(p => p.id); // the ones about to set off for the next stop first
     }
     const pools: Snapshot['pools'] = {};
     for (const pl of this.pools.values()) pools[pl.def.id] = { top: pl.top ? { ...pl.top } : null, lower: pl.lower.map(l => ({ ...l })), returning: [...pl.returning.entries()].map(([id, since]) => ({ id, since })), liftFreeAt: pl.liftFreeAt };

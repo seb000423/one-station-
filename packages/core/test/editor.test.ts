@@ -147,10 +147,15 @@ describe('factory edit API', () => {
     const m = e.exec('place_machine', { ref: 'a@1', position: [6000, 6000] }) as string;
     e.exec('set_card', { id: m, card: { cycle_time: 25, operators: 1 } });
     expect(e.doc.machines[0]!.cardOverride).toEqual({ cycle_time: 25, operators: 1 });
+    // 공정 조건 on the instance: a furnace is a batch (parts a charge, time of a charge, how many units)
+    e.exec('set_card', { id: m, card: { mode: 'batch', batch_size: 320, batch_time: 28800, parallel: 2 } });
+    expect(e.doc.machines[0]!.cardOverride).toEqual({ cycle_time: 25, operators: 1, mode: 'batch', batch_size: 320, batch_time: 28800, parallel: 2 });
+    expect(() => e.exec('set_card', { id: m, card: { mode: 'oven' as never } })).toThrow();
+    expect(() => e.exec('set_card', { id: m, card: { batch_size: 0 } })).toThrow();
     e.exec('delete', { id: w });
     expect(e.doc.building.openings[0]!.wall).toBeNull();
     e.validate();
-    expect(e.log()).toHaveLength(21);
+    expect(e.log()).toHaveLength(22);
   });
   it('edits on a converted saved layout still save back to the old format', () => {
     const ex = JSON.parse(readFileSync(new URL('../../schema/test/fixtures/legacy-layout.json', import.meta.url), 'utf8')) as LegacyDoc;
@@ -251,6 +256,9 @@ describe('machine builder commands', () => {
     expect(() => e.exec('set_meta', { bbox: [0, 1, 1] })).toThrow(/> 0/);
     e.exec('set_card', { cycle_time: 12.5, ok_rate: 0.98 });
     expect(e.doc.card).toMatchObject({ cycle_time: 12.5, ok_rate: 0.98 });
+    expect(e.doc.card).toMatchObject({ mode: 'piece', parallel: 1, batch_size: null, batch_full: true }); // the defaults: one part a cycle
+    e.exec('set_card', { mode: 'manual', parallel: 3 });
+    expect(e.doc.card).toMatchObject({ mode: 'manual', parallel: 3, cycle_time: 12.5 });
     expect(e.doc.meta).toMatchObject({ name: '푸셔 스테이션', bbox: [3000, 1000, 1500] });
     e.validate();
   });

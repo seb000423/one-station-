@@ -72,6 +72,11 @@
         "ok_rate": null,
         "footprint": null,
         "operators": 0,
+        "mode": "piece",
+        "parallel": 1,
+        "batch_size": null,
+        "batch_time": null,
+        "batch_full": true,
         "inlet": null,
         "outlet": null
       },
@@ -128,6 +133,50 @@
           "default": 0,
           "type": "number",
           "minimum": 0
+        },
+        "mode": {
+          "default": "piece",
+          "type": "string",
+          "enum": [
+            "piece",
+            "manual",
+            "batch"
+          ]
+        },
+        "parallel": {
+          "default": 1,
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "batch_size": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "batch_time": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "batch_full": {
+          "default": true,
+          "type": "boolean"
         },
         "inlet": {
           "default": null,

@@ -14,6 +14,15 @@
  *  - an AMR / forklift / worker link is one carrier: load, drive there, unload, drive back (a station whose cycle is
  *    that round trip, so a slow carrier shows up as the bottleneck like any machine);
  *  - two ends that touch hand the part over directly.
+ * 공정 조건 (how a machine works, set on its card in the builder):
+ *  - 단품 (piece): one part a cycle; `parallel` of them side by side share the work (cycle ÷ parallel);
+ *  - 수작업 (manual): one part a cycle a person; `parallel` people work at once (cycle ÷ people);
+ *  - 배치 (batch): `batch.size` parts gather, are processed together for `batch.time` s and come out together;
+ *    `parallel` units (furnaces) take turns loading. One charge can wait in front and one behind (투입 · 출하 자리).
+ *  - a carrier link with `load` > 1 carries a cart of that many parts a trip (a batch whose time is the round trip),
+ *    `count` carriers work the link; a cart's worth of parts can wait at the far end.
+ * `targetPerDay` (목표 생산량): the line's raw material is released at that pace (shared between the line's starts), so
+ * a line that could make more makes the plan and no more.
  * Scenario parameters ({@link LineParams}) override cycle times / OK rates per station and add waiting places in
  * front of a station (`extraBuffer`).
  */
@@ -27,6 +36,9 @@ export interface FactoryStation {
   kind: 'mach' | 'cell' | 'store';
   /** cycle time, s (machines and cells) */ ct?: number;
   /** OK rate 0..1 */ ok?: number;
+  /** 공정 조건: how the machine works (default piece) */ mode?: 'piece' | 'manual' | 'batch';
+  /** machines side by side (piece), people at once (manual), units taking turns (batch); default 1 */ parallel?: number;
+  /** batch: parts a charge, time of a charge (s), start only when full (default true) */ batch?: { size: number; time: number; full?: boolean };
 }
 export interface FactoryLink {
   from: string; to: string;
@@ -36,6 +48,8 @@ export interface FactoryLink {
   /** share of the parts leaving `from` that take this link (0..1) */ ratio?: number;
   /** carrier: AMR / forklift / worker (a label) */ via?: string;
   /** carrier: time to load + unload, s */ handling?: number;
+  /** carrier: parts a trip (a cart); default 1 */ load?: number;
+  /** carrier: how many work this link; default 1 */ count?: number;
 }
 export interface FactoryGraph { stations: FactoryStation[]; links: FactoryLink[]; /** item length + gap on a conveyor, mm */ pitch?: number }
 
@@ -48,9 +62,16 @@ const ctDist = (ct: number, cv: number, det: boolean): Dist => (det || cv <= 0 ?
 export const carrierCycle = (k: FactoryLink): number => (2 * k.len) / Math.max(1, k.speed) + (k.handling ?? 4);
 export const linkId = (k: FactoryLink): string => `${k.kind === 'car' ? 'CAR' : 'CV'}_${k.from}_${k.to}`;
 
-/** the stations a scenario can change: machines and cells (id, name, cycle, OK rate) */
-export function factoryTunables(g: FactoryGraph): { id: string; code: string; name: string; ct: number; ok: number }[] {
-  return g.stations.filter(s => s.kind !== 'store').map(s => ({ id: s.id, code: s.code, name: s.name, ct: s.ct ?? 30, ok: s.ok ?? 1 }));
+export const DAY = 86400;
+export interface Tunable { id: string; code: string; name: string; ct: number; ok: number; mode: 'piece' | 'manual' | 'batch'; parallel: number; batchSize: number; batchTime: number }
+/** the stations a scenario can change: machines and cells (id, name, cycle, OK rate, 공정 조건) */
+export function factoryTunables(g: FactoryGraph): Tunable[] {
+  return g.stations.filter(s => s.kind !== 'store').map(s => ({ id: s.id, code: s.code, name: s.name, ct: s.ct ?? 30, ok: s.ok ?? 1, mode: s.mode ?? 'piece', parallel: Math.max(1, s.parallel ?? 1),
+    batchSize: s.batch?.size ?? 0, batchTime: s.batch?.time ?? 0 }));
+}
+/** the carrier links a scenario can change (how many carriers, parts a trip) */
+export function factoryCarriers(g: FactoryGraph): { id: string; from: string; to: string; via: string; count: number; load: number; cycle: number }[] {
+  return g.links.filter(k => k.kind === 'car').map(k => ({ id: linkId(k), from: k.from, to: k.to, via: k.via ?? 'AMR', count: Math.max(1, k.count ?? 1), load: Math.max(1, k.load ?? 1), cycle: carrierCycle(k) }));
 }
 
 export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel {
@@ -62,6 +83,8 @@ export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel
   const ins = (id: string) => links.filter(k => k.to === id), outs = (id: string) => links.filter(k => k.from === id);
   // where a link delivers into a station: its entry node (a waiting place in front of it when the scenario adds some)
   const entry = new Map<string, string>(), exit = new Map<string, string>();
+  // where the line starts: machines and cells nothing flows into (they share the plan between them)
+  const starts = Math.max(1, g.stations.filter(s => s.kind !== 'store' && !ins(s.id).length && outs(s.id).length).length);
   for (const s of g.stations) {
     const o = p.stations?.[s.id] ?? {}, hasIn = ins(s.id).length > 0, hasOut = outs(s.id).length > 0;
     if (!hasIn && !hasOut) continue;
@@ -71,15 +94,31 @@ export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel
       else { add({ kind: 'buffer', id: s.id, name: s.name, cap: STORE_CAP }); entry.set(s.id, s.id); exit.set(s.id, s.id); }
       continue;
     }
-    const ct = Math.max(0.1, o.ct ?? s.ct ?? 30), ok = Math.max(0, Math.min(1, o.okRate ?? s.ok ?? 1)), ngId = `NG_${s.id}`;
+    const par = Math.max(1, Math.round(o.parallel ?? s.parallel ?? 1)), extra = Math.round(p.extraBuffer?.[s.id] ?? 0);
+    const bSize = Math.round(o.batchSize ?? s.batch?.size ?? 0), bTime = o.batchTime ?? s.batch?.time ?? 0;
+    // the line's raw material: released at the plan's pace when a target is set
+    const source = (to: string) => { const src = `SRC_${s.id}`, paced = !!p.targetPerDay && !hasIn;
+      add(paced ? { kind: 'source', id: src, name: `${s.code} 원자재`, interarrival: { kind: 'const', v: DAY * starts / p.targetPerDay! }, hold: true } : { kind: 'source', id: src, name: `${s.code} 원자재` }); routes.push({ from: src, to }); };
+    if ((s.mode ?? 'piece') === 'batch' && bSize >= 1 && bTime > 0) {
+      // a furnace: one charge waits in front (투입 자리), one behind (출하 자리)
+      const qi = `QIN_${s.id}`, qo = `QOUT_${s.id}`;
+      add({ kind: 'buffer', id: qi, name: `${s.code} 투입 대기`, cap: bSize + Math.max(0, extra) });
+      add({ kind: 'batch', id: s.id, name: s.name, cap: bSize, units: par, ct: ctDist(bTime, det ? 0 : 0.02, det), full: s.batch?.full !== false });
+      add({ kind: 'buffer', id: qo, name: `${s.code} 출하 대기`, cap: bSize });
+      routes.push({ from: qi, to: s.id }, { from: s.id, to: qo });
+      entry.set(s.id, qi); exit.set(s.id, qo);
+      if (!hasIn || s.kind === 'cell') source(qi);
+      if (!hasOut) { const snk = `FIN_${s.id}`; add({ kind: 'sink', id: snk, name: `${s.code} 완성품` }); routes.push({ from: qo, to: snk }); }
+      continue;
+    }
+    const ct = Math.max(0.1, (o.ct ?? s.ct ?? 30) / par), ok = Math.max(0, Math.min(1, o.okRate ?? s.ok ?? 1)), ngId = `NG_${s.id}`;
     const st: NodeDef = { kind: 'station', id: s.id, name: s.name, ct: ctDist(ct, o.cv ?? FACTORY_CV, det) };
     if (!det && ok < 1) { st.okRate = ok; st.ng = ngId; add({ kind: 'sink', id: ngId, name: `${s.code} NG` }); }
     if (!det && o.mtbf && o.mttr) { st.mtbf = { kind: 'exp', mean: o.mtbf }; st.mttr = { kind: 'exp', mean: o.mttr }; }
     add(st); exit.set(s.id, s.id);
     // raw material for a machine / cell with nothing flowing in
-    if (!hasIn || s.kind === 'cell') { const src = `SRC_${s.id}`; add({ kind: 'source', id: src, name: `${s.code} 원자재` }); routes.push({ from: src, to: s.id }); }
+    if (!hasIn || s.kind === 'cell') source(s.id);
     if (!hasOut) { const snk = `FIN_${s.id}`; add({ kind: 'sink', id: snk, name: `${s.code} 완성품` }); routes.push({ from: s.id, to: snk }); }
-    const extra = Math.round(p.extraBuffer?.[s.id] ?? 0);
     if (extra > 0) { const b = `BUF_${s.id}`; add({ kind: 'buffer', id: b, name: `${s.code} 앞 대기`, cap: extra }); routes.push({ from: b, to: s.id }); entry.set(s.id, b); }
     else entry.set(s.id, s.id);
   }
@@ -89,21 +128,34 @@ export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel
     if (k.kind === 'direct') { routes.push({ from: a, to: b, ratio }); continue; }
     const id = linkId(k), A = byId.get(k.from)!, B = byId.get(k.to)!;
     if (k.kind === 'conv') add({ kind: 'buffer', id, name: `${A.code} → ${B.code} 컨베이어`, cap: Math.max(1, Math.floor(k.len / pitch)), transit: k.len / Math.max(1, k.speed) });
-    else add({ kind: 'station', id, name: `${A.code} → ${B.code} ${k.via ?? 'AMR'}`, ct: ctDist(carrierCycle(k), det ? 0 : 0.05, det) });
+    else {
+      const c = p.carriers?.[id] ?? {}, count = Math.max(1, Math.round(c.count ?? k.count ?? 1)), load = Math.max(1, Math.round(c.load ?? k.load ?? 1)), nm = `${A.code} → ${B.code} ${k.via ?? 'AMR'}`;
+      if (load > 1) { // a cart a trip: carts are filled where the flow starts while the carrier is away (two stand there), and
+        // a full one is left at the far end (two carts' worth of parts can wait there), so the carrier only drives
+        const q0 = `P_${id}`, q = `Q_${id}`;
+        add({ kind: 'buffer', id: q0, name: `${A.code} 뒤 대차`, cap: load * 2 });
+        add({ kind: 'batch', id, name: nm, cap: load, units: count, ct: ctDist(carrierCycle(k), det ? 0 : 0.05, det) });
+        add({ kind: 'buffer', id: q, name: `${B.code} 앞 대차`, cap: load * 2 });
+        routes.push({ from: a, to: q0, ratio }, { from: q0, to: id }, { from: id, to: q }, { from: q, to: b }); continue;
+      }
+      add({ kind: 'station', id, name: nm, ct: ctDist(carrierCycle(k) / count, det ? 0 : 0.05, det) });
+    }
     routes.push({ from: a, to: id, ratio }, { from: id, to: b });
   }
   return { nodes, routes };
 }
 
-/** hand calculation: the slowest station (machine or carrier) sets the line's rate; parts/h */
+/** hand calculation: the slowest place (machine, furnace or carrier) sets the line's rate; `cycle` = seconds a part at that rate */
 export function factoryCapacity(g: FactoryGraph, p: LineParams = {}): { id: string; name: string; cycle: number; perHour: number } | null {
   const m = buildFactoryLine(g, { ...p, deterministic: true });
+  const mean = (d: Dist | number): number => (typeof d === 'number' ? d : d.kind === 'const' ? d.v : d.kind === 'normal' ? d.mean : 0);
   let worst: { id: string; name: string; cycle: number; perHour: number } | null = null;
   for (const n of m.nodes) {
-    if (n.kind !== 'station') continue;
-    const c = typeof n.ct === 'number' ? n.ct : n.ct.kind === 'const' ? n.ct.v : n.ct.kind === 'normal' ? n.ct.mean : 0;
     // a station fed by several flows or splitting its output still makes one part per cycle
-    if (!worst || c > worst.cycle) worst = { id: n.id, name: n.name ?? n.id, cycle: c, perHour: c > 0 ? 3600 / c : Infinity };
+    const c = n.kind === 'station' ? mean(n.ct) : n.kind === 'batch' ? mean(n.ct) / (n.cap * (n.units ?? 1)) : 0;
+    if (!c) continue;
+    if (!worst || c > worst.cycle) worst = { id: n.id, name: n.name ?? n.id, cycle: c, perHour: 3600 / c };
   }
+  if (worst && p.targetPerDay && worst.perHour > p.targetPerDay / 24) return { id: 'PLAN', name: '목표 생산량', cycle: DAY / p.targetPerDay, perHour: p.targetPerDay / 24 };
   return worst;
 }
