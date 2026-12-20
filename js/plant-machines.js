@@ -81,6 +81,9 @@
     { id: 'plant-paste', src: 'paste', name: '2. 수동 페이스트 도포', cycle: 120, ok: 0.99, ops: 5 },
     { id: 'plant-brazing', src: 'brazing', name: '3. 브레이징 투입 (진공로)', cycle: 5400, ok: 0.99, ops: 1 },
     { id: 'plant-inspection', src: 'inspection', name: '4. 감마 검사 셀', cycle: 40, ok: 0.98, ops: 1 },
+    // 자동 도포 (tools/plant-assets/cell2glb.py): three cells in one station, each a 도포 로봇 and a 파지 로봇 on a table; no operator.
+    // cycle = one cell's time a part (150 s, an assumed figure) / 3 cells
+    { id: 'plant-autopaste', src: 'autopaste', name: '2. 자동 페이스트 도포', cycle: 50, ok: 0.99, ops: 0 },
   ];
   const CODE = { robot: 'RB', rotary: 'RT', mech: 'P', static: 'P' };
   let built = null;
@@ -132,9 +135,13 @@
      Only the example machines and the brazing furnaces are set up: every other area (rooms included) is left empty, its
      walls and yellow line kept (user 2026-12-19).
      Built with the edit API like any user edit. */
-  function defaultFactory() {
+  /* opt.autoPaste (예시 공정 B, user 2026-12-20): the same floor, 2 수동 페이스트 도포 replaced by 2 자동 페이스트 도포 — the paste cell
+     designed in the robot simulator (three cells, no operator). Its station has the footprint of the manual one, so the
+     ports, AMR routes and flows are the same as in A and the two compare like for like. */
+  function defaultFactory(opt = {}) {
     const { schema: S, core: C } = window.OneTwin, W = 152000, Y0 = 6000, Y1 = 50000;
-    const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 A · A동 1F', levels: [{ id: 'L1', name: 'A동 1F', height: 8000 }] },
+    const PASTE = opt.autoPaste ? { id: 'plant-autopaste', name: '2. 자동 페이스트 도포', ct: 50 } : { id: 'plant-paste', name: '2. 수동 페이스트 도포', ct: 30 };
+    const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: opt.autoPaste ? '예시 공정 B · A동 1F (자동 도포)' : '예시 공정 A · A동 1F', levels: [{ id: 'L1', name: 'A동 1F', height: 8000 }] },
       building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [W, 0], [W, Y1], [0, Y1]] }] } }));
     const X = (...a) => e.exec(...a);
     // outer walls, the lobby annex on the front, a shutter on each side wall and the lobby door
@@ -200,8 +207,8 @@
        2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east to x 132.5 m, down to y 16.5 m (between 2
        and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
        (y 34.5 m) and along it to 4's inlet at the far left */
-    zone('2. 수동 페이스트 도포', 100500, 26000, 132000, 33300, 'back'); station('plant-paste', 116000, 29300, 0, 2, '2. 수동 페이스트 도포', { cartLoad: CART_LOAD });
-    X('set_card', { id: ST['plant-paste'], card: { cycle_time: 30 } }); // 수동 도포 30 s a part (the user's process figures)
+    zone(PASTE.name, 100500, 26000, 132000, 33300, 'back'); station(PASTE.id, 116000, 29300, 0, 2, PASTE.name, { cartLoad: CART_LOAD });
+    X('set_card', { id: ST[PASTE.id], card: { cycle_time: PASTE.ct } }); // 수동 도포 30 s a part (the user's process figures); 자동: 150 s a cell / 3 cells (assumed)
     // no separate cart waiting area (user 2026-12-19): the carts wait at the end of each 감마 조립 line, two a line
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입', { cartLoad: CART_LOAD });
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
@@ -221,8 +228,8 @@
     route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 18200], [132500, 18200], [112500, 18200], [112500, 11000]]);
     // 1 → 2 and 1-2 → 2: from the carts behind the line's end onto the main aisle, east to x 101 m and down to 2's inlet
     route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [104600, 29300]]);
-    for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST['plant-paste']}.inlet`, via: 'amr' });
-    for (const [a, b] of [['plant-paste', 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
+    for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST[PASTE.id]}.inlet`, via: 'amr' });
+    for (const [a, b] of [[PASTE.id, 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
     const rooms = [['생산 관리실', 18000, 33300], ['품질 관리실', 33300, 42800], ['탈의실', 42800, 48300], ['화장실', 48300, 54600],
       ['회의실', 54600, 66300], ['휴게실', 66300, 85000], ['공무실', 85000, 89800], ['자재 사무실', 89800, 94850]], RY = [6150, 12000], DOOR = 1600;
@@ -237,10 +244,8 @@
     X('add_marking', { kind: 'aisle', name: '보행로 (사무동 앞)', polyline: [[WALK[0], WALK[2]], [WALK[1], WALK[2]]], params: { variant: 'aisle', length: WALK[1] - WALK[0], width: WALK[3] } });
     return e.doc;
   }
-  /** 예시 공정 B: kept empty for now (user 2026-12-19, to be laid out later) — a bare floor named so it is told apart from A. */
-  function exampleB() { const S = window.OneTwin.schema;
-    return S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '예시 공정 B', levels: [{ id: 'L1', name: '1F', height: 8000 }] },
-      building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [60000, 0], [60000, 40000], [0, 40000]] }] } }); }
+  /** 예시 공정 B (user 2026-12-20): 예시 공정 A with the manual paste station replaced by the automatic paste cells. */
+  const exampleB = () => defaultFactory({ autoPaste: true });
   /** A placed cell → its objects as factory blocks of their own (모델 객체, params.cell = the cell), the cell keeps its card,
       ports and flows (params.exploded). Works on any placed machine made of 모델 객체 blocks; returns the new block ids. */
   function explode(e, machineId, lib = withPlant(JSON.parse(localStorage.getItem('one.build.machines') || '{}'))) {
@@ -260,5 +265,5 @@
     out.unshift({ key: 'product:0', src: 'product', node: PRODUCT[0], kind: 'static', name: '제품 (낱개)', station: '작업 대상', size: PRODUCT[3], cls: 'work' });
     return out; }
   const splittable = doc => !!doc && doc.nodes.length > 0 && doc.nodes.every(n => n.blockType === 'model-part' || n.blockType === 'operator'); // a 작업자 stays with the machine (not a factory block)
-  window.OnePlant = { STATIONS, withPlant, builtins, defaultFactory, exampleA: defaultFactory, exampleB, explode, splittable, partsCatalog, size: src => D[src].size };
+  window.OnePlant = { STATIONS, withPlant, builtins, defaultFactory, exampleA: () => defaultFactory(), exampleB, explode, splittable, partsCatalog, size: src => D[src].size };
 })();
