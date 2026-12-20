@@ -263,7 +263,7 @@
     // closed down the middle (user 2026-12-19): a panel between the two columns, so each side is loaded from its own face
     if (cols === 2) { bx(g, 'glass', 0.02, H - base, W, 0, base); bx(g, 'frame', 0.06, 0.04, W, 0, H - 0.04); }
     // closed at both ends, and a partition between every two rows: each product has its own pocket, filled from the open long side
-    for (const sz of [-1, 1]) { bx(g, 'glass', L, H - base, 0.02, 0, base, sz * (W / 2 - 0.01)); bx(g, 'frame', L, 0.04, 0.03, 0, H - 0.04, sz * (W / 2 - 0.01)); } // see-through panels: the pockets and what is in them stay in sight
+    for (const sz of [-1, 1]) { bx(g, 'body', L, H - base, 0.02, 0, base, sz * (W / 2 - 0.01)); bx(g, 'frame', L, 0.04, 0.03, 0, H - 0.04, sz * (W / 2 - 0.01)); } // the short ends closed solid (user 2026-12-19); the two long faces stay open for loading
     for (let r = 1; r < rows; r++) bx(g, 'light', L, H - base - 0.05, 0.012, 0, base, -W / 2 + r * (pd + gap) + gap / 2);
     let n = 0; for (let l = 0; l < lv; l++) { const y = base + l * pitch; bx(g, 'body', L, 0.03, W, 0, y);
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (n++ < fill) bx(g, 'steel', pw * 0.98, ph, pd * 0.98, -L / 2 + gap + pw / 2 + c * (pw + gap), y + 0.03, -W / 2 + gap + pd / 2 + r * (pd + gap)); }
@@ -629,7 +629,10 @@
       return pitch; };
     const list = kind === 'rotary' ? [ch[ch.length - 1]] : ch;
     const rig = list.map((j, k) => { const i = kind === 'rotary' ? 0 : k, pq = new T.Quaternion(); if (j.parent) j.parent.getWorldQuaternion(pq);
-      return { j, i, base: j.quaternion.clone(), axis: axisW(i).clone().applyQuaternion(pq.invert()).normalize() }; });
+      // a model that says its joint axes itself (node extras.axis, in the joint's parent frame — tools/plant-assets/cell2glb.py): a cobot's
+      // wrist axes (J4 bends, J5 turns across it) cannot be told from where the nodes are
+      const own = kind !== 'rotary' && Array.isArray(j.userData.axis) ? new T.Vector3().fromArray(j.userData.axis).normalize() : null;
+      return { j, i, base: j.quaternion.clone(), axis: own || axisW(i).clone().applyQuaternion(pq.invert()).normalize() }; });
     if (kind !== 'rotary' && rig.length >= 6) toolOf(rig);
     return rig;
   }
@@ -766,6 +769,8 @@
     const ph = g.getObjectByName('placeholder'); if (ph) g.remove(ph);
     const fk = fxKind(p.node); if (fk) setupFx(g, c, fk, p.node);
     g.add(fit); g.userData.rig = p.kind === 'robot' || p.kind === 'rotary' ? rigOf(c, p.kind, p.node) : null; if (g.userData.rig && p.toolPitch != null) g.userData.rig.pitch = +p.toolPitch; g.userData.kind = p.kind; g.userData.cycle = +p.cycle || 6;
+    // params.track: a recorded cycle of this robot (ONE_PLANT_DATA[src].tracks[name]: J1…J6 in deg from the built pose, row by row), played in place of the stock swing
+    g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.src]?.tracks?.[p.track] || null) : null;
     for (const f of modelListeners) f(g);
   }
   bdef('model-part', { name: '모델 객체', cat: 'model', code: 'P', model: true,
@@ -780,14 +785,16 @@
       if (!p.src || !p.node) return g;
       if (GLB_READY[p.src]) attachModel(g, p, GLB_READY[p.src]); else plantGlb(p.src).then(sc => attachModel(g, p, sc)).catch(() => {});
       return g; },
-    pose: (g, p, v) => { if (!g.userData.prog) poseRig(g.userData.rig, p.kind, v.RUN || 0);
+    pose: (g, p, v) => { if (!g.userData.prog) poseModel(g, v.RUN || 0);
       if (p.proc === 'dispense') { const k = Math.sin(Math.PI * Math.min(1, v.RUN || 0)); g.traverse(m => { if (!m.isMesh || !/mohno_dispenser$/.test(m.material?.name || '')) return; if (m.userData.y0 === undefined) m.userData.y0 = m.position.y; m.position.y = m.userData.y0 - 0.055 * Math.min(1, k * 1.6); }); } // the pump and needle come down onto the work, dwell, go back up
       if (g.userData.fx) setFx(g, { state: v.RUN ? 'busy' : 'ready', k: v.RUN || 0, hit: (v.RUN || 0) > 0.05 && (v.RUN || 0) < 0.3 }); } });
   // the same part placed on its own in Factory Builder (a factory block): a cell split into its objects
   fdef('model-part', { name: '모델 객체', group: 'model', kind: { cmd: 'add_block', type: 'model-part' }, params: B['model-part'].params, fields: B['model-part'].fields, build: p => B['model-part'].build(p),
     why: '셀을 이루는 객체 하나 · 크기와 위치를 따로 바꿉니다' });
   /** Motion of a placed model part at k = 0…1 of its cycle (robots swing their arm, index tables turn). */
-  const poseModel = (g, k) => poseRig(g.userData.rig, g.userData.kind, k);
+  function poseModel(g, k) { const tr = g.userData.track, rig = g.userData.rig; if (!tr || !rig) return poseRig(rig, g.userData.kind, k);
+    const x = Math.max(0, Math.min(1, k)) * (tr.length - 1), i = Math.min(tr.length - 2, Math.floor(x)), f = x - i, a = tr[i], b = tr[i + 1]; // between two rows
+    rigSet(rig, a.map((v, j) => v + (b[j] - v) * f)); }
 
   /** 90° curve in stored mm, about its node: point(u) and heading(u) for u = 0 (entry) … 1 (exit). */
   function curveGeom(n) { const p = Object.assign({}, B['curve-conveyor'].params, n.params), sg = p.turn === 'right' ? -1 : 1, q = n.transform.position, yaw = n.transform.rotation[2] * Math.PI / 180;
