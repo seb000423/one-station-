@@ -205,8 +205,8 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
           <div class="kpi"><b id="kOut">0</b><span>생산 (양품)</span></div>
           <div class="kpi"><b id="kRate">–</b><span>시간당 생산 <small id="kRate1">최근 1시간 –</small></span></div>
           <div class="kpi"><b id="kLt">–</b><span>리드타임 (투입→포장)</span></div>
-          <div class="kpi"><b id="kWip">0</b><span>재공 (라인 위 부품)</span></div>
-          <div class="kpi"><b id="kNg">0</b><span>NG 배출</span></div>
+          <div class="kpi"><b id="kWip">0</b><span>재공</span></div>
+          <div class="kpi"><b id="kNg">0</b><span>불량</span></div>
           <div class="kpi"><b id="kPal">0 / 0</b><span>지그 팔레트 사용 / 전체</span></div>
         </div>
       </section>
@@ -228,18 +228,17 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
           <span>지그 팔레트</span><input id="pal" type="range" min="4" max="24" step="1" value="8"><output id="palO">8</output>
           <span>난수 시드</span><input id="seed" type="range" min="1" max="9" step="1" value="1"><output id="seedO">1</output>
           <span>실행 시간</span><input id="hor" type="range" min="1" max="24" step="1" value="8"><output id="horO">8 h</output>
-          <label class="ck"><input id="det" type="checkbox"> 변동·고장·NG 없이 (손계산 확인용)</label>
+          <label class="ck"><input id="det" type="checkbox"> 변동·고장·불량 없이 (손계산 확인용)</label>
         </div>
         <div style="display:flex;gap:8px;margin-top:12px"><button class="btn pri" id="apply">이 조건으로 다시 실행</button></div>
-        <p class="note">모든 시간은 3D 라인의 실제 동작(정지·로봇·리프트·작업자)에서 측정한 값입니다. 같은 시드는 항상 같은 결과를 냅니다.</p>
       </section>
     </aside>
     <div class="page" id="pg-cmp" hidden><div class="wrap">
       <h1>시나리오 비교</h1>
       <div class="card"><div class="bar cmpbar">
-        <span class="sw" style="background:#3d86d6"></span><select id="svA" aria-label="A안으로 비교할 저장본"></select>
+        <span class="sw" style="background:#3d86d6"></span><select id="svA" aria-label="A안으로 비교할 시뮬레이션"></select>
         <span class="vs">vs</span>
-        <span class="sw" style="background:#b08a1a"></span><select id="svB" aria-label="B안으로 비교할 저장본"></select>
+        <span class="sw" style="background:#b08a1a"></span><select id="svB" aria-label="B안으로 비교할 시뮬레이션"></select>
         <span class="gap"></span>
         <label>목표 (개/일) <input type="number" id="target" min="0" step="100" placeholder="없음" title="하루 계획 수량. 넣으면 원자재가 이 속도로만 들어가고 달성 여부가 나옵니다. 비우면 낼 수 있는 만큼 냅니다."></label>
         <label>측정 <select id="shift"><option value="8">8시간</option><option value="16">16시간</option><option value="48">2일</option><option value="120">5일</option><option value="240">10일</option></select></label>
@@ -253,22 +252,22 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
           <div class="card"><h3>공정 가동률 <small>(%)</small></h3><div class="ub" id="ub"></div></div>
         </div>
       </div>
-      <details class="fold" id="condFold"><summary>조건 바꿔 보기 <small>저장본의 값 위에 이 비교에서만 덮어씁니다</small></summary><div class="grid2" id="scnForms"></div></details>
+      <details class="fold" id="condFold"><summary>조건 바꿔 보기 <small>시뮬레이션의 값 위에 이 비교에서만 덮어씁니다</small></summary><div class="grid2" id="scnForms"></div></details>
       <details class="fold" id="whyFold"><summary>계산 근거 <small>반복별 결과 · 손계산</small></summary>
         <div class="grid2"><div class="card"><h3>반복별 하루 생산량 <small>(개/일)</small></h3><div id="seedChart"></div></div><div class="card"><h3>손계산과 병목</h3><div class="hand" id="hand"></div></div></div></details>
     </div></div>
     <div class="page" id="pg-opt" hidden><div class="wrap">
-      <div><h1>최적화 (유전 알고리즘)</h1><p class="lead">설비 사이클 단축과 앞 대기 자리 조합을 찾습니다. 점수 = 시간당 생산 − 투자 비용(시간당 생산으로 환산)입니다. 세대마다 후보 전체를 시뮬레이션하고, 가장 좋은 안이 어떻게 좋아지는지 보여 줍니다.</p></div>
+      <div><h1>최적화 (유전 알고리즘)</h1></div>
       <div class="grid2">
         <div class="card"><h3>찾을 항목과 비용</h3><div class="fields" id="genes"></div></div>
         <div class="card"><h3>탐색 설정</h3><div class="fields" id="gaSet"></div>
           <div class="bar" style="margin-top:12px"><button class="btn pri" id="runOpt">최적화 시작</button><button class="btn" id="stopOpt" disabled>멈춤</button><span class="busy" id="optBusy"></span></div></div>
       </div>
       <div class="grid3" style="grid-template-columns:2fr 1fr">
-        <div class="card"><h3>세대별 점수</h3><div id="gaChart"></div><p class="note">점 하나가 후보 하나입니다. 선은 세대별 최고와 평균입니다.</p></div>
+        <div class="card"><h3>세대별 점수</h3><div id="gaChart"></div></div>
         <div class="card"><h3>현재 최고안</h3><div class="best" id="bestBox"><span class="busy">시작하면 표시됩니다</span></div></div>
       </div>
-      <div class="card"><h3>평가한 후보 (생산 대 비용)</h3><div id="paretoChart"></div><p class="note">가로는 투자 비용, 세로는 시간당 생산입니다. 왼쪽 위일수록 적은 비용으로 많이 만드는 안이고, 노란 점이 최고 점수안입니다.</p></div>
+      <div class="card"><h3>평가한 후보 (생산 대 비용)</h3><div id="paretoChart"></div></div>
     </div></div>
   </main>
   <footer>

@@ -80,7 +80,7 @@
     for (const n of doc.nodes) { const o = L.buildBlock(n.blockType, n.params); placeObj(o, n.transform.position, n.transform.rotation[2]); g.add(o); }
     return g;
   }
-    /* ---- machine ports (입구 · 출구): where parts come in and leave. Stored in card.inlet / card.outlet as
+    /* ---- machine ports (투입 · 배출): where parts come in and leave. Stored in card.inlet / card.outlet as
        "<nodeId>/in", "<nodeId>/out" (a conveyor end) or "<nodeId>/top" (top centre of any other block); null = automatic:
        the infeed end of the first conveyor of the chain → the outfeed end of its last one, else the bounding box sides
        along X (X = 투입 → 배출). Positions are mm in the machine's frame, dir is the travel direction (unit, XY). */
@@ -112,7 +112,9 @@
       if (it.local) { const m = opt.lib()[it.local.id], doc = m && (m.versions[it.local.v] || m.versions[Object.keys(m.versions).pop()]); if (doc) P = portsOf(doc, it.item.params); }
       else if (it.def && L.FACTORY[it.def]?.size) P = boxPorts(L.FACTORY[it.def].size);
       else if (it.path === 'storage') P = boxPorts([2400, 1200, 0]);
-      if (!P) return null; const r = (it.item.transform.rotation[2] || 0) * Math.PI / 180; return { inlet: toFactory(P.inlet.pos, it.item), outlet: toFactory(P.outlet.pos, it.item), dir: [Math.cos(r), Math.sin(r)] }; }
+      if (!P) return null; const r = (it.item.transform.rotation[2] || 0) * Math.PI / 180, res = { inlet: toFactory(P.inlet.pos, it.item), outlet: toFactory(P.outlet.pos, it.item), dir: [Math.cos(r), Math.sin(r)] };
+      // params.inAt (투입 위치, factory mm): where parts come in when it is not the automatic spot (params.outAt, where they leave, is read by the flows themselves)
+      const ia = it.item.params?.inAt; if (Array.isArray(ia)) res.inlet = [ia[0], ia[1], res.inlet[2]]; return res; }
     /** The route a part takes through a machine, inlet → outlet (machine frame mm): along its conveyor chain when it has one
        (each conveyor's outfeed end, then the point where the part lands on the next conveyor), else straight across. */
     function machinePath(doc, ip) { const P = portsOf(doc, ip), convs = doc.nodes.filter(n => (L.BLOCKS[n.blockType]?.conveyor || L.BLOCKS[n.blockType]?.curve) && !n.parent);

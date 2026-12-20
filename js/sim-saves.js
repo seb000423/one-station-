@@ -1,9 +1,9 @@
-// 저장한 시뮬레이션: ONE BUILDER의 「▶ 시뮬레이션 저장」이 그때의 공장과 내 설비를 통째로 복사해 두고,
-// ONE SIMULATION은 이 목록에서 하나를 골라 재생합니다. 저장본은 이 브라우저(localStorage)에만 있습니다.
+// 시뮬레이션: ONE BUILDER의 「▶ 시뮬레이션 저장」이 그때의 공장과 내 설비를 통째로 복사해 두고,
+// ONE SIMULATION은 이 목록에서 하나를 골라 재생합니다. 시뮬레이션은 이 브라우저(localStorage)에만 있습니다.
 // 키가 one.build. 로 시작하므로 VR 연결(js/sim-link.js)이 헤드셋으로 같이 보냅니다.
 //   one.build.sims         목록 [{ id, name, savedAt, machines, flows }] (새것이 앞)
 //   one.build.sim.<id>     본문 { factory, machines }
-//   one.build.sim.current  지금 SIMULATION에서 연 저장본 (헤드셋이 같은 것을 엽니다)
+//   one.build.sim.current  지금 SIMULATION에서 연 시뮬레이션 (헤드셋이 같은 것을 엽니다)
 (() => {
   'use strict';
   const IDX = 'one.build.sims', CUR = 'one.build.sim.current', body = id => 'one.build.sim.' + id;
@@ -20,7 +20,7 @@
       const meta = { id: newId(), name: String(name || factory?.meta?.name || '시뮬레이션').slice(0, 80), savedAt: new Date().toISOString(), ...summary(factory || {}) };
       try { write(body(meta.id), { factory, machines: machines || {} }); write(IDX, [meta, ...list()]); }
       catch (e) { try { localStorage.removeItem(body(meta.id)); } catch { /* */ }
-        throw new Error('브라우저 저장 공간이 부족합니다 · SIMULATION 목록에서 안 쓰는 저장본을 지우고 다시 저장해 주세요'); }
+        throw new Error('브라우저 저장 공간이 부족합니다 · SIMULATION 목록에서 안 쓰는 시뮬레이션을 지우고 다시 저장해 주세요'); }
       return meta;
     },
     rename(id, name) { const l = list(), m = l.find(x => x.id === id); if (!m || !String(name).trim()) return; m.name = String(name).trim().slice(0, 80); write(IDX, l); },

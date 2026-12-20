@@ -90,7 +90,7 @@
     return new Promise((res, rej) => { const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
       f.style.cssText = 'position:fixed;left:-2000px;top:0;width:960px;height:600px;border:0;visibility:hidden';
       f.src = `${location.pathname}?sim=${encodeURIComponent(id)}&measure=1`; document.body.appendChild(f);
-      const t0 = Date.now(), iv = setInterval(() => { const g = SV.graph(id); if (!g && Date.now() - t0 < 40000) return; clearInterval(iv); f.remove(); g ? res(g) : rej(new Error('이 저장본의 라인을 읽지 못했습니다 · 목록에서 한 번 열어 본 뒤 다시 골라 주세요')); }, 400); });
+      const t0 = Date.now(), iv = setInterval(() => { const g = SV.graph(id); if (!g && Date.now() - t0 < 40000) return; clearInterval(iv); f.remove(); g ? res(g) : rej(new Error('이 시뮬레이션의 라인을 읽지 못했습니다 · 목록에서 한 번 열어 본 뒤 다시 골라 주세요')); }, 400); });
   }
   function formHtml(side) {
     let h = `<div class="card" data-side="${side.key}"><h3><span class="sw" style="background:${side.color}"></span>${esc(nameOf(side.id))}</h3>`;
@@ -150,7 +150,7 @@
     const opts = (list.length ? list : [{ id: cur || '', name: nameOf(cur) }]).map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.id === cur ? ' (지금 연 것)' : ''}</option>`).join('');
     $('svA').innerHTML = opts; $('svB').innerHTML = opts; $('svA').value = cur || ''; $('svB').value = keepB || '';
     $('scnForms').innerHTML = ''; setSide(A, cur); setSide(B, keepB);
-    $('cmpBusy').textContent = list.length < 2 ? '저장본이 하나뿐입니다 · ONE BUILDER에서 다른 안을 저장하면 여기서 골라 비교합니다' : '';
+    $('cmpBusy').textContent = list.length < 2 ? '시뮬레이션이 하나뿐입니다 · ONE BUILDER에서 다른 안을 저장하면 여기서 골라 비교합니다' : '';
   }
 
   // the day's output is the headline (the hero above the table); the table holds the rest
@@ -158,7 +158,7 @@
     { k: 'leadTime', label: '리드타임', unit: '시간', fmt: v => (v / 3600).toFixed(1), up: false },
     { k: 'wip', label: '평균 재공', unit: '개', fmt: f0, up: false },
     { k: 'throughputPerHour', label: '시간당 생산', unit: '개/시간', fmt: v => v.toFixed(1), up: true },
-    { k: 'ngRate', label: 'NG 비율', unit: '%', fmt: v => v.toFixed(2), up: false },
+    { k: 'ngRate', label: '불량률', unit: '%', fmt: v => v.toFixed(2), up: false },
   ];
 
   $('runCmp').onclick = () => runCompare();
@@ -167,7 +167,7 @@
     const reps = +$('reps').value, shift = +$('shift').value, target = Math.max(0, +$('target').value || 0);
     // a furnace that runs for hours needs days: the first day (two of ten) fills the empty plant and is left out
     const warm = shift >= 240 ? 48 : shift >= 48 ? 24 : 1, run = { horizon: (shift >= 48 ? shift : shift + 1) * 3600, warmup: warm * 3600, seeds: Array.from({ length: reps }, (_, i) => i + 1), target };
-    const [A, B] = SIDES; if (!A.d || !B.d) { $('cmpBusy').textContent = '저장본의 라인을 아직 불러오는 중입니다'; return; }
+    const [A, B] = SIDES; if (!A.d || !B.d) { $('cmpBusy').textContent = '시뮬레이션의 라인을 아직 불러오는 중입니다'; return; }
     const pa = readSide('A'), pb = readSide('B');
     // named by the saved simulations; values changed here are said so, and the same save twice is told apart
     let na = nameOf(A.id) + (changed(pa) ? ' · 값 변경' : ''), nb = nameOf(B.id) + (changed(pb) ? ' · 값 변경' : ''); if (na === nb) { na += ' (A)'; nb += ' (B)'; }
@@ -202,7 +202,7 @@
     for (const k of KPI) {
       const r = rows.find(x => x.kpi === k.k), better = k.up ? r.delta > 0 : r.delta < 0;
       const v = !r.significant ? '<span class="verdict">차이 없음</span>' : better ? '<span class="verdict up">▲ 개선</span>' : '<span class="verdict down">▼ 악화</span>';
-      const sign = r.delta > 0 ? '+' : r.delta < 0 ? '−' : '±';
+      const sign = r.delta > 0 ? '+' : r.delta < 0 ? '−' : '';
       h += `<tr><td>${k.label} <small style="color:var(--dim);margin-left:2px">(${k.unit})</small></td><td>${pm(a.kpi[k.k], k, a)}</td><td>${pm(b.kpi[k.k], k, b)}</td><td>${sign}${k.fmt(Math.abs(r.delta))}</td><td>${v}</td></tr>`;
     }
     $('kt').innerHTML = h;

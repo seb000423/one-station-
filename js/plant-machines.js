@@ -77,10 +77,10 @@
   const SKIP = new Set(['P_OP140_products']); // the merged finished-goods mesh (products are not set out in advance)
   // in the order the work goes through them
   const STATIONS = [
-    { id: 'plant-assembly', src: 'assembly', name: '1. 감마 조립 셀', cycle: 55, ok: 0.995, ops: 1 },
+    { id: 'plant-assembly', src: 'assembly', name: '1. 감마 조립', cycle: 55, ok: 0.995, ops: 1 },
     { id: 'plant-paste', src: 'paste', name: '2. 수동 페이스트 도포', cycle: 120, ok: 0.99, ops: 5 },
     { id: 'plant-brazing', src: 'brazing', name: '3. 브레이징 투입 (진공로)', cycle: 5400, ok: 0.99, ops: 1 },
-    { id: 'plant-inspection', src: 'inspection', name: '4. 감마 검사 셀', cycle: 40, ok: 0.98, ops: 1 },
+    { id: 'plant-inspection', src: 'inspection', name: '4. 감마 검사', cycle: 40, ok: 0.98, ops: 1 },
     // 자동 도포 (tools/plant-assets/cell2glb.py): four cells in one station (two rows of two), each a 도포 로봇 and a 파지 로봇 in a glass
     // enclosure; no operator. cycle = one cell's recorded cycle (146 s a part) / 4 cells
     { id: 'plant-autopaste', src: 'autopaste', name: '2. 자동 페이스트 도포', cycle: 37, ok: 0.99, ops: 0 },
@@ -235,7 +235,9 @@
       .forEach((b, i) => { X('rename', { id: b.id, name: `브레이징 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true });
         /* 투입 · 출하 (user 2026-12-19): in front of each furnace (on the aisle side) a cart spot for the carts going in and one for
            the carts coming out; the 지게차 AMR loads the furnace from 투입 and sets the brazed parts down on 출하 */
-        const fx = b.transform.position[0]; zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'); zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back'); });
+        const fx = b.transform.position[0];
+        // their names are painted on the floor (바닥 글씨, user 2026-12-20): eight more tags in front of the furnaces were too many
+        for (const id of [zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'), zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces
     X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [113000, 17000], yaw: 0, params: { variant: 'amr' } });
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
