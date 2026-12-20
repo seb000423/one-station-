@@ -217,6 +217,11 @@
     X('set_card', { id: ST[PASTE.id], card: opt.autoPaste ? { cycle_time: 146, mode: 'piece', parallel: 4 } : { cycle_time: 30, mode: 'manual', parallel: 2 } });
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('set_card', { id: m.id, card: { cycle_time: 20 } });
     X('set_card', { id: ST['plant-inspection'], card: { cycle_time: 30 } });
+    /* 자동 도포 셀마다 대차 한 대 (user 2026-12-20): beside each of the four cells, on its outer side (the two-arm AMR docks at
+       the cell's front, the middle between the columns stays free) — an empty 제품 적재 대차 of 32, the same as the carts the
+       lift AMR carries. They stand there (the simulation does not load them yet). */
+    if (opt.autoPaste) [[-1, -1866], [1, -1866], [-1, 1734], [1, 1734]].forEach(([sx, dy], i) =>
+      block('cart', `도포 셀 ${i + 1} 대차`, 116000 + sx * 4600, 29300 + dy, 0, { variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }));
     // no separate cart waiting area (user 2026-12-19): the carts wait at the end of each 감마 조립 line, two a line
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입', { cartLoad: CART_LOAD });
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge

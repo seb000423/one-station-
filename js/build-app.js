@@ -1791,13 +1791,21 @@
         const r = na >= 0 && nb >= 0 && na !== nb && !far(na, A) && !far(nb, B) ? E.astar(g, na, nb) : null;
         if (r) { const N = r.path.map(n => g.nodes[n].slice()), head = [A, ...bend(A, N[0], dx(pa.dir))], tail = [...bend(B, N[N.length - 1], dx(pb.dir)), B];
           pts = [...head, ...N, ...tail]; edge = pts.map(() => null); // edge[k] = the route edge of the stretch pts[k] → pts[k + 1]
-          for (let k = 1; k < r.path.length; k++) { const u = r.path[k - 1], v = r.path[k], key = u < v ? `${u}-${v}` : `${v}-${u}`; edge[head.length + k - 1] = { key, flip: u > v }; if (!use.has(key)) use.set(key, []); use.get(key).push(i); } } }
+          // flip: the stretch runs against the edge's own direction (+X, or +Y on a north–south edge), so "left of the edge" is the same side for every flow on it and all along a straight run
+          for (let k = 1; k < r.path.length; k++) { const u = r.path[k - 1], v = r.path[k], key = u < v ? `${u}-${v}` : `${v}-${u}`, ex = g.nodes[v][0] - g.nodes[u][0], ey = g.nodes[v][1] - g.nodes[u][1];
+            edge[head.length + k - 1] = { key, flip: Math.abs(ex) >= Math.abs(ey) ? ex < 0 : ey < 0 }; if (!use.has(key)) use.set(key, []); use.get(key).push(i); } } }
       if (!pts) { pts = [A, ...bend(A, B, dx(pa.dir)), B]; edge = pts.map(() => null); }
       ways.push({ f, i, pts, edge }); });
+    /* one lane a flow, kept for its whole way (user 2026-12-20: with a lane worked out stretch by stretch a line stepped sideways
+       wherever another flow joined or left, and looked crooked). Flows that share any stretch get different lanes: 0 (on
+       the route), then one LANE to either side, then two … in the order of the flows. */
+    const lane = new Map(), clash = new Map(ways.map(w => [w.i, new Set()]));
+    for (const list of use.values()) for (const x of list) for (const y of list) if (x !== y) clash.get(x)?.add(y);
+    for (const w of ways) { const taken = new Set([...clash.get(w.i)].filter(x => lane.has(x)).map(x => lane.get(x))); let c = 0; for (let k = 0; taken.has(c); k++) c = k % 2 ? -(k + 1) / 2 : k / 2 + 1; lane.set(w.i, c); }
     // side by side on a shared edge; then every corner where the two shifted stretches meet
     for (const w of ways) { const P = w.pts, n = P.length, off = [];
       for (let k = 0; k < n - 1; k++) { const e = w.edge[k], d = [P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]], L = Math.hypot(d[0], d[1]) || 1; let o = 0;
-        if (e) { const list = use.get(e.key); o = (list.indexOf(w.i) - (list.length - 1) / 2) * LANE * (e.flip ? -1 : 1); }
+        if (e) o = lane.get(w.i) * LANE * (e.flip ? -1 : 1);
         off.push({ d: [d[0] / L, d[1] / L], o: [-d[1] / L * o, d[0] / L * o] }); }
       w.line = P.map((q, k) => { if (k === 0) return [q[0] + off[0].o[0], q[1] + off[0].o[1]]; if (k === n - 1) return [q[0] + off[k - 1].o[0], q[1] + off[k - 1].o[1]];
         const a = off[k - 1], b = off[k], cr = a.d[0] * b.d[1] - a.d[1] * b.d[0], p1 = [q[0] + a.o[0], q[1] + a.o[1]], p2 = [q[0] + b.o[0], q[1] + b.o[1]];
