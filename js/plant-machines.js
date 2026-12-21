@@ -253,8 +253,7 @@
         /* 투입 · 출하 (user 2026-12-19): in front of each furnace (on the aisle side) a cart spot for the carts going in and one for
            the carts coming out; the 지게차 AMR loads the furnace from 투입 and sets the brazed parts down on 출하 */
         const fx = b.transform.position[0]; FX.push(fx);
-        // their names are painted on the floor (바닥 글씨, user 2026-12-20): eight more tags in front of the furnaces were too many
-        for (const id of [zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'), zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
+      });
     /* 진공로 투입 · 출하 (user 2026-12-21): on 투입 N a jig on its stand (inner side) and the cart beside it (outer side): the parts
        are stacked onto the jig, 32 × 10 layers = 320; the 지게차 AMR takes the full jig into furnace N through its door and later
        out onto the jig on 출하 N, from where the parts go onto a cart just outside 출하 N (the forklift's way to the door keeps
@@ -262,8 +261,21 @@
        the carts from 출하 1 · 2 · 4 to 4. The simulation lays the jigs out from the furnaces (js/sim-build.js, 진공로 투입). */
     // which three (user 2026-12-21: three in use): 1, 2 and 4 — in front of 3 the 지게차 backing out with a 2 m jig would run into
     // 브레이징 C1 behind it (구역 C starts at y 20.9 m there)
-    const FUR_USE = [0, 1, 3]; X('set_param', { id: ST['plant-brazing'], key: 'furnaces', value: FUR_USE });
-    const BY = 16750, inUse = FUR_USE.map(i => FX[i]), IN_CART = -2600, OUT_CART = 3800;
+    const FUR_USE = [0, 1, 2]; X('set_param', { id: ST['plant-brazing'], key: 'furnaces', value: FUR_USE }); // 1 · 2 · 3 (user 2026-12-21)
+    /* 진공로 앞 구역 (user 2026-12-21), all lying along the way into the furnace, left to right in front of furnace N: 적층 입고 N (the
+       cart the lift AMR sets down), 적층대 N (the jig being stacked: 320 parts in 90 min, its count on it), the way in for the 지게차
+       AMR, 냉각대 N (the jig out of the furnace cools there, 60 min), 냉각품 출하 N (the cooled parts go onto a cart there, which the
+       lift AMR takes to 4). Two jigs a furnace: one is stacked while the other is in the furnace. Carts from 2 that find no free
+       적층 입고 wait in 적층 입고 대기 (in front of the unused furnace 4). Offsets in the furnace's frame (js/sim-build.js FUR). */
+    const BY = 16750, inUse = FUR_USE.map(i => FX[i]), IN_CART = -3035, OUT_CART = 3965, JIG_IN = -1385, JIG_OUT = 2315;
+    inUse.forEach((x, n) => { const i = FUR_USE[n] + 1;
+      for (const [name, cx, w, h] of [[`적층 입고 ${i}`, x + IN_CART, 1300, 1600], [`적층대 ${i}`, x + JIG_IN, 1900, 2400], [`냉각대 ${i}`, x + JIG_OUT, 1900, 2400], [`냉각품 출하 ${i}`, x + OUT_CART, 1300, 1600]]) {
+        const id = zone(name, cx - w / 2, BY - h / 2, cx + w / 2, BY + h / 2, 'back'); X('set_param', { id, key: 'labelStyle', value: 'floor' }); } });
+    const BUF = [0, 1, 2, 3, 4, 5].map(j => [141600 + j * 1450, BY]);
+    { const id = zone('적층 입고 대기', 140800, BY - 800, 149700, BY + 800, 'back'); X('set_param', { id, key: 'labelStyle', value: 'floor' }); }
+    X('set_param', { id: ST['plant-brazing'], key: 'cartBuffer', value: BUF });
+    X('set_param', { id: ST['plant-brazing'], key: 'stackTime', value: 5400 }); // 적층 90 min a charge (user 2026-12-21)
+    X('set_param', { id: ST['plant-brazing'], key: 'coolTime', value: 3600 }); // 냉각 60 min (assumed, user to confirm)
     X('set_param', { id: ST['plant-brazing'], key: 'cartDrop', value: inUse.map(x => [x + IN_CART, BY]) });
     X('set_param', { id: ST['plant-brazing'], key: 'cartSpots', value: inUse.map(x => [x + OUT_CART, BY]) });
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces,
@@ -273,7 +285,8 @@
     route('AMR 본선 통로', [[24000, 36000], [85500, 36000], [95500, 36000], [101000, 36000], [132500, 36000]]); // y 36 m: behind the carts at the 감마 조립 ends
     route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 18200], [132500, 18200], [112500, 18200], [112500, 11000]]);
     // a spur from the aisle in front of the furnaces onto each 투입 · 출하 spot (the AMR drives under the cart there)
-    FX.forEach((x, i) => { route(`AMR 투입 ${i + 1}`, [[x + IN_CART, 18200], [x + IN_CART, BY]], true); route(`AMR 출하 ${i + 1}`, [[x + OUT_CART, 18200], [x + OUT_CART, BY]], true); });
+    inUse.forEach((x, n) => { const i = FUR_USE[n] + 1; route(`AMR 적층 입고 ${i}`, [[x + IN_CART, 18200], [x + IN_CART, BY]], true); route(`AMR 냉각품 출하 ${i}`, [[x + OUT_CART, 18200], [x + OUT_CART, BY]], true); });
+    BUF.forEach(([x, y], j) => route(`AMR 적층 입고 대기 ${j + 1}`, [[x, 18200], [x, y]], true));
     if (opt.autoPaste) {
       // 1 → 2 and 1-2 → 2: from the main aisle down x 101 m into the lane behind the cells; 2 → 3: along the lane and down x 132.5 m
       route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, LANE_Y], [132500, 18200]]);

@@ -278,7 +278,11 @@
     if (c.state === 'wait') { const full = SRC.map(at).find(x => x && x.parts.length >= k.cap), dest = k.to.fur ? furDest(k, at) : !at('D') ? 'D' : !at('D2') ? 'D2' : null;
       // at a furnace a cart goes only to the jig being filled: an emptied cart standing on its spot is taken home first
       const empty = (k.home || k.to.fur) && !k.unloading && (k.dSpots || ['D', 'D2']).map(at).find(x => x && !x.parts.length), back = empty && SRC.find(s => !at(s));
-      if (full && !k.loading && dest) { c.job = { cart: full, dest }; c.state = 'fetch'; }
+      // 적층 입고 대기: a cart waiting there goes first (first come first served); with no 적층 입고 free, a full cart moves there
+      const queued = (k.buf || []).map(at).filter(x => x && x.parts.length >= k.cap).sort((a, b) => (a.bufT || 0) - (b.bufT || 0))[0], bufFree = (k.buf || []).find(b => !at(b));
+      if (queued && dest) { c.job = { cart: queued, dest }; c.state = 'fetch'; }
+      else if (full && !k.loading && dest) { c.job = { cart: full, dest }; c.state = 'fetch'; }
+      else if (full && !k.loading && bufFree) { c.job = { cart: full, dest: bufFree }; c.state = 'fetch'; }
       else if (empty && back) { c.job = { cart: empty, dest: back }; c.state = 'fetch'; } // an emptied cart back to the source, from the station
       else if (k.home && Math.hypot(c.p[0] - k.home[0], c.p[1] - k.home[1]) > 50) travel(c, k.home, dt); }
     // under the cart the tray rises 60 mm: it meets the cart's lift plate after 24 mm, so the cart's wheels leave the floor by 36 mm
@@ -291,11 +295,11 @@
       if (Math.abs(d) <= tr) { c.yaw = c.aim; placeCar(c); if (c.state === 'align') { c.off = c.yaw - (c.cart.yaw || 0); c.state = 'raise'; } else { c.cart.yaw = c.yaw - c.off; placeCart(c.cart); c.state = 'lower'; } c.t = 0; } }
     else if (c.state === 'raise' || c.state === 'lower') { c.t += dt; const u = Math.min(1, c.t / 1.2), h = 60 * (c.state === 'raise' ? u : 1 - u);
       L.liftSet(c.g, h); c.cart.z = Math.max(0, h - 24); placeCart(c.cart);
-      if (u >= 1) { if (c.state === 'raise') c.state = 'carry'; else { c.cart.spot = c.job.dest; c.cart = null; c.state = SRC.includes(c.job.dest) ? 'wait' : 'collect'; } } }
+      if (u >= 1) { if (c.state === 'raise') c.state = 'carry'; else { c.cart.spot = c.job.dest; c.cart.bufT = simT; c.cart = null; c.state = SRC.includes(c.job.dest) || (k.buf || []).includes(c.job.dest) ? 'wait' : 'collect'; } } }
     else if (c.state === 'carry') { const done = travel(c, k.spots[c.job.dest], dt); c.cart.at = c.p.slice(); c.cart.yaw = c.yaw - c.off; placeCart(c.cart);
       if (done) { c.cart.at = k.spots[c.job.dest].slice(); placeCart(c.cart); c.aim = c.off + Math.round((c.yaw - c.off) / 360) * 360; c.state = 'square'; } }
     else if (c.state === 'collect') { const e = (k.dSpots || ['D', 'D2']).map(at).find(x => x && !x.parts.length), back = SRC.find(s => !at(s)); if (e && back) { c.job = { cart: e, dest: back }; c.state = 'fetch'; }
-      else if (k.home && !e) c.state = 'wait'; } }
+      else if (!e) c.state = 'wait'; } }
   /* AMR 경로 network (Factory Builder nav.paths, kind amr): every route point is a node (points within 300 mm are one node,
      so routes drawn through a shared point join), every segment an edge (one-way routes only in drawing order). An AMR
      goes straight to the nearest node, takes the shortest way through the network and leaves it at the node nearest its
@@ -385,7 +389,7 @@
      Furnace frame (stored mm, the furnace's own X / Y, front = +Y): door centre (465, 2270) at 1735 high, chamber Ø 2.34 m and 3.4 m
      deep; the stands 6.2 m out. The jig's plates fit the chamber (user 2026-12-21): 1.5 m wide, 2.0 m long, 10 layers of 32 (4 × 8)
      in 1.64 m, resting at 0.85 m on the hearth rails, where the round chamber is still 1.8 m high across the jig's width. */
-  const FUR = { door: [465, 2270], in: [-1250, 6200], out: [2350, 6200], inCart: [-2600, 6200], outCart: [3800, 6200], aisle: 10400,
+  const FUR = { door: [465, 2270], in: [-1385, 6200], out: [2315, 6200], inCart: [-3035, 6200], outCart: [3965, 6200], aisle: 10400,
     reach: 1700, doorIn: 2870, rest: 850, carry: 900, forkRest: 870, forkUp: 920, pitch: 150, base: 140, layer: 32, layers: 10 };
   const furW = (F, l) => { const r = F.yaw * Math.PI / 180, c = Math.cos(r), s_ = Math.sin(r); return [F.at[0] + l[0] * c - l[1] * s_, F.at[1] + l[0] * s_ + l[1] * c]; };
   function boxes(g, list) { for (const [role, w, h, d, x, y, z] of list) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), L.mat(role)); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); } return g; }
@@ -401,14 +405,18 @@
   const jigSlot = (j, i) => { const l = Math.floor(i / FUR.layer), n = i % FUR.layer, a = -562 + (n % 4) * 375, b = -875 + Math.floor(n / 4) * 250, r = j.yaw * Math.PI / 180;
     return [j.at[0] + a * Math.cos(r) - b * Math.sin(r), j.at[1] + a * Math.sin(r) + b * Math.cos(r), j.z + FUR.base + l * FUR.pitch]; };
   function placeJig(j) { SC.placeObj(j.g, [j.at[0], j.at[1], j.z], j.yaw); j.parts.forEach((pt, i) => { pt.yaw = j.yaw; if (!pt.anim) setPos(pt, jigSlot(j, i)); }); }
-  const newJig = (at, yaw) => { const j = { g: jigShape(), at: at.slice(), yaw, z: FUR.rest, parts: [], cap: FUR.layer * FUR.layers }; placeJig(j); return j; };
+  const allJigs = [], newJig = (at, yaw) => { const j = { g: jigShape(), at: at.slice(), yaw, z: FUR.rest, parts: [], cap: FUR.layer * FUR.layers }; placeJig(j); allJigs.push(j); return j; };
   let fork = null; // the 지게차 AMR: one for all the furnaces
   function furnaceInit(s) {
-    const cond = machines.find(x => x.it.id === s.id).cond;
+    const cond = machines.find(x => x.it.id === s.id).cond, sp_ = fdoc.machines.find(m => m.id === s.id)?.params || {};
     s.fur = { F: s.furBlocks.map(v => { const t = v.it.item.transform, F = { id: v.it.id, o: v.o, at: [t.position[0], t.position[1]], yaw: t.rotation[2] || 0, state: 'fill', t: 0, open: false, inside: null };
       const sp = l => furW(F, l), hearth = beams(3000, false); SC.placeObj(hearth, [...furW(F, [FUR.door[0], 700]), 0], F.yaw); // rails inside the chamber
       for (const k of ['in', 'out']) { const st_ = beams(2000, true); SC.placeObj(st_, [...sp(FUR[k]), 0], F.yaw); }
-      F.jigIn = newJig(sp(FUR.in), F.yaw); F.jigOut = newJig(sp(FUR.out), F.yaw); return F; }), batchT: cond.batch_time || 8 * 3600, jobs: [] };
+      F.jigIn = newJig(sp(FUR.in), F.yaw); F.jigOut = newJig(sp(FUR.out), F.yaw); F.out = 'empty'; F.stackAt = -1e9; return F; }), batchT: cond.batch_time || 8 * 3600, jobs: [],
+      // 적층 (user 2026-12-21): a charge is stacked in params.stackTime (90 min): one part every stackTime / 320; 냉각: params.coolTime on the 냉각대
+      stackT: +sp_.stackTime || 0, coolT: +sp_.coolTime || 0 };
+    // at the start the second jig of each furnace stands empty on its 냉각대 and goes to the 적층대 once the first has gone in
+    for (const F of s.fur.F) F.gap = s.fur.stackT / F.jigIn.cap;
     s.ct = s.fur.batchT;
     if (!fork) { const mv = movers.find(x => x.item.kind === 'forklift' && !usedMover.has(x.id)); let g, p, yaw = 0;
       if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; yaw = mv.item.transform.rotation[2] || 0; }
@@ -420,6 +428,8 @@
       // one spot a furnace in use: D, D2, D3 …
       for (const sp of Object.keys(k.spots)) if (sp[0] === 'D') delete k.spots[sp]; k.dSpots = F.map((_, i) => i ? 'D' + (i + 1) : 'D'); k.spotF = {};
       k.dSpots.forEach((sp, i) => { k.spots[sp] = furW(F[i], FUR.inCart); k.spotF[sp] = F[i]; }); k.drop = k.spots.D.slice();
+      // 적층 입고 대기 (params.cartBuffer): full carts wait there when no 적층 입고 is free, and go on first come first served
+      const bp = Array.isArray(sp_.cartBuffer) ? sp_.cartBuffer : []; k.buf = bp.map((_, i) => 'B' + (i + 1)); k.buf.forEach((b, i) => { k.spots[b] = bp[i].slice(0, 2); });
       for (const c of k.carts) if (k.spots[c.spot]) { c.at = k.spots[c.spot].slice(); placeCart(c); } }
     for (const k of s.outs) if (k.carts) { const src = F.map((_, i) => i ? 'P' + (i + 1) : 'P'); k.spotF = {};
       src.forEach((sp, i) => { k.spots[sp] = furW(F[i], FUR.outCart); k.spotF[sp] = F[i]; }); k.pick = k.spots.P.slice();
@@ -440,10 +450,11 @@
     return fill && cand.some(c => c.sp === fill.sp) ? fill.sp : null; }
   // a part off the cart beside a 투입 jig onto the jig's next place (layer by layer)
   function cartToJig(k, at) { if (k.unloading) return; for (const sp of k.dSpots) { const dc = at(sp), F = k.spotF[sp]; if (!dc || !dc.parts.length || !F?.jigIn || F.jigIn.lock || F.jigIn.parts.length >= F.jigIn.cap) continue;
+    if (simT - F.stackAt < (F.gap || 0)) continue; F.stackAt = simT; // paced: the charge takes stackTime
     const j = F.jigIn, q = dc.parts.pop(), n = j.parts.length, to = jigSlot(j, n); j.parts.push(q); k.unloading = true;
     animate(q, [q.p, [q.p[0], q.p[1], Math.max(q.p[2], to[2]) + 200], [to[0], to[1], to[2] + 200], to], 1.5, () => { q.yaw = j.yaw; setPos(q, jigSlot(j, j.parts.indexOf(q))); k.unloading = false; }); return; } }
   // a part off the 출하 jig onto the cart beside it
-  function furToCart(k, at) { if (k.loading) return; for (const sp of k.src) { const F = k.spotF[sp], pc = at(sp); if (!F || F.state !== 'unload' || !pc || pc.parts.length >= k.cap || !F.jigOut.parts.length) continue;
+  function furToCart(k, at) { if (k.loading) return; for (const sp of k.src) { const F = k.spotF[sp], pc = at(sp); if (!F || F.out !== 'unload' || !pc || pc.parts.length >= k.cap || !F.jigOut.parts.length) continue;
     const q = F.jigOut.parts.pop(), n = pc.parts.length, to = slotPos(pc, n); pc.parts.push(q); k.loading = true; q.yaw = 0; k.from.made++;
     animate(q, [q.p, [q.p[0], q.p[1], Math.max(q.p[2], to[2]) + 200], to], 1.5, () => { k.loading = false; }); return; } }
   /* the forklift's jobs, each a list of steps: drive forward / back to a point (furnace frame), lift / lower the forks, open or
@@ -452,11 +463,13 @@
   function pickAt(F, l, jig) { return [{ go: at_(F, [l[0], FUR.aisle]) }, { turn: face(F) }, { go: at_(F, [l[0], l[1] + FUR.reach]) }, { lift: jig }, { back: at_(F, [l[0], FUR.aisle]) }]; }
   function dropAt(F, l, then) { return [{ go: at_(F, [l[0], FUR.aisle]) }, { turn: face(F) }, { go: at_(F, [l[0], l[1] + FUR.reach]) }, { lower: then }, { back: at_(F, [l[0], FUR.aisle]) }]; }
   const doorIn = F => [{ go: at_(F, [FUR.door[0], FUR.aisle]) }, { turn: face(F) }, { door: F, open: true }, { waitDoor: F }, { go: at_(F, [FUR.door[0], FUR.doorIn]) }];
+  /* 투입: the stacked jig into the furnace. 인출: the brazed jig out onto the 냉각대 (it cools there, then goes onto carts).
+     반납: the emptied jig from the 냉각대 back to the 적층대, where the next charge is stacked while the furnace runs */
   const loadJob = F => [...pickAt(F, FUR.in, () => F.jigIn), ...doorIn(F), { lower: j => { F.inside = j; F.jigIn = null; } }, { back: at_(F, [FUR.door[0], FUR.aisle]) },
-    { door: F, open: false }, { run: () => { F.state = 'bake'; F.t = 0; } },
-    ...pickAt(F, FUR.out, () => F.jigOut), ...dropAt(F, FUR.in, j => { F.jigIn = j; F.jigOut = null; })];
+    { door: F, open: false }, { run: () => { F.state = 'bake'; F.t = 0; } }];
   const unloadJob = F => [...doorIn(F), { lift: () => F.inside }, { back: at_(F, [FUR.door[0], FUR.aisle]) }, { door: F, open: false },
-    ...dropAt(F, FUR.out, j => { F.jigOut = j; F.inside = null; F.state = 'unload'; })];
+    ...dropAt(F, FUR.out, j => { F.jigOut = j; F.inside = null; F.state = 'fill'; F.out = 'cool'; F.ct = 0; })];
+  const returnJob = F => [...pickAt(F, FUR.out, () => F.jigOut), ...dropAt(F, FUR.in, j => { F.jigIn = j; F.jigOut = null; F.out = null; })];
   function forkJob(dt) { const c = fork; if (!c.job) { return; } const st_ = c.job.steps[c.job.i]; if (!st_) { c.job = null; return; }
     const next = () => { c.job.i++; c.t = 0; };
     if (st_.go || st_.back) { c.state = st_.back ? 'back' : 'go'; c.speed = c.jig ? 800 : 1200; if (driveTo(c, st_.go || st_.back, dt)) next(); carryJig(); }
@@ -466,15 +479,19 @@
       if (c.jig) { c.jig.z = st_.lift ? FUR.rest + (FUR.carry - FUR.rest) * k : FUR.carry - (FUR.carry - FUR.rest) * k; placeJig(c.jig); }
       if (k >= 1) { if (st_.lower) { const j = c.jig; c.jig = null; if (j) { j.z = FUR.rest; j.lock = false; st_.lower(j); placeJig(j); } } next(); } }
     else if (st_.door) { st_.door.open = st_.open; next(); }
-    else if (st_.waitDoor) { if (L.doorStep(st_.waitDoor.o, true, 0) >= 1) next(); }
+    else if (st_.waitDoor) { const v = L.doorStep(st_.waitDoor.o, true, 0); if (v == null || v >= 1) next(); } // no door model (not loaded): go on
     else if (st_.run) { st_.run(); next(); } }
   function furStep(s, dt) { const R = s.fur;
     for (const F of R.F) { L.doorStep(F.o, F.open, dt);
-      if (F.state === 'bake' && (F.t += dt) >= R.batchT && !R.jobs.some(j => j.F === F)) { F.state = 'wait'; R.jobs.push({ F, kind: 'unload' }); }
-      if (F.state === 'unload' && !F.jigOut.parts.length) F.state = 'fill';
-      if (F.state === 'fill' && F.jigIn && F.jigIn.parts.length >= F.jigIn.cap && !F.jigIn.lock && F.jigOut && !F.jigOut.parts.length && !F.inside && !R.jobs.some(j => j.F === F)) { F.state = 'load'; R.jobs.push({ F, kind: 'load' }); } }
-    // jobs in order; an unload first when both wait (the furnace is the bottleneck)
-    if (!fork.job && R.jobs.length) { R.jobs.sort((a, b) => (a.kind === 'unload' ? 0 : 1) - (b.kind === 'unload' ? 0 : 1)); const j = R.jobs.shift(); fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : unloadJob(j.F), i: 0 }; fork.t = 0; }
+      if (F.state === 'bake' && (F.t += dt) >= R.batchT && !R.jobs.some(j => j.F === F && j.kind === 'unload')) { F.state = 'wait'; R.jobs.push({ F, kind: 'unload' }); }
+      if (F.out === 'cool' && (F.ct += dt) >= R.coolT) F.out = 'unload';
+      if (F.out === 'unload' && !F.jigOut.parts.length) F.out = 'empty';
+      if (F.out === 'empty' && !F.jigIn && !F.jigOut.lock && !R.jobs.some(j => j.F === F && j.kind === 'return')) R.jobs.push({ F, kind: 'return' });
+      if (F.state === 'fill' && F.jigIn && F.jigIn.parts.length >= F.jigIn.cap && !F.jigIn.lock && !F.inside && !R.jobs.some(j => j.F === F && j.kind === 'load')) { F.state = 'load'; R.jobs.push({ F, kind: 'load' }); } }
+    // jobs in order: an unload first (the furnace is the bottleneck), then loads, then jig returns; an unload waits until its 냉각대 is clear
+    const ok = j => j.kind !== 'unload' || !j.F.jigOut, rank = { unload: 0, load: 1, return: 2 };
+    if (!fork.job && R.jobs.some(ok)) { R.jobs.sort((a, b) => rank[a.kind] - rank[b.kind]); const j = R.jobs.find(ok); R.jobs.splice(R.jobs.indexOf(j), 1);
+      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0 }; fork.t = 0; }
     forkJob(dt);
     const state = R.F.some(F => F.state === 'bake') ? 'busy' : R.F.some(F => F.state === 'load' || F.state === 'wait') ? 'blocked' : 'idle'; s[state] += dt; s.state = state; }
   for (const s of st.values()) if (s.furBlocks?.length) furnaceInit(s);
@@ -608,13 +625,18 @@
     const el = document.createElement('div'); el.className = 'tag zone'; el.textContent = m.params.label; mine.push(el); tags.appendChild(el);
     zoneTags.push({ el, p: SC.toS(zoneLabelAt(m)), k: m.kind === 'aisle' ? 'walks' : 'zones' }); }
   // 대차 적재 수량 (user 2026-12-19): each cart in a cart flow wears a tag counting what is on it, 1/32 … 32/32
+  // 적층 지그 (user 2026-12-21): each jig on its stand wears a tag too: 적층 n/320 on the 적층대, 냉각 with the time left, 냉각품 n while it is emptied
+  const jigTags = allJigs.map(j => { const el = document.createElement('div'); el.className = 'tag'; mine.push(el); tags.appendChild(el); return { j, el }; });
+  const jigTxt = j => { for (const s of st.values()) for (const F of s.fur?.F || []) { if (j.lock) return null;
+      if (F.jigIn === j) return `적층 ${j.parts.length}/${j.cap}`;
+      if (F.jigOut === j) return F.out === 'cool' ? `냉각 ${fmt(Math.max(0, s.fur.coolT - F.ct))}` : F.out === 'unload' ? `냉각품 ${j.parts.length}` : '빈 지그'; } return null; };
   const cartTags = allCarts.map(ct => { const el = document.createElement('div'); el.className = 'tag'; mine.push(el); tags.appendChild(el); return { ct, el }; });
   // blocks that wear a name tag like a machine (params.ticket), with a grey dot: they are not run as machines
   // a furnace in use also says what it is doing (user 2026-12-21): 적층 n/320, 투입, 가동 with the time left, 꺼냄 대기, 출하 n
   const furOf = new Map(); for (const s of st.values()) for (const F of s.fur?.F || []) furOf.set(F.id, { F, R: s.fur });
   for (const b of fdoc.blocks || []) if (b.params?.ticket) { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--dim)"></i>${esc(b.name)}${furOf.has(b.id) ? '<span style="color:var(--mute);margin-left:6px"></span>' : ''}`; mine.push(el); tags.appendChild(el); els.push({ x: { it: { id: b.id } }, el, s: null, k: 'otags', fur: furOf.get(b.id) }); }
   const furTxt = ({ F, R }) => F.state === 'bake' ? [`가동 ${fmt(Math.max(0, R.batchT - F.t))}`, 'busy'] : F.state === 'wait' ? ['꺼냄 대기', 'blocked'] : F.state === 'load' ? ['투입', 'idle']
-    : F.state === 'unload' ? [`출하 ${F.jigOut?.parts.length || 0}`, 'idle'] : [`적층 ${F.jigIn?.parts.length || 0}/${F.jigIn?.cap || 320}`, 'idle'];
+    : F.jigIn ? [`적층 ${F.jigIn.parts.length}/${F.jigIn.cap}`, 'idle'] : ['지그 대기', 'idle'];
   // the same per furnace under its station in the 설비 list
   const furRows = []; for (const st_ of st.values()) if (st_.fur?.F?.length) { const row = $('rows').querySelector(`[data-id="${st_.id}"]`); if (!row) continue;
     const box_ = document.createElement('div'); box_.style.cssText = 'margin:2px 0 6px 22px;font-size:11px;display:grid;gap:2px'; row.after(box_);
@@ -623,6 +645,8 @@
     for (const { el, f } of furRows) { const [t, c] = furTxt(f); if (el.lastChild.textContent !== t) el.lastChild.textContent = t; el.firstChild.style.background = `var(--${c})`; }
     for (const { ct, el } of cartTags) { v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700])).project(camera); el.style.display = SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
       el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; const t = `대차 ${ct.parts.length}/${ct.cap}`; if (el.textContent !== t) el.textContent = t; }
+    for (const { j, el } of jigTags) { const t = jigTxt(j); v3.copy(SC.toS([j.at[0], j.at[1], j.z + 1900])).project(camera); el.style.display = t && SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
+      el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; if (t && el.textContent !== t) el.textContent = t; }
     for (const z of zoneTags) { v3.copy(z.p).project(camera); z.el.style.display = SHOW[z.k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; z.el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; }
     for (const { x, el, s, k, fur } of els) { const o = objs.get(x.it.id)?.o; if (!o) continue; box.setFromObject(o); box.getCenter(v3); v3.y = box.max.y + 0.1; v3.project(camera);
     el.style.display = SHOW[k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px';
@@ -703,7 +727,7 @@
         : k.kind === 'conv' ? { from: k.from.id, to: k.to.id, kind: 'conv', len: k.len, speed: k.v, ratio: k.ratio }
         : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: k.via === 'amr' && cartOf(k.from.id) > 1 ? 60 : 4, load: k.via === 'amr' ? cartOf(k.from.id) : 1, count: 1 })] };
   if (SV && chosen) SV.setGraph(chosen.id, graph); // kept with the save: scenario compare runs saves that are not open
-  window.ONE_SIMB = { st, links, newPart, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; },
+  window.ONE_SIMB = { st, links, newPart, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; }, get fork() { return fork; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,
