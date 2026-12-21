@@ -87,7 +87,7 @@
   let slabMesh = null, envelope = null, originMark = null, showOrigin = !!LS.get('one.build.origin', false);
   /* 표시 켜고 끄기 (user 2026-12-20: the yellow area lines and the machines' own areas shown together are too much to read):
      구역선 = the zone lines on the floor and their names (in the plant these are tape on the floor, outside the machine);
-     설비 범위 = a split cell's area on the floor with its chevrons. View only, remembered in this browser; nothing in the document changes. */
+     설비 범위 = a split cell's area on the floor. View only, remembered in this browser; nothing in the document changes. */
   //  설비 이름표 = the tags above the machines (M01 1. …); 객체 이름표 = the tags of single objects (params.ticket);
   //  흐름 = the arcs from machine to machine with their carrier tags (AMR …).
   //  A selected or pointed-at object always shows its tag.
