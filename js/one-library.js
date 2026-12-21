@@ -321,7 +321,10 @@
     for (let l = 0; l < lv; l++) for (let b = 0; b < bays; b++) for (const k of [-0.65, 0.65]) { const c = F.container.build({ variant: 'pallet', stack: 1 }); c.scale.setScalar(0.95); c.rotation.y = Math.PI / 2; c.position.set(-bays * w / 2 + (b + 0.5) * w + k, l * h + (l ? 0 : 0.05), 0); g.add(c); if ((l + b) % 2 === 0) bx(g, 'body', 1.0, 0.8, 0.9, -bays * w / 2 + (b + 0.5) * w + k, l * h + 0.2); }
     return g; }
   function forklift() { const g = new T.Group(); bx(g, 'accent', 1.6, 0.9, 1.1, -0.2, 0.15); bx(g, 'dark', 0.6, 0.5, 1.0, -0.8, 0.15); for (const sx of [-0.7, 0.4]) for (const s of [-1, 1]) cy(g, 'rubber', 0.22, 0.2, sx, 0.22, s * 0.5, 'z');
-    for (const s of [-1, 1]) { bx(g, 'frame', 0.06, 2.2, 0.06, -0.1 + s * 0, 1.05, s * 0.5); bx(g, 'frame', 0.06, 2.1, 0.06, 0.65, 0.1, s * 0.35); bx(g, 'steel', 1.1, 0.05, 0.12, 1.2, 0.1, s * 0.3); }
+    // the forks (node 'forks', moved up and down by its y: 0 = fork plates 0.1 m off the floor) are long, 2.0 m: a furnace load is
+    // set down deep inside the chamber while the truck stays outside the door frame
+    const fk = new T.Group(); fk.name = 'forks'; g.add(fk);
+    for (const s of [-1, 1]) { bx(g, 'frame', 0.06, 2.2, 0.06, -0.1 + s * 0, 1.05, s * 0.5); bx(g, 'frame', 0.06, 2.1, 0.06, 0.65, 0.1, s * 0.35); bx(fk, 'steel', 2.0, 0.05, 0.12, 1.65, 0.1, s * 0.3); bx(fk, 'steel', 0.05, 0.6, 0.12, 0.68, 0.1, s * 0.3); }
     bx(g, 'frame', 0.06, 0.06, 1.0, -0.1, 3.2); bx(g, 'body', 0.4, 0.06, 0.5, -0.2, 1.05); return g; }
   function amr(v) { const g = new T.Group(); if (v === 'rgv') { bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, -0.35); bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, 0.35); }
     bx(g, 'light', 1.0, 0.3, 0.7, 0, 0.04); bx(g, 'glowA', 1.0, 0.03, 0.01, 0, 0.18, 0.355); bx(g, 'dark', 0.12, 0.08, 0.2, 0.5, 0.15); if (v === 'agv') bx(g, 'body', 0.8, 0.05, 0.6, 0, 0.34); else cy(g, 'body', 0.3, 0.05, 0, 0.34, 0); return g; }

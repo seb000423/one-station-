@@ -241,7 +241,7 @@
         // their names are painted on the floor (바닥 글씨, user 2026-12-20): eight more tags in front of the furnaces were too many
         for (const id of [zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'), zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces
-    X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [113000, 17000], yaw: 0, params: { variant: 'amr' } });
+    X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [111500, 20250], yaw: 0, params: { variant: 'amr' } });
     const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
     route('AMR 본선 통로', [[24000, 36000], [85500, 36000], [95500, 36000], [101000, 36000], [132500, 36000]]); // y 36 m: behind the carts at the 감마 조립 ends
     route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, 29300], [132500, 18200]]); route('AMR 도포 배출', [[Math.round(116000 + PX), 29300], [132500, 29300]]);
