@@ -323,28 +323,8 @@
     route('AMR 스테이션', [[112500, 18200], [112500, 19800], [120000, 19800]], true); AS.forEach(([x, y], i) => route(`AMR 스테이션 ${i + 1}`, [[x, 19800], [x, y]], true));
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST[PASTE.id]}.inlet`, via: 'amr' });
     for (const [a, b] of [[PASTE.id, 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
-    // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
-    /* 건물 구조 (user 2026-12-21, from the site's A동 floor plan, equipment left out): rooms along the front wall where the plan
-       has them (a 보건실 read from a blurred label, one room unnamed there), a stair core at the right end of the row, the
-       entrance hall and a showroom behind the lobby annex */
-    const rooms = [['휴게실 1', 22400, 36000], ['생산 사무실 (현장)', 36000, 45200], ['생산 사무실 (창고)', 45200, 50800], ['보건실', 50800, 57200],
-      ['사무실', 57200, 68800], ['휴게실 2', 68800, 87600], ['계단실', 87600, 94850], ['로비', 94850, 104500], ['전시실', 104500, 113000]], RY = [6150, 12000], DOOR = 1600;
-    const inner = (from, to, name) => wall(from, to, name, 250, 3000);
-    inner([rooms[0][1], RY[0]], [rooms[0][1], RY[1]], '사무동 벽');
-    for (const [name, x0, x1] of rooms) { const dx = x0 + 1200;
-      inner([x0, RY[1]], [dx, RY[1]], `${name} 벽`); const back = inner([dx + DOOR, RY[1]], [x1, RY[1]], `${name} 벽`); inner([x1, RY[0]], [x1, RY[1]], `${name} 벽`);
-      X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } }); }
-    /* the plan's walls inside the floor (full height, 250 mm): the back row closed off from the aisle as two halls (split at x 49.6 m,
-       no opening onto the aisle, user 2026-12-21), the right column (브레이징 구역 C) left open (user 2026-12-21), the left wing (raw materials,
-       incoming inspection) walled off with two shutters; a stair room in the front left corner and a goods lift in the back left */
-    const hall = (from, to, name) => wall(from, to, name, 250, 8000);
-    hall([15250, 36500], [133125, 36500], '후면 동 벽'); hall([49600, 36500], [49600, Y1], '후면 동 벽');
-    const left = hall([15250, Y0], [15250, 36500], '좌측 동 벽');
-    for (const [y, name] of [[21000, '좌측 동 셔터 1'], [30000, '좌측 동 셔터 2']]) X('add_opening', { kind: 'shutter', name, position: [15250, y], yaw: 90, wall: left, params: { w: 4500, h: 4500 } });
-    inner([0, 10000], [9500, 10000], '계단실 (좌측) 벽'); const sw = inner([9500, Y0], [9500, 10000], '계단실 (좌측) 벽');
-    X('add_opening', { kind: 'door', name: '계단실 (좌측) 문', position: [9500, 8000], yaw: 90, wall: sw, params: { w: 1400, h: 2100 } });
-    inner([0, 44500], [4200, 44500], '화물 승강기 벽'); const lw2 = inner([4200, 44500], [4200, Y1], '화물 승강기 벽');
-    X('add_opening', { kind: 'door', name: '화물 승강기 문', position: [4200, 47250], yaw: 90, wall: lw2, params: { w: 2400, h: 2400 } });
+    /* 건물 구조 (user 2026-12-21): only the outer walls, the lobby annex and the shutters in the outer walls. The walls and shutters
+       inside the floor (office rooms, the halls behind the main aisle, the left wing, the stair room, the goods lift) were taken out */
     // 보행로: a 2.4 m walkway painted between the office row and the cells (the room doors open onto it), from the raw-material
     // area on the left to the lobby; a green floor with pedestrian marks (통로선 with 통로 표기 = 보행로)
     const WALK = [15500, 106750, 13300, 2400];
