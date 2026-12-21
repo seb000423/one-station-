@@ -594,7 +594,7 @@
         html = `<div class="sec"><h2>설비 <small>${doc.meta.fidelity}</small></h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">${doc.meta.cellFixed ? '작업 칸' : '외곽 (객체 기준)'}</span><span class="v">${(doc.meta.cellFixed ? doc.meta.bbox : contentSize() || doc.meta.bbox).join(' × ')} mm</span>
           ${field(num('cycle_time', '사이클', 's', 0.5), ct.cycle_time ?? '', 'card.cycle_time')}${field(num('ok_rate', '양품률', '0~1', 0.01), ct.ok_rate ?? '', 'card.ok_rate')}${field(num('operators', '작업자', '명', 1), ct.operators, 'card.operators')}
           <span class="k">투입</span>${portSelect('inlet')}<span class="k">배출</span>${portSelect('outlet')}
-          <span class="k">카드</span><span class="v">사이클 ${ct.cycle_time ?? '–'} s · 양품률 ${ct.ok_rate != null ? (ct.ok_rate * 100).toFixed(1) + '%' : '–'}</span></div></div>`;
+          <span class="k">카드</span><span class="v">사이클 ${ct.cycle_time ?? '–'} s · 양품률 ${ct.ok_rate != null ? (ct.ok_rate * 100).toFixed(1) + '%' : '–'}</span>${(() => { const ds = doorsOf(null); return ds.length ? `<span class="k">문</span><span class="v" style="display:flex;flex-wrap:wrap;gap:4px">${ds.map(d => `<button class="btn" data-act="door" data-id="${d}">${esc(nodeCode(doc.nodes.find(n => n.id === d)))} ${DOOR.get(d) ? '닫기' : '열기'}</button>`).join('')}${ds.length > 1 ? `<button class="btn" data-act="doorAll">${ds.every(d => DOOR.get(d)) ? '모두 닫기' : '모두 열기'}</button>` : ''}</span>` : ''; })()}</div></div>`;
       }
     }
     box.innerHTML = html;
@@ -1963,7 +1963,8 @@
      seen before the 지게차 loading is built. A look, not an edit: nothing is saved, the door is shut again when the factory opens
      (DOOR: block id → open, declared at the top) */
   // door ids of a cell: its split door objects left to right, or the cell itself when its model has a door
-  function doorsOf(id) { const doc = ed().doc, bs = (doc.blocks || []).filter(b => b.params?.door && blockCell(b) === id).sort((a, b) => a.transform.position[0] - b.transform.position[0]).map(b => b.id);
+  function doorsOf(id) { if (tab === 'machine') return ED.machine.doc.nodes.filter(n => n.params?.door && (!id || n.id === id)).sort((a, b) => a.transform.position[0] - b.transform.position[0]).map(n => n.id);
+    const doc = ed().doc, bs = (doc.blocks || []).filter(b => b.params?.door && blockCell(b) === id).sort((a, b) => a.transform.position[0] - b.transform.position[0]).map(b => b.id);
     return bs.length ? bs : objs.get(id)?.obj && L.hasDoor?.(objs.get(id).obj) ? [id] : []; }
   function stepDoors(dt) { if (tab === 'machine' && mode === 'run') return; /* 동작 시험 drives the door from its signal */ for (const [id, on] of DOOR) { const o = objs.get(id)?.obj; if (!o) { DOOR.delete(id); continue; } L.doorStep(o, on, dt); } }
   function loop(now) {
