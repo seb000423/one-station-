@@ -31,6 +31,7 @@
     glowW: { color: '#333', emissive: '#fff2dc', emissiveIntensity: 2.2 },
     screen: { color: '#0b0d10', emissive: '#7fa7c9', emissiveIntensity: 0.35 },
     lens: { color: '#08090b', metalness: 0.6, roughness: 0.15 },
+    teal: { color: '#178a82', metalness: 0.05, roughness: 0.6 },
     copper: { color: '#b87333', metalness: 0.3, roughness: 0.35 },
     estop: { color: '#c62828', metalness: 0, roughness: 0.4 },
     estopBase: { color: '#f2c230', metalness: 0, roughness: 0.5 },
@@ -327,12 +328,29 @@
     for (let l = 1; l <= lv; l++) for (const s of [-1, 1]) bx(g, 'frame', bays * w, 0.1, 0.05, 0, l * h - 0.1, s * (d / 2 - 0.04));
     for (let l = 0; l < lv; l++) for (let b = 0; b < bays; b++) for (const k of [-0.65, 0.65]) { const c = F.container.build({ variant: 'pallet', stack: 1 }); c.scale.setScalar(0.95); c.rotation.y = Math.PI / 2; c.position.set(-bays * w / 2 + (b + 0.5) * w + k, l * h + (l ? 0 : 0.05), 0); g.add(c); if ((l + b) % 2 === 0) bx(g, 'body', 1.0, 0.8, 0.9, -bays * w / 2 + (b + 0.5) * w + k, l * h + 0.2); }
     return g; }
-  function forklift() { const g = new T.Group(); bx(g, 'accent', 1.6, 0.9, 1.1, -0.2, 0.15); bx(g, 'dark', 0.6, 0.5, 1.0, -0.8, 0.15); for (const sx of [-0.7, 0.4]) for (const s of [-1, 1]) cy(g, 'rubber', 0.22, 0.2, sx, 0.22, s * 0.5, 'z');
-    // the forks (node 'forks', moved up and down by its y: 0 = fork plates 0.1 m off the floor) are long, 2.35 m: a furnace load (a jig 2 m long) is
-    // set down deep inside the chamber while the truck stays outside the door frame
+  /* 지게차 AMR (user 2026-12-21, shaped after a 1.5 t fork AMR: teal chassis, white battery tower, mast with a 3D lidar on top,
+     forks 137 × 40 with 620 outer spread). The truck stays outside the furnace door and only the forks go in, so the forks are
+     the long extension, 2.35 m: a furnace load (a jig 2 m long) is set down deep inside the chamber. The forks are node
+     'forks', moved up and down by its y (0 = fork plates 0.1 m off the floor). */
+  function forklift() { const g = new T.Group(), BW = 0.95, MX = 0.5;
+    for (const [x, z] of [[-0.8, -0.36], [-0.8, 0.36], [0.25, -0.36], [0.25, 0.36]]) { cy(g, 'rubber', 0.13, 0.12, x, 0.13, z, 'z'); cy(g, 'steel', 0.06, 0.125, x, 0.13, z, 'z'); }
+    rbox(g, 'dark', 1.38, 0.04, BW - 0.04, 0.08, 0.05, -0.29);
+    rbox(g, 'teal', 1.42, 0.36, BW, 0.1, 0.09, -0.29);                                          // teal chassis
+    rbox(g, 'dark', 0.42, 0.01, BW - 0.06, 0.04, 0.45, 0.16);                                   // deck between tower and mast
+    rbox(g, 'light', 0.85, 0.78, BW - 0.04, 0.12, 0.45, -0.57); rbox(g, 'teal', 0.86, 0.06, BW - 0.03, 0.12, 0.98, -0.57); // battery tower
+    rbox(g, 'light', 0.85, 0.18, BW - 0.04, 0.12, 1.04, -0.57); rbox(g, 'dark', 0.6, 0.02, BW - 0.2, 0.08, 1.22, -0.57);
+    for (const sz of [-1, 1]) { bx(g, 'lens', 0.12, 0.05, 0.012, 0.35, 0.22, sz * (BW / 2 + 0.002)); bx(g, 'glowA', 0.9, 0.012, 0.006, -0.4, 0.4, sz * (BW / 2 + 0.004)); }
+    bx(g, 'lens', 0.012, 0.05, 0.5, -1.002, 0.22, 0); bx(g, 'rubber', 0.03, 0.06, BW - 0.2, -1.01, 0.1, 0);   // rear scanner, bumper
+    bx(g, 'lens', 0.006, 0.22, 0.34, -0.996, 0.7, 0);                                           // control screen
+    for (const sz of [-1, 1]) { cy(g, 'estopBase', 0.03, 0.01, -0.87, 1.24, sz * 0.36); cy(g, 'estop', 0.02, 0.02, -0.87, 1.25, sz * 0.36); }
+    cy(g, 'glowA', 0.045, 0.09, -0.35, 1.24, -0.36);                                            // beacon
+    for (const sz of [-1, 1]) { bx(g, 'dark', 0.09, 2.25, 0.07, MX, 0.1, sz * 0.36); bx(g, 'dark', 0.07, 2.2, 0.05, MX + 0.06, 0.12, sz * 0.3); } // mast
+    bx(g, 'dark', 0.09, 0.08, 0.8, MX, 2.27); bx(g, 'dark', 0.09, 0.06, 0.8, MX, 1.2); bx(g, 'light', 0.2, 0.32, 0.66, MX - 0.145, 1.45);
+    bx(g, 'dark', 0.18, 0.04, 0.18, MX, 2.35); cy(g, 'lens', 0.055, 0.09, MX, 2.39); cy(g, 'dark', 0.06, 0.02, MX, 2.48);   // 3D lidar
     const fk = new T.Group(); fk.name = 'forks'; g.add(fk);
-    for (const s of [-1, 1]) { bx(g, 'frame', 0.06, 2.2, 0.06, -0.1 + s * 0, 1.05, s * 0.5); bx(g, 'frame', 0.06, 2.1, 0.06, 0.65, 0.1, s * 0.35); bx(fk, 'steel', 2.35, 0.05, 0.12, 1.825, 0.1, s * 0.3); bx(fk, 'steel', 0.05, 0.6, 0.12, 0.68, 0.1, s * 0.3); }
-    bx(g, 'frame', 0.06, 0.06, 1.0, -0.1, 3.2); bx(g, 'body', 0.4, 0.06, 0.5, -0.2, 1.05); return g; }
+    bx(fk, 'dark', 0.05, 0.75, 0.78, MX + 0.12, 0.1); for (const y of [0.2, 0.55, 0.82]) bx(fk, 'dark', 0.07, 0.04, 0.8, MX + 0.15, y);
+    for (const s of [-1, 1]) { const z = s * 0.2415; bx(fk, 'steel', 2.35, 0.04, 0.137, 1.825, 0.1, z); bx(fk, 'steel', 0.04, 0.6, 0.137, 0.67, 0.1, z); bx(fk, 'lens', 0.02, 0.012, 0.05, 2.99, 0.114, z); }
+    return g; }
   function amr(v) { if (v !== 'agv' && v !== 'rgv') return liftAmr(); const g = new T.Group(); if (v === 'rgv') { bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, -0.35); bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, 0.35); }
     bx(g, 'light', 1.0, 0.3, 0.7, 0, 0.04); bx(g, 'glowA', 1.0, 0.03, 0.01, 0, 0.18, 0.355); bx(g, 'dark', 0.12, 0.08, 0.2, 0.5, 0.15); if (v === 'agv') bx(g, 'body', 0.8, 0.05, 0.6, 0, 0.34); else cy(g, 'body', 0.3, 0.05, 0, 0.34, 0); return g; }
   /* 리프트 AMR (user 2026-12-21, sized to a 600 kg low lift AMR: 950 × 650 × 250 mm, tray 850 × 650, lift 60 mm): it drives
