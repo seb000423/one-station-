@@ -73,6 +73,13 @@
     return nameCache.map.get(it.id) || baseName(it); };
   const nextName = (doc, base) => { let max = 0; const re = new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' (\\d+)$');
     for (const x of factoryItems(doc)) { const m = re.exec(x.item.name || itemName(x)); if (m) max = Math.max(max, +m[1]); } return `${base} ${max + 1}`; };
+  /* 통로선 ↔ 구역 (보관 · 안전): the line is redrawn as a box with its name tag, like the example plant's areas. A name the
+     builder gave (바닥 마킹 3, 보관 구역 2) follows the kind; a name the user typed is kept and becomes the tag */
+  const AREA_NAME = { zone: '보관 구역', safety: '안전 구역' };
+  function markingKind(id, kind) { const doc = ED.factory.doc, m = doc.markings.find(x => x.id === id), it = factoryItems(doc).find(x => x.id === id); if (!m || !it) return;
+    const auto = !m.name || [baseName(it), ...Object.values(AREA_NAME)].some(b => new RegExp(`^${b}( \\d+)?$`).test(m.name)), name = auto ? nextName(doc, AREA_NAME[kind] || baseName(it)) : null, tagged = m.params.label == null || m.params.label === m.name;
+    try { ED.factory.batch('marking kind', () => { if (name) { ED.factory.exec('rename', { id, name }); ED.factory.exec('set_marking', { id, kind, label: tagged ? (AREA_NAME[kind] ? name : null) : undefined }); } else ED.factory.exec('set_marking', { id, kind }); }); }
+    catch (er) { toast(er.message || String(er), true); } }
   const itemCode = it => it.path === 'machines' ? it.item.tagPrefix.split('.').pop() : '';
 
   /* ------------------------------------------------------------------ machine: block prefixes and placement */
@@ -316,7 +323,9 @@
         nid = exec('add_roof', { position: [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2], params: { type: params.type, w: r.x1 - r.x0, d: r.y1 - r.y0 } }); break; }
       case 'add_opening': { const ey = Math.abs(y - r.y0) < Math.abs(y - r.y1) ? r.y0 : r.y1; nid = exec('add_opening', { kind: k.kind, position: [x, ey], params }); break; }
       case 'add_marking': { const hl = params.length / 2, hw = params.width / 2;
-        nid = exec('add_marking', { kind: params.variant, params, ...(params.variant === 'aisle' ? { polyline: [[x - hl, y], [x + hl, y]] } : { polygon: [[x - hl, y - hw], [x + hl, y - hw], [x + hl, y + hw], [x - hl, y + hw]] }) }); break; }
+        /* a 구역 (보관 · 안전) put down from the palette looks like the example plant's areas: a box line and its name tag */
+        const area = AREA_NAME[params.variant]; if (area && params.label == null) Object.assign(params, { label: nextName(doc, area), labelSide: 'front' }, params.variant === 'zone' ? { line: 'yellow' } : {});
+        nid = exec('add_marking', { kind: params.variant, ...(area ? { name: params.label } : {}), params, ...(params.variant === 'aisle' ? { polyline: [[x - hl, y], [x + hl, y]] } : { polygon: [[x - hl, y - hw], [x + hl, y - hw], [x + hl, y + hw], [x - hl, y + hw]] }) }); break; }
       case 'add_drop': nid = exec('add_drop', { kind: k.kind, position: [x, y], params }); break;
       case 'add_storage': nid = exec('add_storage', { kind: k.kind, position: [x, y], params }); break;
       case 'add_mover': nid = exec('add_mover', { kind: k.kind, position: [x, y], params }); break;
@@ -850,7 +859,10 @@
       exec('set_card', { id: sel, card }); return; }
     if (k.startsWith('card.')) { const ck = k.slice(5); exec('set_card', { [ck]: ck === 'inlet' || ck === 'outlet' ? (raw || null) : v }); return; }
     if (k === 'slab.w' || k === 'slab.d') { const r = slabRect(doc), w = k === 'slab.w' ? v * 1000 : r.x1 - r.x0, d = k === 'slab.d' ? v * 1000 : r.y1 - r.y0; if (w > 0 && d > 0) exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w, r.y0], [r.x0 + w, r.y0 + d], [r.x0, r.y0 + d]] }); return; }
-    if (k === 'name') { exec('rename', { id: sel, name: raw }); return; }
+    if (k === 'name') { const mk = tab === 'factory' && doc.markings.find(x => x.id === sel); // a 구역's name tag follows its name
+      if (mk && mk.params.label != null) { try { ed().batch('rename', () => { ed().exec('rename', { id: sel, name: raw }); ed().exec('set_marking', { id: sel, label: raw || null }); }); } catch (er) { toast(er.message || String(er), true); } return; }
+      exec('rename', { id: sel, name: raw }); return; }
+    if (k === 'p.variant' && tab === 'factory' && doc.markings.some(x => x.id === sel)) markingKind(sel, raw);
     if (k === 'mover.path') { try { ed().exec('assign_path', { id: sel, path: raw || null }); toast(raw ? 'AMR을 경로 출발점에 놓았습니다 · ▶ 시뮬레이션에서 여기서 출발해 이 경로를 다닙니다' : 'AMR 경로 지정을 풀었습니다 (자동)'); } catch (er) { toast(er.message || String(er), true); } return; }
     if (k === 'mover.follow' || k === 'mover.reverse' || k === 'mover.dwell') { const m = doc.movers.find(x => x.id === sel); if (!m?.params.path) return;
       const o = k === 'mover.follow' ? { follow: raw } : k === 'mover.reverse' ? { reverse: raw === '1' } : { dwell: Math.max(0, Math.min(600, +raw || 0)) };
@@ -859,7 +871,7 @@
     if (k === 'wall.length') { const w = doc.building.walls.find(x => x.id === sel); if (!w || !(v > 0)) return; const cx = (w.from[0] + w.to[0]) / 2, cy = (w.from[1] + w.to[1]) / 2, a = Math.atan2(w.to[1] - w.from[1], w.to[0] - w.from[0]), h = v * 500;
       const nid = exec('draw_wall', { from: [cx - Math.cos(a) * h, cy - Math.sin(a) * h], to: [cx + Math.cos(a) * h, cy + Math.sin(a) * h], thickness: w.thickness, height: w.height }); if (nid) { exec('delete', { id: sel }); select(nid); } return; }
     if (k.startsWith('pos.')) { const n = doc.nodes.find(x => x.id === sel); if (!n) return; const p = [...n.transform.position]; p[+k.slice(4)] = v ?? 0; exec('move', { id: sel, position: p }); return; }
-    if (k.startsWith('p.')) { if (tab === 'machine') setParamKeepKids(sel, k.slice(2), v); else exec('set_param', { id: sel, key: k.slice(2), value: v }); }
+    else if (k.startsWith('p.')) { if (tab === 'machine') setParamKeepKids(sel, k.slice(2), v); else exec('set_param', { id: sel, key: k.slice(2), value: v }); }
   });
   $('props').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.act === 'slabDef') { const [w, d] = slabDef(), r = slabRect(ed().doc); exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w * 1000, r.y0], [r.x0 + w * 1000, r.y0 + d * 1000], [r.x0, r.y0 + d * 1000]] }); toast(`바닥을 ${w} × ${d} m로 바꿨습니다 · Ctrl+Z로 되돌립니다`); return; }
