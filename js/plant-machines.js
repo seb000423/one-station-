@@ -303,13 +303,12 @@
       inner([x0, RY[1]], [dx, RY[1]], `${name} 벽`); const back = inner([dx + DOOR, RY[1]], [x1, RY[1]], `${name} 벽`); inner([x1, RY[0]], [x1, RY[1]], `${name} 벽`);
       X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } }); }
     /* the plan's walls inside the floor (full height, 250 mm): the back row closed off from the aisle as two halls (split at x 49.6 m,
-       a shutter each onto the aisle, and one more for the continuous-line hall), the right column (브레이징 구역 C) walled on the
+       no opening onto the aisle, user 2026-12-21), the right column (브레이징 구역 C) walled on the
        paste side — its front stays open, the 지게차 AMR turns there in front of furnaces 3 and 4 —, the left wing (raw materials,
        incoming inspection) walled off with two shutters; a stair room in the front left corner and a goods lift in the back left */
     const hall = (from, to, name) => wall(from, to, name, 250, 8000);
-    const back = hall([15250, 36500], [133125, 36500], '후면 동 벽'); hall([49600, 36500], [49600, Y1], '후면 동 벽'); const right = hall([133125, 18500], [133125, 36500], '구역 C 벽');
+    hall([15250, 36500], [133125, 36500], '후면 동 벽'); hall([49600, 36500], [49600, Y1], '후면 동 벽'); const right = hall([133125, 18500], [133125, 36500], '구역 C 벽');
     const left = hall([15250, Y0], [15250, 36500], '좌측 동 벽');
-    for (const [x, name] of [[44000, '후면 동 셔터 1'], [78000, '후면 동 셔터 2'], [112000, '후면 동 셔터 3']]) X('add_opening', { kind: 'shutter', name, position: [x, 36500], wall: back, params: { w: 4500, h: 4500 } });
     for (const [y, name] of [[21000, '좌측 동 셔터 1'], [30000, '좌측 동 셔터 2']]) X('add_opening', { kind: 'shutter', name, position: [15250, y], yaw: 90, wall: left, params: { w: 4500, h: 4500 } });
     X('add_opening', { kind: 'door', name: '구역 C 문', position: [133125, 21000], yaw: 90, wall: right, params: { w: 1400, h: 2100 } });
     inner([0, 10000], [9500, 10000], '계단실 (좌측) 벽'); const sw = inner([9500, Y0], [9500, 10000], '계단실 (좌측) 벽');
