@@ -21,7 +21,7 @@
     rubber: { color: '#151517', metalness: 0, roughness: 0.9 },
     glass: { color: '#a9bcc4', metalness: 0, roughness: 0.15, transparent: true, opacity: 0.22, depthWrite: false },
     mark: { color: '#c9a24a', metalness: 0, roughness: 0.9 },
-    walkg: { color: '#03200f', metalness: 0, roughness: 0.95 },
+    walkg: { color: '#0f5530', metalness: 0, roughness: 0.95 },
     markw: { color: '#d8d3c6', metalness: 0, roughness: 0.9 },
     work: { color: '#c8b48a', metalness: 0.2, roughness: 0.5 },
     wood: { color: '#a8865a', metalness: 0, roughness: 0.85 },
@@ -291,13 +291,9 @@
     storage: (kind, p) => { if (kind === 'floor') { const g = new T.Group(), w = mm(p.w || 4000), d = mm(p.d || 3000); frameRect(g, 'mark', w, d, 0.08); for (let i = 0; i < Math.floor(w / 1.4); i++) { const c = F.container.build({ variant: 'pallet', stack: 1 }); c.position.set(-w / 2 + 0.8 + i * 1.4, 0, 0); g.add(c); } return g; } return rack(p); },
     mover: (kind, p) => kind === 'worker' ? (() => { const g = new T.Group(); person(g); return g; })() : kind === 'forklift' ? forklift() : amr(p.variant),
     marking: (kind, p) => { const g = new T.Group(), L = mm(p.length || 8000), W = mm(p.width || 3000);
-      /* 보행로 (style 'walk', user 2026-12-20): people walk both ways, so no direction arrows; a green painted floor between
-         yellow edge lines with a pedestrian mark every 6 m, the way a plant floor marks its walkways */
-      if (kind === 'aisle' && p.style === 'walk') { flatRect(g, 'walkg', L, W, 0.003); flatRect(g, 'mark', L, 0.1, 0.005, 0, -W / 2 + 0.05); flatRect(g, 'mark', L, 0.1, 0.005, 0, W / 2 - 0.05);
-        const n = Math.max(1, Math.round(L / 6)), k = Math.min(1, W / 2.4), ped = x => { const s = new T.Group(), part = (w, d, px, pz, rot = 0) => { const m = flatRect(s, 'markw', w * k, d * k, 0.005, px * k, pz * k); m.rotation.y = rot; };
-          const head = new T.Mesh(new T.CircleGeometry(0.13 * k, 24).rotateX(-Math.PI / 2), mat('markw')); head.position.set(0, 0.005, -0.62 * k); s.add(head);
-          part(0.26, 0.5, 0, -0.2); part(0.1, 0.46, -0.24, -0.2, -0.5); part(0.1, 0.46, 0.24, -0.2, 0.5); part(0.11, 0.55, -0.13, 0.3, -0.3); part(0.11, 0.55, 0.13, 0.3, 0.3); s.position.x = x; s.rotation.y = (+p.pedTurn || 0) * Math.PI / 180; g.add(s); }; // pedTurn: the figures stand upright on a walkway that is itself turned
-        for (let i = 0; i < n; i++) ped(-L / 2 + (i + 0.5) * L / n); }
+      /* 보행로 (style 'walk'): people walk both ways, so no direction arrows; a plain green painted floor (user 2026-12-21: no
+         pedestrian marks, no edge lines) */
+      if (kind === 'aisle' && p.style === 'walk') flatRect(g, 'walkg', L, W, 0.003);
       else if (kind === 'aisle') { flatRect(g, 'mark', L, 0.1, 0.004, 0, -W / 2); flatRect(g, 'mark', L, 0.1, 0.004, 0, W / 2); for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 3) { const a = new T.Mesh(new T.ConeGeometry(0.2, 0.5, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), mat('markw')); a.scale.y = 0.02; a.position.set(x, 0.004, 0); g.add(a); } }
       else { frameRect(g, kind === 'safety' ? 'accent' : p.line === 'yellow' ? 'mark' : 'markw', L, W, p.line === 'yellow' ? 0.15 : 0.1, 0.004);
         /* 바닥 글씨 (labelStyle 'floor', user 2026-12-20: too many name tags): the area's name painted on the floor inside its
@@ -321,10 +317,10 @@
     for (let l = 0; l < lv; l++) for (let b = 0; b < bays; b++) for (const k of [-0.65, 0.65]) { const c = F.container.build({ variant: 'pallet', stack: 1 }); c.scale.setScalar(0.95); c.rotation.y = Math.PI / 2; c.position.set(-bays * w / 2 + (b + 0.5) * w + k, l * h + (l ? 0 : 0.05), 0); g.add(c); if ((l + b) % 2 === 0) bx(g, 'body', 1.0, 0.8, 0.9, -bays * w / 2 + (b + 0.5) * w + k, l * h + 0.2); }
     return g; }
   function forklift() { const g = new T.Group(); bx(g, 'accent', 1.6, 0.9, 1.1, -0.2, 0.15); bx(g, 'dark', 0.6, 0.5, 1.0, -0.8, 0.15); for (const sx of [-0.7, 0.4]) for (const s of [-1, 1]) cy(g, 'rubber', 0.22, 0.2, sx, 0.22, s * 0.5, 'z');
-    // the forks (node 'forks', moved up and down by its y: 0 = fork plates 0.1 m off the floor) are long, 2.0 m: a furnace load is
+    // the forks (node 'forks', moved up and down by its y: 0 = fork plates 0.1 m off the floor) are long, 2.35 m: a furnace load (a jig 2 m long) is
     // set down deep inside the chamber while the truck stays outside the door frame
     const fk = new T.Group(); fk.name = 'forks'; g.add(fk);
-    for (const s of [-1, 1]) { bx(g, 'frame', 0.06, 2.2, 0.06, -0.1 + s * 0, 1.05, s * 0.5); bx(g, 'frame', 0.06, 2.1, 0.06, 0.65, 0.1, s * 0.35); bx(fk, 'steel', 2.0, 0.05, 0.12, 1.65, 0.1, s * 0.3); bx(fk, 'steel', 0.05, 0.6, 0.12, 0.68, 0.1, s * 0.3); }
+    for (const s of [-1, 1]) { bx(g, 'frame', 0.06, 2.2, 0.06, -0.1 + s * 0, 1.05, s * 0.5); bx(g, 'frame', 0.06, 2.1, 0.06, 0.65, 0.1, s * 0.35); bx(fk, 'steel', 2.35, 0.05, 0.12, 1.825, 0.1, s * 0.3); bx(fk, 'steel', 0.05, 0.6, 0.12, 0.68, 0.1, s * 0.3); }
     bx(g, 'frame', 0.06, 0.06, 1.0, -0.1, 3.2); bx(g, 'body', 0.4, 0.06, 0.5, -0.2, 1.05); return g; }
   function amr(v) { const g = new T.Group(); if (v === 'rgv') { bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, -0.35); bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, 0.35); }
     bx(g, 'light', 1.0, 0.3, 0.7, 0, 0.04); bx(g, 'glowA', 1.0, 0.03, 0.01, 0, 0.18, 0.355); bx(g, 'dark', 0.12, 0.08, 0.2, 0.5, 0.15); if (v === 'agv') bx(g, 'body', 0.8, 0.05, 0.6, 0, 0.34); else cy(g, 'body', 0.3, 0.05, 0, 0.34, 0); return g; }
