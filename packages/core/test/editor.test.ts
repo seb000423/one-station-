@@ -200,6 +200,22 @@ describe('machine edit API', () => {
     e.exec('set_parent', { id: rb, parent: null });
     expect(e.doc.nodes.find(n => n.id === rb)!.parent).toBeNull();
   });
+  it('duplicate copies a node with its children, axes and tags under the next code', () => {
+    const e = new Editor('machine', { schema: MACHINE_SCHEMA, meta: { id: 'm', name: 't', bbox: [1000, 1000, 1000] } } as never, { newId: ids() });
+    const p = e.exec('add_block', { blockType: 'model-part', position: [0, 0, 0], params: { tag: 'P2', door: 95 },
+      joints: [{ id: 'P2_DOOR', type: 'rot', axis: [0, 0, 1], mode: 'onoff', min: 0, max: 95, vmax: 19, amax: 95 }],
+      io: [{ tag: 'P2_DOOR_OPEN', dir: 'out', type: 'bool', binding: { kind: 'joint', target: 'P2_DOOR' } }] }) as string;
+    e.exec('add_block', { blockType: 'photo-sensor', parent: p, position: [0, 0, 100], params: { tag: 'PS1' } });
+    const c = e.exec('duplicate', { id: p, offset: [1000, 0, 0] }) as string;
+    const n = e.doc.nodes.find(x => x.id === c)!;
+    expect(n.params.tag).toBe('P1');
+    expect(n.transform.position).toEqual([1000, 0, 0]);
+    expect(e.doc.nodes.filter(x => x.parent === c).map(x => x.params.tag)).toEqual(['PS2']);
+    expect(e.doc.joints.find(j => j.node === c)!.id).toBe('P1_DOOR');
+    expect(e.doc.io.find(t => t.tag === 'P1_DOOR_OPEN')!.binding).toEqual({ kind: 'joint', target: 'P1_DOOR' });
+    e.undo();
+    expect(e.doc.nodes).toHaveLength(2);
+  });
   it('set_meta fixes the work cell', () => {
     const e = new Editor('machine', { schema: MACHINE_SCHEMA, meta: { id: 'm', name: 't', bbox: [1000, 1000, 1000] } } as never, { newId: ids() });
     expect(e.doc.meta.cellFixed).toBe(false);
