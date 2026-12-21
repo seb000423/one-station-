@@ -30,6 +30,10 @@
     glowR: { color: '#2a0606', emissive: '#ff4d4f', emissiveIntensity: 2.5 },
     glowW: { color: '#333', emissive: '#fff2dc', emissiveIntensity: 2.2 },
     screen: { color: '#0b0d10', emissive: '#7fa7c9', emissiveIntensity: 0.35 },
+    lens: { color: '#08090b', metalness: 0.6, roughness: 0.15 },
+    copper: { color: '#b87333', metalness: 0.3, roughness: 0.35 },
+    estop: { color: '#c62828', metalness: 0, roughness: 0.4 },
+    estopBase: { color: '#f2c230', metalness: 0, roughness: 0.5 },
   };
   const mat = role => MAT[role] || (MAT[role] = Object.assign(new T.MeshStandardMaterial(ROLE[role] || ROLE.body), { userData: { role } }));
   // lamp materials that switch on and off in run mode
@@ -259,8 +263,15 @@
   function productCart(p) { const g = new T.Group(), cols = Math.max(1, p.cols | 0 || 2), rows = Math.max(1, p.rows | 0 || 4), lv = Math.max(1, p.levels | 0 || 4);
     const pw = mm(p.pw || 404), pd = mm(p.pd || 240), ph = mm(p.ph || 163), gap = 0.05, L = cols * pw + (cols + 1) * gap, W = rows * pd + (rows + 1) * gap, pitch = ph + 0.14, base = p.clear != null ? mm(p.clear) : 0.45; // bottom shelf 0.45 m up: a lift AMR (0.4 m) drives under it
     const fill = p.fill == null ? cols * rows * lv : Math.max(0, p.fill | 0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(g, 'rubber', 0.07, 0.05, sx * (L / 2 - 0.08), 0.07, sz * (W / 2 - 0.08), 'z');
-    const H = base + lv * pitch + 0.05; legs(g, L, W, H, 0, 0.03);
+    /* the legs stand on swivel casters right under them (user 2026-12-21: the wheels sat beside the legs); a frame with a
+       plate under the bottom shelf, 278 mm up, is what the lift AMR (250 mm, lift 60) pushes on — the cart rises 36 mm */
+    const H = base + lv * pitch + 0.05, top = 0.165;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = sx * (L / 2 - 0.015), z = sz * (W / 2 - 0.015);
+      bx(g, 'frame', 0.03, H - top, 0.03, x, top, z); bx(g, 'frame', 0.08, 0.008, 0.08, x, top - 0.008, z);
+      for (const k of [-1, 1]) bx(g, 'steel', 0.006, 0.09, 0.05, x + k * 0.024, top - 0.098, z - sz * 0.012);
+      cy(g, 'rubber', 0.06, 0.035, x, 0.06, z - sz * 0.025, 'x', 24); cy(g, 'steel', 0.02, 0.05, x, 0.06, z - sz * 0.025, 'x'); }
+    if (base > 0.35) { for (const sz of [-1, 1]) bx(g, 'frame', L - 0.06, 0.04, 0.04, 0, 0.29, sz * 0.5); for (const sx of [-1, 1]) bx(g, 'frame', 0.04, 0.04, 1.04, sx * 0.43, 0.29, 0);
+      bx(g, 'steel', 0.7, 0.012, 0.9, 0, 0.278, 0); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(g, 'frame', 0.03, base - 0.33, 0.03, sx * 0.43, 0.33, sz * 0.5); }
     // closed down the middle (user 2026-12-19): a panel between the two columns, so each side is loaded from its own face
     if (cols === 2) { bx(g, 'glass', 0.02, H - base, W, 0, base); bx(g, 'frame', 0.06, 0.04, W, 0, H - 0.04); }
     // closed at both ends, and a partition between every two rows: each product has its own pocket, filled from the open long side
@@ -322,8 +333,36 @@
     const fk = new T.Group(); fk.name = 'forks'; g.add(fk);
     for (const s of [-1, 1]) { bx(g, 'frame', 0.06, 2.2, 0.06, -0.1 + s * 0, 1.05, s * 0.5); bx(g, 'frame', 0.06, 2.1, 0.06, 0.65, 0.1, s * 0.35); bx(fk, 'steel', 2.35, 0.05, 0.12, 1.825, 0.1, s * 0.3); bx(fk, 'steel', 0.05, 0.6, 0.12, 0.68, 0.1, s * 0.3); }
     bx(g, 'frame', 0.06, 0.06, 1.0, -0.1, 3.2); bx(g, 'body', 0.4, 0.06, 0.5, -0.2, 1.05); return g; }
-  function amr(v) { const g = new T.Group(); if (v === 'rgv') { bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, -0.35); bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, 0.35); }
+  function amr(v) { if (v !== 'agv' && v !== 'rgv') return liftAmr(); const g = new T.Group(); if (v === 'rgv') { bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, -0.35); bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, 0.35); }
     bx(g, 'light', 1.0, 0.3, 0.7, 0, 0.04); bx(g, 'glowA', 1.0, 0.03, 0.01, 0, 0.18, 0.355); bx(g, 'dark', 0.12, 0.08, 0.2, 0.5, 0.15); if (v === 'agv') bx(g, 'body', 0.8, 0.05, 0.6, 0, 0.34); else cy(g, 'body', 0.3, 0.05, 0, 0.34, 0); return g; }
+  /* 리프트 AMR (user 2026-12-21, sized to a 600 kg low lift AMR: 950 × 650 × 250 mm, tray 850 × 650, lift 60 mm): it drives
+     under a cart and lifts it by the plate under the cart's bottom shelf. Dark lower body with two drive wheels in the middle,
+     light upper shell, laser scanner windows round two diagonal corners, bumpers, status light strips, charging contacts at the
+     back, two emergency stops. The tray (userData.tray) rises 0..60 mm: liftSet(g, mm). */
+  function rbox(g, role, w, h, d, r, y = 0, x = 0, z = 0) { const a = w / 2, b = d / 2, s = new T.Shape();
+    s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b);
+    s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b);
+    const geo = new T.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 6 }).rotateX(-Math.PI / 2);
+    const m = new T.Mesh(geo, mat(role)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+  function liftAmr() { const g = new T.Group(), L = 0.95, W = 0.65;
+    for (const sz of [-1, 1]) { cy(g, 'rubber', 0.075, 0.05, 0, 0.075, sz * 0.2, 'z'); cy(g, 'frame', 0.035, 0.052, 0, 0.075, sz * 0.2, 'z'); } // drive wheels
+    rbox(g, 'dark', L - 0.04, 0.012, W - 0.04, 0.06, 0.018);               // underbody (the floor gap shows the wheels)
+    rbox(g, 'frame', L - 0.01, 0.07, W - 0.01, 0.07, 0.03);                // dark lower body
+    rbox(g, 'light', L, 0.125, W, 0.075, 0.1);                             // light upper shell
+    for (const [sx, sz] of [[1, 1], [-1, -1]]) { const cx = sx * (L / 2 - 0.075), cz = sz * (W / 2 - 0.075); // laser scanner windows
+      const ring = new T.Mesh(new T.CylinderGeometry(0.082, 0.082, 0.034, 32, 1, true), mat('lens')); ring.position.set(cx, 0.068, cz); g.add(ring);
+      bx(g, 'lens', 0.2, 0.034, 0.008, cx - sx * 0.1, 0.051, sz * (W / 2 + 0.003)); bx(g, 'lens', 0.008, 0.034, 0.2, sx * (L / 2 + 0.003), 0.051, cz - sz * 0.1); }
+    for (const sx of [-1, 1]) rbox(g, 'rubber', 0.018, 0.04, W - 0.24, 0.008, 0.04, sx * (L / 2 + 0.002)); // bumpers
+    for (const sz of [-1, 1]) bx(g, 'glowA', L - 0.3, 0.008, 0.006, 0, 0.19, sz * (W / 2 + 0.004));       // status light strips
+    for (const sx of [-1, 1]) bx(g, 'glowA', 0.006, 0.008, W - 0.3, sx * (L / 2 + 0.004), 0.19, 0);
+    for (const sz of [-1, 1]) bx(g, 'copper', 0.006, 0.03, 0.07, -L / 2 - 0.004, 0.1, sz * 0.09);       // charging contacts (rear)
+    bx(g, 'lens', 0.006, 0.035, 0.12, L / 2 + 0.003, 0.112, 0);                                          // status panel (front)
+    for (const [sx, sz] of [[1, -1], [-1, 1]]) { cy(g, 'estopBase', 0.026, 0.008, sx * (L / 2 - 0.05), 0.225, sz * (W / 2 - 0.05), 'y', 20); cy(g, 'estop', 0.018, 0.014, sx * (L / 2 - 0.05), 0.233, sz * (W / 2 - 0.05), 'y', 20); }
+    rbox(g, 'dark', 0.87, 0.006, W - 0.012, 0.05, 0.225);                  // recess round the tray
+    const tray = new T.Group(); tray.name = 'liftTray'; g.add(tray); g.userData.tray = tray;
+    cy(tray, 'steel', 0.18, 0.08, 0, 0.16); rbox(tray, 'dark', 0.85, 0.014, W - 0.03, 0.045, 0.228); rbox(tray, 'rubber', 0.83, 0.004, W - 0.05, 0.04, 0.242);
+    return g; }
+  const liftSet = (g, v) => { const t = g && g.userData.tray; if (t) t.position.y = mm(v); };
 
   // build any factory asset; `kind` for items that live in dedicated collections
   function buildFactory(id, p = {}) {
@@ -833,5 +872,5 @@
         return u < -0.02 || u > 1.02 ? null : { u: Math.max(0, Math.min(1, u)), off: r - p.r }; } }; }
   function buildBlock(id, p = {}) { const d = B[id]; if (!d) { const g = new T.Group(); bx(g, 'body', 0.2, 0.2, 0.2); return g; } return d.build(Object.assign({}, d.params, p)); }
 
-  window.OneLibrary = { plantGlb, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
+  window.OneLibrary = { plantGlb, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, liftSet, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
 })();

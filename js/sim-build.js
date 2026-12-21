@@ -280,9 +280,13 @@
       if (full && !k.loading && dest) { c.job = { cart: full, dest }; c.state = 'fetch'; }
       else if (empty && back) { c.job = { cart: empty, dest: back }; c.state = 'fetch'; } // an emptied cart back to the source, from the station
       else if (k.home && Math.hypot(c.p[0] - k.home[0], c.p[1] - k.home[1]) > 50) travel(c, k.home, dt); }
-    else if (c.state === 'fetch') { if (travel(c, c.job.cart.at, dt)) { c.cart = c.job.cart; c.cart.spot = null; c.cart.z = 60; placeCart(c.cart); c.state = 'carry'; } }
+    // under the cart the tray rises 60 mm: it meets the cart's lift plate after 24 mm, so the cart's wheels leave the floor by 36 mm
+    else if (c.state === 'fetch') { if (travel(c, c.job.cart.at, dt)) { c.cart = c.job.cart; c.cart.spot = null; c.state = 'raise'; c.t = 0; } }
+    else if (c.state === 'raise' || c.state === 'lower') { c.t += dt; const u = Math.min(1, c.t / 1.2), h = 60 * (c.state === 'raise' ? u : 1 - u);
+      L.liftSet(c.g, h); c.cart.z = Math.max(0, h - 24); placeCart(c.cart);
+      if (u >= 1) { if (c.state === 'raise') c.state = 'carry'; else { c.cart.spot = c.job.dest; c.cart = null; c.state = SRC.includes(c.job.dest) ? 'wait' : 'collect'; } } }
     else if (c.state === 'carry') { const done = travel(c, k.spots[c.job.dest], dt); c.cart.at = c.p.slice(); placeCart(c.cart);
-      if (done) { c.cart.at = k.spots[c.job.dest].slice(); c.cart.z = 0; c.cart.spot = c.job.dest; placeCart(c.cart); c.cart = null; c.state = SRC.includes(c.job.dest) ? 'wait' : 'collect'; } }
+      if (done) { c.cart.at = k.spots[c.job.dest].slice(); placeCart(c.cart); c.state = 'lower'; c.t = 0; } }
     else if (c.state === 'collect') { const e = (k.dSpots || ['D', 'D2']).map(at).find(x => x && !x.parts.length), back = SRC.find(s => !at(s)); if (e && back) { c.job = { cart: e, dest: back }; c.state = 'fetch'; }
       else if (k.home && !e) c.state = 'wait'; } }
   /* AMR 경로 network (Factory Builder nav.paths, kind amr): every route point is a node (points within 300 mm are one node,
