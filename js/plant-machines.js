@@ -241,9 +241,9 @@
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
     // (장입 수량 320 = 10 carts × 32, from the user's process figures)
     X('set_card', { id: ST['plant-brazing'], card: { cycle_time: Math.round(5400 / 320) } });
-    // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, three furnaces in use (user 2026-12-21: 3 × 3 × 320 = 2,880 a day covers the 2,800 target; the
+    // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, two furnaces in use (the user's process figures; the
     // station shows four, the number in use is a value to change)
-    X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 3 } });
+    X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 2 } });
     const FX = []; // the furnaces' x (left → right)
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
@@ -253,13 +253,12 @@
         const fx = b.transform.position[0]; FX.push(fx);
         // their names are painted on the floor (바닥 글씨, user 2026-12-20): eight more tags in front of the furnaces were too many
         for (const id of [zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'), zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
-    /* 진공로 투입 · 출하 (user 2026-12-21): the lift AMR sets the carts from 2 down on 투입 1 · 2 · 4 (the three furnaces in use) and takes
-       the brazed parts' carts from 출하 1 · 2 · 4 to 4; the 지게차 AMR carries the parts from 투입 N into furnace N and out onto 출하 N
+    /* 진공로 투입 · 출하 (user 2026-12-21): the lift AMR sets the carts from 2 down on 투입 1 · 2 (the two furnaces in use) and takes
+       the brazed parts' carts from 출하 1 · 2 to 4; the 지게차 AMR carries the parts from 투입 N into furnace N and out onto 출하 N
        (params.lanes with fork, read by the simulation) */
-    const BY = 16750, inUse = [FX[0], FX[1], FX[3]]; // 1 · 2 · 4 (3 is left out: a forklift backing out of it would meet the units behind, as in the furnace-door work)
+    const BY = 16750, inUse = FX.slice(0, 2);
     X('set_param', { id: ST['plant-brazing'], key: 'cartDrop', value: inUse.map(x => [x - 1600, BY]) });
     X('set_param', { id: ST['plant-brazing'], key: 'cartSpots', value: inUse.map(x => [x + 1600, BY]) });
-    X('set_param', { id: ST['plant-brazing'], key: 'cartDropPer', value: inUse.length });
     X('set_param', { id: ST['plant-brazing'], key: 'lanes', value: inUse.map(x => ({ fork: true, pts: [[x - 1600, BY, 1900], [x - 1600, 14800, 900], [x, 12000, 900], [x + 1600, 14800, 900], [x + 1600, BY, 1900]] })) });
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces,
     // waiting left of 투입 1 facing the furnaces
