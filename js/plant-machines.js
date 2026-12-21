@@ -97,6 +97,8 @@
     // 자동 도포 (tools/plant-assets/cell2glb.py): four cells in one station (two rows of two), each a 도포 로봇 and a 파지 로봇 in a glass
     // enclosure; no operator. cycle = one cell's target cycle (90 s a part, user 2026-12-21; recorded 146 s) / 4 cells
     { id: 'plant-autopaste', src: 'autopaste', name: '2. 자동 페이스트 도포', cycle: 23, ok: 0.99, ops: 0 },
+    // EGR 쿨러 모듈 라인 (js/plant-code-egrline.js, drawn in code): cycle = the line's target takt (2,800 a day)
+    ...(D.egrline ? [{ id: 'plant-egrline', src: 'egrline', name: '5. EGR 쿨러 모듈 라인', cycle: 31, ok: 0.99, ops: 1 }] : []),
   ];
   const CODE = { robot: 'RB', rotary: 'RT', mech: 'P', static: 'P' };
   let built = null;
@@ -193,8 +195,9 @@
     /* 1-2 감마 조립 (user 2026-12-19): a second copy of 감마 조립 in the cell right of 1 (where 조립 라인 F was), same turn,
        running its own program. No conveyors (user 2026-12-19): 1 and 1-2 both hand their parts to 2 by AMR (the lift AMR that carries
        the carts), out of the front of the cells into the 1 m AMR lane before them (routes below). */
-    const cells = [['4. 감마 검사', 18000, 30000, 'plant-inspection', 4], ['조립 라인 A', 30500, 39500], ['조립 라인 B', 40000, 46500], ['조립 라인 C', 47000, 54500],
+    const cells = [['4. 감마 검사', 18000, 30000, 'plant-inspection', 4], (D.egrline ? ['5. EGR 쿨러 모듈 라인', 30500, 39500, 'plant-egrline', 6] : ['조립 라인 A', 30500, 39500]), ['조립 라인 B', 40000, 46500], ['조립 라인 C', 47000, 54500],
       ['조립 라인 D', 55000, 63000], ['조립 라인 E', 67500, 79500], ['1. 감마 조립', 80000, 91000, 'plant-assembly', 1], ['1-2. 감마 조립', 91500, 100400, 'plant-assembly', 5]];
+    // 5 EGR 쿨러 모듈 라인 (user 2026-12-21): in 조립 라인 A's area next to 4 감마 검사, turned along the cell like 4 (no flow to it yet)
     /* one naming rule for the floor and the tags (user 2026-12-19): each process machine is named like its area ("1. 감마 조립"), its
        tag code follows the process number (M01 … M04); objects tagged one by one are named by their area (브레이징 1–4 in 3,
        브레이징 C1–C4 in 구역 C) */

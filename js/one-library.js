@@ -547,6 +547,8 @@
     if (GLB[src]) return GLB[src];
     if (!T.GLTFLoader) return (GLB[src] = Promise.reject(new Error('GLTFLoader missing')));
     if (String(src).startsWith('up:')) return (GLB[src] = uploadedGlb(src).then(r => r.scene));
+    // a station drawn in code (js/plant-code-*.js): its scene in the same form as a converted GLB
+    const code = window.ONE_PLANT_CODE?.[src]; if (code) { const sc = code(); GLB_READY[src] = sc; return (GLB[src] = Promise.resolve(sc)); }
     return (GLB[src] = new Promise((ok, bad) => loader().load(`assets/models/plant/${src}.glb`, g => { g.scene.updateMatrixWorld(true); flatGlowOff(g.scene); GLB_READY[src] = g.scene; ok(g.scene); }, undefined, bad)));
   }
   /* ---- 내 GLB: a model file the user loads from their own computer. The file stays in this browser (IndexedDB
