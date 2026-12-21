@@ -572,6 +572,8 @@
         const cell = it.path === 'blocks' && blockCell(x) && doc.machines.find(m => m.id === blockCell(x));
         if (cell) html += `<span class="k">설비</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : x.params.door ? '문 여닫이' : '고정 객체'}</span>`;
         if (it.path === 'blocks' && x.params?.door) html += `<span class="k">문</span><span class="v"><button class="btn" data-act="door">${DOOR.get(x.id) ? '문 닫기' : '문 열기'}</button></span>`;
+        if (it.path === 'machines') { const ds = doorsOf(x.id); // a furnace cell: open and close each door from the cell itself (user 2026-12-21)
+          if (ds.length) html += `<span class="k">문</span><span class="v" style="display:flex;flex-wrap:wrap;gap:4px">${ds.map((d, i) => `<button class="btn" data-act="door" data-id="${d}">${ds.length > 1 ? i + 1 + ' ' : ''}${DOOR.get(d) ? '닫기' : '열기'}</button>`).join('')}${ds.length > 1 ? `<button class="btn" data-act="doorAll">${ds.every(d => DOOR.get(d)) ? '모두 닫기' : '모두 열기'}</button>` : ''}</span>`; }
         html += `</div>${cell && x.params.kind !== 'static' ? '' : ''}${split ? `<div class="acts"><button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : it.local ? `<div class="acts">${window.OnePlant?.splittable(ldoc) ? '<button class="btn" data-act="split">객체로 나누기</button>' : ''}<button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : ''}</div>${it.path === 'machines' || it.path === 'storage' ? flowSec(x.id) : ''}${it.path === 'building.slabs' ? '' : teleop(true)}`;
       } else html = `<div class="sec"><h2>공장</h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">배치 현황</span><span class="v">${factoryItems(doc).length}개 · 설비 ${doc.machines.length}대</span><span class="k">바닥 크기</span><span class="v">${((slabRect(doc).x1 - slabRect(doc).x0) / 1000).toFixed(1)} × ${((slabRect(doc).y1 - slabRect(doc).y0) / 1000).toFixed(1)} m</span></div>
         ${window.OnePlant ? `<div class="acts" style="margin-top:10px"><button class="btn" data-act="example">예시 공정 A 불러오기</button><button class="btn" data-act="exampleB">예시 공정 B 불러오기</button></div>` : ''}</div>`; // (the 기본 바닥 크기 section and the explanations were taken out, user 2026-12-20: only what is used stays)
@@ -583,10 +585,10 @@
         for (const f of typeof d.fields === 'function' ? d.fields(Object.assign({}, d.params, n.params)) : d.fields) html += field(f, n.params[f.key] ?? d.params[f.key], 'p.' + f.key);
         const so = n.blockType === 'model-part' && tab === 'machine' && structOf(doc, n);
         if (so) html += `<span class="k">분류</span><select data-k="p.cls">${Object.keys(C.GROUP_LABEL).map(g => `<optgroup label="${esc(C.GROUP_LABEL[g])}">${C.CLASSES.filter(c => c.group === g).map(c => `<option value="${c.cls}"${(n.params.cls || '') === c.cls ? ' selected' : ''}>${esc(c.label)} · ${esc(C.ROLE_LABEL[c.role])}</option>`).join('')}</optgroup>`).join('')}<option value="part"${!n.params.cls || n.params.cls === 'part' ? ' selected' : ''}>기타 · 바닥에 섬</option></select><span class="k">구조</span><span class="v" style="font-family:var(--sans)">${esc(so.role)} · 자리 ${C.needsOf(n.params.cls || undefined).map(k => ({ floor: '바닥', top: '윗면', side: '옆면', inside: '안', front: '앞' })[k]).join('·')}</span><span class="k">받침</span><span class="v" style="font-family:var(--sans)">${esc(so.host)}</span><span class="k">받아 주는 면</span><span class="v" style="font-family:var(--sans)">${esc(so.carries)}${so.kids ? ` · 결합 ${so.kids}개` : ''}</span>`;
-        html += `<span class="k">위치 X·Y·Z</span><span class="unit"><input type="number" data-k="pos.0" value="${p[0]}" step="5"><input type="number" data-k="pos.1" value="${p[1]}" step="5"><input type="number" data-k="pos.2" value="${p[2]}" step="5"></span><span class="k">방향</span><span class="v">${n.transform.rotation[2]}°</span></div>`;
+        html += `<span class="k">위치 X·Y·Z</span><span class="unit"><input type="number" data-k="pos.0" value="${p[0]}" step="5"><input type="number" data-k="pos.1" value="${p[1]}" step="5"><input type="number" data-k="pos.2" value="${p[2]}" step="5"></span><span class="k">방향</span><span class="v">${n.transform.rotation[2]}°</span>${n.params.door ? `<span class="k">문</span><span class="v"><button class="btn" data-act="door">${DOOR.get(n.id) ? '문 닫기' : '문 열기'}</button></span>` : ''}</div>`;
         if (joints.length) html += `<h2 style="margin-top:14px">축 <small>${joints.length}</small></h2><div class="taglist">${joints.map(j => `<span>${esc(j.id)} · ${j.type === 'rot' ? '회전' : '직선'} ${j.mode} · ${j.min}~${j.max} · ${j.vmax}${j.type === 'rot' ? '°/s' : ' mm/s'}</span>`).join('')}</div>`;
         if (tags.length) html += `<h2 style="margin-top:14px">태그 <small>${tags.length}</small></h2><div class="taglist">${tags.map(t => `<span>${esc(t.tag)} · ${t.dir === 'out' ? 'OUT' : 'IN'} · ${t.type.toUpperCase()}</span>`).join('')}</div>`;
-        html += `</div>${teleop(false)}`;
+        html += `</div>${teleop(true)}`;
       } else {
         const ct = doc.card;
         html = `<div class="sec"><h2>설비 <small>${doc.meta.fidelity}</small></h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">${doc.meta.cellFixed ? '작업 칸' : '외곽 (객체 기준)'}</span><span class="v">${(doc.meta.cellFixed ? doc.meta.bbox : contentSize() || doc.meta.bbox).join(' × ')} mm</span>
@@ -865,7 +867,7 @@
   });
   $('props').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.act === 'slabDef') { const [w, d] = slabDef(), r = slabRect(ed().doc); exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w * 1000, r.y0], [r.x0 + w * 1000, r.y0 + d * 1000], [r.x0, r.y0 + d * 1000]] }); toast(`바닥을 ${w} × ${d} m로 바꿨습니다 · Ctrl+Z로 되돌립니다`); return; }
-    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'split') splitCell(); else if (D.act === 'door') { DOOR.set(sel, !DOOR.get(sel)); drawProps(); }
+    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'split') splitCell(); else if (D.act === 'door') { const id = D.id || sel; DOOR.set(id, !DOOR.get(id)); drawProps(); } else if (D.act === 'doorAll') { const ds = doorsOf(sel), on = !ds.every(d => DOOR.get(d)); for (const d of ds) DOOR.set(d, on); drawProps(); }
     else if (D.mv) nudge(D.mv, e.shiftKey); else if (D.rot) turnSel(+D.rot * TELE[tab].ang); else if (D.flip) { if (mode !== 'run' && !xray) reverseLine(flowIds()); } else if (D.z) raiseSel(+D.z * TELE.machine.step * (e.shiftKey ? 5 : 1));
     else if (D.preset) { TELE[tab].step = +D.preset; drawProps(); }
     else if (D.delflow) { exec('delete', { id: D.delflow }); toast('흐름을 지웠습니다 · 실행 취소로 되돌립니다'); } else if (D.pickflow) select(D.pickflow); });
@@ -874,7 +876,10 @@
   function deleteSel() { if (!sel || mode === 'run' || xray) return; if (isSlab(sel)) { toast('바닥 슬래브는 지울 수 없습니다. 크기를 바꿔 주세요'); return; }
     const ids = selIds(); ed().batch(ids.length > 1 ? `delete ${ids.length}` : 'delete', () => { for (const id of ids) if (tab === 'factory' ? factoryItems(ed().doc).some(x => x.id === id) || ed().doc.flows.some(x => x.id === id) : ed().doc.nodes.some(x => x.id === id)) exec('delete', { id }, true); });
     if (ids.length > 1) toast(`${ids.length}개 삭제 · Ctrl+Z로 되돌립니다`); select(null); }
-  function dupSel() { if (!sel || tab !== 'factory' || isSlab(sel)) return; const ids = selIds(), out = [], map = {};
+  function dupSel() { if (!sel || isSlab(sel)) return; const ids = selIds(), out = [], map = {};
+    if (tab === 'machine') { const doc = ed().doc, top = ids.filter(id => { for (let p = doc.nodes.find(n => n.id === id)?.parent; p; p = doc.nodes.find(n => n.id === p)?.parent) if (ids.includes(p)) return false; return true; });
+      ed().batch(top.length > 1 ? `duplicate ${top.length}` : 'duplicate', () => { for (const id of top) { const nid = exec('duplicate', { id, offset: [500, 500, 0] }, true); if (nid) out.push(nid); } }); selectMany(out); return; }
+    if (tab !== 'factory') return;
     ed().batch(ids.length > 1 ? `duplicate ${ids.length}` : 'duplicate', () => { for (const id of ownIds(ids)) { const src = factoryItems(ed().doc).find(x => x.id === id), nid = exec('duplicate', { id }, true); if (nid) { out.push(nid); map[id] = nid; if (src) exec('rename', { id: nid, name: nextName(ed().doc, (src.item.name || itemName(src)).replace(/ \d+$/, '')) }, true); } }
       // a copied cell takes its copied objects along
       for (const nid of out) { const b = ed().doc.blocks.find(x => x.id === nid); if (b && map[blockCell(b)]) exec('set_param', { id: nid, key: 'cell', value: map[blockCell(b)] }, true); } }); selectMany(out); }
@@ -1851,7 +1856,7 @@
       const col = FLOW_COL[w.i % FLOW_COL.length]; el.style.setProperty('--fc', col);
       el.textContent = `${w.i + 1} · ` + VIA[f.via || 'auto'] + (f.ratio < 1 ? ` · ${Math.round(f.ratio * 100)}%` : ''); el.userData = cv.getPointAt(0.5); el.userData.y += 0.3; el.classList.toggle('on', sel === f.id); seen.add(f.id); }
     for (const [id, el] of flowEls) if (!seen.has(id)) { el.remove(); flowEls.delete(id); } }
-  function drawFlowLabels() { const r = renderer.domElement.getBoundingClientRect(); flowGrp.visible = SHOW.flows; for (const el of flowEls.values()) { if (tab !== 'factory' || xray || !el.userData || !SHOW.flows) { el.style.display = 'none'; continue; }
+  function drawFlowLabels() { const r = renderer.domElement.getBoundingClientRect(); flowGrp.visible = SHOW.flows && tab === 'factory'; for (const el of flowEls.values()) { if (tab !== 'factory' || xray || !el.userData || !SHOW.flows) { el.style.display = 'none'; continue; }
       const v = el.userData.clone().project(camera); el.style.display = ''; el.style.left = ((v.x + 1) / 2 * r.width) + 'px'; el.style.top = ((1 - v.y) / 2 * r.height) + 'px'; } }
   /* a name tag is a handle on its object (user 2026-12-20): pressing it picks the object (Shift adds it to the selection) and
      dragging it moves the object, the same as pressing the object itself */
@@ -1957,7 +1962,10 @@
   /* 문 열기 · 닫기 (Factory Builder, user 2026-12-21): a furnace's door swings open or shut where it stands, so the way in can be
      seen before the 지게차 loading is built. A look, not an edit: nothing is saved, the door is shut again when the factory opens
      (DOOR: block id → open, declared at the top) */
-  function stepDoors(dt) { if (tab !== 'factory') return; for (const [id, on] of DOOR) { const o = objs.get(id)?.obj; if (!o) { DOOR.delete(id); continue; } L.doorStep(o, on, dt); } }
+  // door ids of a cell: its split door objects left to right, or the cell itself when its model has a door
+  function doorsOf(id) { const doc = ed().doc, bs = (doc.blocks || []).filter(b => b.params?.door && blockCell(b) === id).sort((a, b) => a.transform.position[0] - b.transform.position[0]).map(b => b.id);
+    return bs.length ? bs : objs.get(id)?.obj && L.hasDoor?.(objs.get(id).obj) ? [id] : []; }
+  function stepDoors(dt) { if (tab === 'machine' && mode === 'run') return; /* 동작 시험 drives the door from its signal */ for (const [id, on] of DOOR) { const o = objs.get(id)?.obj; if (!o) { DOOR.delete(id); continue; } L.doorStep(o, on, dt); } }
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; stepDoors(dt);
     if (mode === 'run' && tab === 'machine') { stepAuto(dt); stepRun(dt); stepRobots(dt); stepWorkers(dt); placeTcpBall(); if ((RUN.frame = (RUN.frame || 0) + 1) % 6 === 0) { drawIo(); if (ROB.sel && !rigFor(ROB.sel)) drawPend(true); } }
