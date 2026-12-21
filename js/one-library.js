@@ -280,7 +280,8 @@
     for (let r = 1; r < rows; r++) bx(g, 'light', L, H - base - 0.05, 0.012, 0, base, -W / 2 + r * (pd + gap) + gap / 2);
     let n = 0; for (let l = 0; l < lv; l++) { const y = base + l * pitch; bx(g, 'body', L, 0.03, W, 0, y);
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (n++ < fill) bx(g, 'steel', pw * 0.98, ph, pd * 0.98, -L / 2 + gap + pw / 2 + c * (pw + gap), y + 0.03, -W / 2 + gap + pd / 2 + r * (pd + gap)); }
-    bx(g, 'frame', 0.03, 0.03, W, -L / 2 - 0.12, H - 0.25); for (const sz of [-1, 1]) bx(g, 'frame', 0.14, 0.03, 0.03, -L / 2 - 0.06, H - 0.25, sz * (W / 2 - 0.05)); // push handle
+    // push handle on one short (closed) end (user 2026-12-21): the cart is pushed from its narrow side, not from a loading face
+    bx(g, 'frame', L, 0.03, 0.03, 0, H - 0.25, -W / 2 - 0.12); for (const sx of [-1, 1]) bx(g, 'frame', 0.03, 0.03, 0.14, sx * (L / 2 - 0.05), H - 0.25, -W / 2 - 0.06);
     return g; }
   function cabinet(w, d, h) { const g = new T.Group(); cabinetAt(g, 0, w, d, h); return g; }
   function cabinetAt(g, x, w, d, h) { bx(g, 'frame', w, 0.1, d, x); bx(g, 'light', w, h - 0.1, d, x, 0.1); bx(g, 'body', 0.01, h * 0.7, 0.02, x + w * 0.3, h * 0.2, d / 2 + 0.01); bx(g, 'dark', w * 0.5, 0.25, 0.01, x, h * 0.7, d / 2 + 0.005); }

@@ -239,9 +239,10 @@
      cartLoad parts the AMR drives under it, lifts it and sets it down by the next machine's inlet (spot D, or D2 beside it when
      D is taken), which takes its parts off one by one; then the AMR brings an emptied cart from there back to P. Two carts per
      flow: one filling, one being emptied. Carts stay square to the floor; the AMR turns under them. */
-  function slotPos(cart, i) { const l = Math.floor(i / 8), j = i % 8, col = j % 2, row = Math.floor(j / 2);
-    return [cart.at[0] - CART.L / 2 + 50 + 202 + col * 454, cart.at[1] - CART.W / 2 + 50 + 120 + row * 290, cart.z + CART.base + l * CART.pitch + 30]; }
-  function placeCart(cart) { SC.placeObj(cart.g, [cart.at[0], cart.at[1], cart.z], 0); cart.parts.forEach((pt, i) => { if (!pt.anim) setPos(pt, slotPos(cart, i)); }); }
+  function slotPos(cart, i) { const l = Math.floor(i / 8), j = i % 8, col = j % 2, row = Math.floor(j / 2), r = (cart.yaw || 0) * Math.PI / 180;
+    const a = -CART.L / 2 + 50 + 202 + col * 454, b = -CART.W / 2 + 50 + 120 + row * 290; // in the cart's own frame, turned with it
+    return [cart.at[0] + a * Math.cos(r) - b * Math.sin(r), cart.at[1] + a * Math.sin(r) + b * Math.cos(r), cart.z + CART.base + l * CART.pitch + 30]; }
+  function placeCart(cart) { SC.placeObj(cart.g, [cart.at[0], cart.at[1], cart.z], cart.yaw || 0); cart.parts.forEach((pt, i) => { if (!pt.anim) { pt.yaw = cart.yaw || 0; setPos(pt, slotPos(cart, i)); } }); }
   function setupCarts(k, cap) { const side = [-k.to.P.dir[1], k.to.P.dir[0]], n = cartSpotsAt.get(k.to.id) || 0; cartSpotsAt.set(k.to.id, n + 1);
     const by = m => [k.drop[0] + side[0] * 1400 * m, k.drop[1] + side[1] * 1400 * m]; // each flow into the same machine gets its own two spots, side by side
     const OFF = [[0, 1], [-1, -2], [2, 3], [-3, -4]][n] || [2 * n, 2 * n + 1]; // the first flow beside the inlet and on, the second on the other side
@@ -281,12 +282,18 @@
       else if (empty && back) { c.job = { cart: empty, dest: back }; c.state = 'fetch'; } // an emptied cart back to the source, from the station
       else if (k.home && Math.hypot(c.p[0] - k.home[0], c.p[1] - k.home[1]) > 50) travel(c, k.home, dt); }
     // under the cart the tray rises 60 mm: it meets the cart's lift plate after 24 mm, so the cart's wheels leave the floor by 36 mm
-    else if (c.state === 'fetch') { if (travel(c, c.job.cart.at, dt)) { c.cart = c.job.cart; c.cart.spot = null; c.state = 'raise'; c.t = 0; } }
+    /* under the cart the AMR first turns in place so its length lies along the cart's length (user 2026-12-21: it lifted the
+       cart askew), then lifts; it carries the cart turned with it, and at the spot turns it back square before setting it down */
+    else if (c.state === 'fetch') { if (travel(c, c.job.cart.at, dt)) { c.cart = c.job.cart; c.cart.spot = null; const cy_ = c.cart.yaw || 0;
+      c.aim = [cy_ + 90, cy_ - 90].sort((a, b) => Math.abs(((a - c.yaw + 540) % 360) - 180) - Math.abs(((b - c.yaw + 540) % 360) - 180))[0]; c.state = 'align'; } }
+    else if (c.state === 'align' || c.state === 'square') { const d = ((c.aim - c.yaw + 540) % 360) - 180, tr = 90 * dt; c.yaw += Math.sign(d) * Math.min(Math.abs(d), tr); placeCar(c);
+      if (c.state === 'square') { c.cart.yaw = c.yaw - c.off; placeCart(c.cart); }
+      if (Math.abs(d) <= tr) { c.yaw = c.aim; placeCar(c); if (c.state === 'align') { c.off = c.yaw - (c.cart.yaw || 0); c.state = 'raise'; } else { c.cart.yaw = c.yaw - c.off; placeCart(c.cart); c.state = 'lower'; } c.t = 0; } }
     else if (c.state === 'raise' || c.state === 'lower') { c.t += dt; const u = Math.min(1, c.t / 1.2), h = 60 * (c.state === 'raise' ? u : 1 - u);
       L.liftSet(c.g, h); c.cart.z = Math.max(0, h - 24); placeCart(c.cart);
       if (u >= 1) { if (c.state === 'raise') c.state = 'carry'; else { c.cart.spot = c.job.dest; c.cart = null; c.state = SRC.includes(c.job.dest) ? 'wait' : 'collect'; } } }
-    else if (c.state === 'carry') { const done = travel(c, k.spots[c.job.dest], dt); c.cart.at = c.p.slice(); placeCart(c.cart);
-      if (done) { c.cart.at = k.spots[c.job.dest].slice(); placeCart(c.cart); c.state = 'lower'; c.t = 0; } }
+    else if (c.state === 'carry') { const done = travel(c, k.spots[c.job.dest], dt); c.cart.at = c.p.slice(); c.cart.yaw = c.yaw - c.off; placeCart(c.cart);
+      if (done) { c.cart.at = k.spots[c.job.dest].slice(); placeCart(c.cart); c.aim = c.off + Math.round((c.yaw - c.off) / 360) * 360; c.state = 'square'; } }
     else if (c.state === 'collect') { const e = (k.dSpots || ['D', 'D2']).map(at).find(x => x && !x.parts.length), back = SRC.find(s => !at(s)); if (e && back) { c.job = { cart: e, dest: back }; c.state = 'fetch'; }
       else if (k.home && !e) c.state = 'wait'; } }
   /* AMR 경로 network (Factory Builder nav.paths, kind amr): every route point is a node (points within 300 mm are one node,
@@ -294,8 +301,14 @@
      goes straight to the nearest node, takes the shortest way through the network and leaves it at the node nearest its
      goal. No routes → it drives straight, as before. */
   const NET = (() => { const nodes = [], adj = [], at = q => { let i = nodes.findIndex(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300); if (i < 0) { i = nodes.length; nodes.push([q[0], q[1]]); adj.push([]); } return i; };
-    for (const r of fdoc.nav?.paths || []) { if (r.kind !== 'amr') continue; const ids = r.points.map(at);
-      for (let k = 1; k < ids.length; k++) { const a = ids[k - 1], b = ids[k]; if (a === b) continue; const w = Math.hypot(nodes[a][0] - nodes[b][0], nodes[a][1] - nodes[b][1]); adj[a].push([b, w]); if (!r.oneway) adj[b].push([a, w]); } }
+    const segs = []; for (const r of fdoc.nav?.paths || []) { if (r.kind !== 'amr') continue; const ids = r.points.map(at);
+      for (let k = 1; k < ids.length; k++) if (ids[k - 1] !== ids[k]) segs.push([ids[k - 1], ids[k], !!r.oneway]); }
+    /* a route that ends on the middle of another (a spur off a lane, user 2026-12-21: the AMRs drove straight across areas
+       because such a spur was not joined) joins it there: a segment is split at every node lying on it */
+    for (const [a, b, one] of segs) { const A = nodes[a], B = nodes[b], dx = B[0] - A[0], dy = B[1] - A[1], len2 = dx * dx + dy * dy;
+      const on = [[0, a], [1, b]]; nodes.forEach((q, i) => { if (i === a || i === b) return; const t = ((q[0] - A[0]) * dx + (q[1] - A[1]) * dy) / len2;
+        if (t > 0 && t < 1 && Math.hypot(A[0] + t * dx - q[0], A[1] + t * dy - q[1]) < 300) on.push([t, i]); });
+      on.sort((u, v) => u[0] - v[0]); for (let k = 1; k < on.length; k++) { const u = on[k - 1][1], v = on[k][1], w = Math.hypot(nodes[u][0] - nodes[v][0], nodes[u][1] - nodes[v][1]); adj[u].push([v, w]); if (!one) adj[v].push([u, w]); } }
     return nodes.length ? { nodes, adj } : null; })();
   const nearNode = (q, from) => { let best = -1, bd = Infinity; NET.nodes.forEach((n, i) => { const d = Math.hypot(n[0] - q[0], n[1] - q[1]); if (d < bd && (!from || NET.adj[i].length)) { bd = d; best = i; } }); return best; };
   function netWay(from, to) { const s0 = nearNode(from, true), t0 = nearNode(to), N = NET.nodes.length, dist_ = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false); dist_[s0] = 0;
