@@ -4,6 +4,14 @@
 (() => {
   'use strict';
   const D = window.ONE_PLANT_DATA, L = window.OneLibrary;
+  /* 자동 페이스트 도포: four cells in one row (user 2026-12-21), not the two rows of two the robot simulator exported (the
+     generated js/plant-data-autopaste.js keeps that). Each cell (base, its two robots, its 양팔 AMR) moves as one, 7.5 m apart
+     along X, the bases toward −Y (the front walkway); the +Y side is left for its 투입 · 배출 cart spots (예시 공정 B). */
+  const PASTE_ROW = { x: [-11250, -3750, 3750, 11250], y: -1550, size: [29000, 4300, 2500] };
+  if (D.autopaste && !D.autopaste.row) { const base = new Map(D.autopaste.parts.filter(p => /^P_cell_base/.test(p[0])).map(p => [p[0].replace('P_cell_base', ''), p[4]]));
+    [...base.keys()].sort().forEach((sfx, i) => { const b = base.get(sfx), dx = PASTE_ROW.x[i] - b[0], dy = PASTE_ROW.y - b[1];
+      for (const p of D.autopaste.parts) if (p[0].replace(/^P_(cell_base|robot_hold|robot_disp|amr)/, '') === sfx) p[4] = [p[4][0] + dx, p[4][1] + dy, p[4][2]]; });
+    D.autopaste.size = PASTE_ROW.size.slice(); D.autopaste.row = true; }
   // the work piece (작업 대상): one product taken out of the inspection cell's finished-goods tray (tools/plant-assets, 21 on a tray),
   // its own GLB so it can be set on trays and jigs one by one, picked by robots and carried by conveyors
   D.product = { size: [404, 240, 163], parts: [['P_product', '제품', 'static', [404, 240, 163], [0, 0, 0]]] };
@@ -210,18 +218,21 @@
        2 → 3 and 3 → 4 go by AMR on drawn routes that keep to the aisles: from 2 east to x 132.5 m, down to y 16.5 m (between 2
        and 3) and west to 3's inlet; from 3's outlet on the right up to y 16.5 m, west to x 132.5 m, up to the main aisle
        (y 34.5 m) and along it to 4's inlet at the far left */
-    zone(PASTE.name, 100500, 26000, 132000, 33300, 'back'); station(PASTE.id, 116000, 29300, 0, 2, PASTE.name, { cartLoad: CART_LOAD });
+    /* 예시 공정 B (user 2026-12-21): the four 자동 도포 cells in one row along the area, bases toward the front walkway; behind each
+       cell its 투입 and 배출 cart spots (floor zones, as at the furnaces), and behind those an AMR lane (y 31.5 m) with a spur to
+       every spot. The lift AMRs from 1 / 1-2 set full carts down on 투입 1–4 and take full carts from 배출 1–4 to 3; each cell's
+       양팔 AMR moves the parts between its two carts and the cell (params.lanes, read by the simulation). */
+    const PY = 28300, PC = PASTE_ROW.x.map(x => 116250 + x), SPOT_Y = 29600, LANE_Y = 31500;
+    const pasteAt = opt.autoPaste ? { cartLoad: CART_LOAD, cartDrop: PC.map(x => [x - 1600, SPOT_Y]), cartSpots: PC.map(x => [x + 1600, SPOT_Y]),
+      lanes: PC.map(x => ({ pts: [[x - 1600, SPOT_Y, 1900], [x - 140, PY - 534 + 400, 1300], [x - 649, PY - 1550, 1000], [x + 525, PY - 1650, 1000], [x + 460, PY - 534 + 400, 1300], [x + 1600, SPOT_Y, 1900]] })) } : { cartLoad: CART_LOAD };
+    zone(PASTE.name, 100500, 26000, 132000, 33300, 'back'); station(PASTE.id, opt.autoPaste ? 116250 : 116000, opt.autoPaste ? PY : 29300, 0, 2, PASTE.name, pasteAt);
+    if (opt.autoPaste) PC.forEach((x, i) => { for (const id of [zone(`도포 투입 ${i + 1}`, x - 2900, SPOT_Y - 850, x - 300, SPOT_Y + 850, 'back'), zone(`도포 배출 ${i + 1}`, x + 300, SPOT_Y - 850, x + 2900, SPOT_Y + 850, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
     /* 공정 조건 (user 2026-12-20, the figures the simulation compares with): 조립 20 s a part; 수동 도포 30 s a part a person, two people
        at once (the number of people is an assumption); 자동 도포 146 s a cell (the recorded cycle), four cells; 검사 30 s a part.
        cycle_time stays the time a part for the 3D run, which moves single parts. */
     X('set_card', { id: ST[PASTE.id], card: opt.autoPaste ? { cycle_time: 146, mode: 'piece', parallel: 4 } : { cycle_time: 30, mode: 'manual', parallel: 2 } });
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('set_card', { id: m.id, card: { cycle_time: 20 } });
     X('set_card', { id: ST['plant-inspection'], card: { cycle_time: 30 } });
-    /* 자동 도포 셀마다 대차 한 대 (user 2026-12-20): beside each of the four cells, on its outer side (the two-arm AMR docks at
-       the cell's front, the middle between the columns stays free) — an empty 제품 적재 대차 of 32, the same as the carts the
-       lift AMR carries. They stand there (the simulation does not load them yet). */
-    if (opt.autoPaste) [[-1, -1866], [1, -1866], [-1, 1734], [1, 1734]].forEach(([sx, dy], i) =>
-      block('cart', `도포 셀 ${i + 1} 대차`, 116000 + sx * 4600, 29300 + dy, 0, { variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }));
     // no separate cart waiting area (user 2026-12-19): the carts wait at the end of each 감마 조립 line, two a line
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입', { cartLoad: CART_LOAD });
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
@@ -230,22 +241,44 @@
     // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, two furnaces in use (the user's process figures; the
     // station shows four, the number in use is a value to change)
     X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 2 } });
+    const FX = []; // the furnaces' x (left → right)
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
       .forEach((b, i) => { X('rename', { id: b.id, name: `브레이징 ${i + 1}` }); X('set_param', { id: b.id, key: 'ticket', value: true });
         /* 투입 · 출하 (user 2026-12-19): in front of each furnace (on the aisle side) a cart spot for the carts going in and one for
            the carts coming out; the 지게차 AMR loads the furnace from 투입 and sets the brazed parts down on 출하 */
-        const fx = b.transform.position[0];
+        const fx = b.transform.position[0]; FX.push(fx);
         // their names are painted on the floor (바닥 글씨, user 2026-12-20): eight more tags in front of the furnaces were too many
         for (const id of [zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'), zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
-    // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces
-    X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [113000, 17000], yaw: 0, params: { variant: 'amr' } });
-    const route = (name, points) => X('add_path', { kind: 'amr', name, points, oneway: false });
+    /* 진공로 투입 · 출하 (user 2026-12-21): the lift AMR sets the carts from 2 down on 투입 1 · 2 (the two furnaces in use) and takes
+       the brazed parts' carts from 출하 1 · 2 to 4; the 지게차 AMR carries the parts from 투입 N into furnace N and out onto 출하 N
+       (params.lanes with fork, read by the simulation) */
+    const BY = 16750, inUse = FX.slice(0, 2);
+    X('set_param', { id: ST['plant-brazing'], key: 'cartDrop', value: inUse.map(x => [x - 1600, BY]) });
+    X('set_param', { id: ST['plant-brazing'], key: 'cartSpots', value: inUse.map(x => [x + 1600, BY]) });
+    X('set_param', { id: ST['plant-brazing'], key: 'lanes', value: inUse.map(x => ({ fork: true, pts: [[x - 1600, BY, 1900], [x - 1600, 14800, 900], [x, 12000, 900], [x + 1600, 14800, 900], [x + 1600, BY, 1900]] })) });
+    // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces,
+    // waiting left of 투입 1 facing the furnaces
+    X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [111000, 15500], yaw: -90, params: { variant: 'amr' } });
+    const route = (name, points, spur) => { const id = X('add_path', { kind: 'amr', name, points, oneway: false }); if (spur) X('set_param', { id, key: 'patrol', value: false }); return id; };
     route('AMR 본선 통로', [[24000, 36000], [85500, 36000], [95500, 36000], [101000, 36000], [132500, 36000]]); // y 36 m: behind the carts at the 감마 조립 ends
-    route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, 29300], [132500, 18200]]); route('AMR 도포 배출', [[Math.round(116000 + PX), 29300], [132500, 29300]]);
     route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 18200], [132500, 18200], [112500, 18200], [112500, 11000]]);
-    // 1 → 2 and 1-2 → 2: from the carts behind the line's end onto the main aisle, east to x 101 m and down to 2's inlet
-    route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [Math.round(116000 - PX), 29300]]);
+    // a spur from the aisle in front of the furnaces onto each 투입 · 출하 spot (the AMR drives under the cart there)
+    FX.forEach((x, i) => { route(`AMR 투입 ${i + 1}`, [[x - 1600, 18200], [x - 1600, BY]], true); route(`AMR 출하 ${i + 1}`, [[x + 1600, 18200], [x + 1600, BY]], true); });
+    if (opt.autoPaste) {
+      // 1 → 2 and 1-2 → 2: from the main aisle down x 101 m into the lane behind the cells; 2 → 3: along the lane and down x 132.5 m
+      route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, LANE_Y], [132500, 18200]]);
+      route('AMR 도포 통로', [[101000, 36000], [101000, LANE_Y], ...PC.flatMap(x => [[x - 1600, LANE_Y], [x + 1600, LANE_Y]]), [132500, LANE_Y]]);
+      PC.forEach((x, i) => { route(`AMR 도포 투입 ${i + 1}`, [[x - 1600, LANE_Y], [x - 1600, SPOT_Y]], true); route(`AMR 도포 배출 ${i + 1}`, [[x + 1600, LANE_Y], [x + 1600, SPOT_Y]], true); });
+    } else {
+      route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, 29300], [132500, 18200]]); route('AMR 도포 배출', [[Math.round(116000 + PX), 29300], [132500, 29300]]);
+      // 1 → 2 and 1-2 → 2: from the carts behind the line's end onto the main aisle, east to x 101 m and down to 2's inlet
+      route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [Math.round(116000 - PX), 29300]]); }
+    /* AMR 스테이션 (user 2026-12-21): below the walkway in front of 2, off the aisle before the furnaces; the lift AMRs wait
+       there between jobs, one slot each (params.amrSlots, read by the simulation) */
+    const AS = [112500, 115000, 117500, 120000].map(x => [x, 21500]);
+    const asz = zone('AMR 스테이션', 111000, 19500, 121500, 23500, 'back'); X('set_param', { id: asz, key: 'labelStyle', value: 'floor' }); X('set_param', { id: asz, key: 'amrSlots', value: AS });
+    route('AMR 스테이션', [[112500, 18200], ...AS], true);
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST[PASTE.id]}.inlet`, via: 'amr' });
     for (const [a, b] of [[PASTE.id, 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
