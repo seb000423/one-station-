@@ -176,7 +176,7 @@
     /* Only the four example machines (설비 예시 1–4) and the vacuum brazing furnaces they are made of are set up; the areas
        of machines the site has no asset for stay empty, their floor lines kept (user 2026-12-19) */
     // back row: 브레이징 구역 A (fixed-type brazing furnaces), 브레이징 구역 B next to it, the continuous-line area on the right
-    zone('전기실', 400, 40000, 7600, 49600);
+    zone('전기실', 4800, 42000, 12000, 49600);
     zone('브레이징 구역 A', 8000, 36800, 49000, 49600, 'front'); zone('브레이징 구역 B', 50000, 36800, 95000, 49600, 'front'); zone('연속 라인 구역', 95500, 36800, 132000, 49600);
     // right: four vacuum brazing furnaces, each with its support unit (the 진공 브레이징로 / 진공로 부대설비 objects of 설비 예시 3),
     // turned 90° in a column, and the vertical air tanks beside them
@@ -187,7 +187,7 @@
       const params = Object.assign({}, n.params, n === fur ? { ticket: true } : {}); delete params.tag; X('add_block', { type: 'model-part', name: label, position: [x, y, 0], yaw: 90, params }); } });
     [27750, 35250, 42750].forEach((y, i) => block('compressor', `에어 탱크 ${i + 1}`, 148000, y, 0, { variant: 'tank' }));
     // left: raw materials (by the receiving shutter) and incoming inspection
-    zone('자재 보관', 400, 6400, 15000, 26500);
+    zone('자재 보관', 400, 10500, 15000, 26500);
     zone('수입 검사', 400, 27000, 15000, 33500);
     // middle row: eight cells; 4 감마 검사 and 1 감마 조립 in theirs, the other assembly lines left empty
     /* 1-2 감마 조립 (user 2026-12-19): a second copy of 감마 조립 in the cell right of 1 (where 조립 라인 F was), same turn,
@@ -292,13 +292,30 @@
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST[PASTE.id]}.inlet`, via: 'amr' });
     for (const [a, b] of [[PASTE.id, 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
-    const rooms = [['생산 관리실', 18000, 33300], ['품질 관리실', 33300, 42800], ['탈의실', 42800, 48300], ['화장실', 48300, 54600],
-      ['회의실', 54600, 66300], ['휴게실', 66300, 85000], ['공무실', 85000, 89800], ['자재 사무실', 89800, 94850]], RY = [6150, 12000], DOOR = 1600;
+    /* 건물 구조 (user 2026-12-21, from the site's A동 floor plan, equipment left out): rooms along the front wall where the plan
+       has them (a 보건실 read from a blurred label, one room unnamed there), a stair core at the right end of the row, the
+       entrance hall and a showroom behind the lobby annex */
+    const rooms = [['휴게실 1', 22400, 36000], ['생산 사무실 (현장)', 36000, 45200], ['생산 사무실 (창고)', 45200, 50800], ['보건실', 50800, 57200],
+      ['사무실', 57200, 68800], ['휴게실 2', 68800, 87600], ['계단실', 87600, 94850], ['로비', 94850, 104500], ['전시실', 104500, 113000]], RY = [6150, 12000], DOOR = 1600;
     const inner = (from, to, name) => wall(from, to, name, 250, 3000);
     inner([rooms[0][1], RY[0]], [rooms[0][1], RY[1]], '사무동 벽');
     for (const [name, x0, x1] of rooms) { const dx = x0 + 1200;
       inner([x0, RY[1]], [dx, RY[1]], `${name} 벽`); const back = inner([dx + DOOR, RY[1]], [x1, RY[1]], `${name} 벽`); inner([x1, RY[0]], [x1, RY[1]], `${name} 벽`);
       X('add_opening', { kind: 'door', name: `${name} 문`, position: [dx + DOOR / 2, RY[1]], params: { w: DOOR - 200, h: 2100 } }); }
+    /* the plan's walls inside the floor (full height, 250 mm): the back row closed off from the aisle as two halls (split at x 49.6 m,
+       a shutter each onto the aisle, and one more for the continuous-line hall), the right column (브레이징 구역 C) walled on the
+       paste side — its front stays open, the 지게차 AMR turns there in front of furnaces 3 and 4 —, the left wing (raw materials,
+       incoming inspection) walled off with two shutters; a stair room in the front left corner and a goods lift in the back left */
+    const hall = (from, to, name) => wall(from, to, name, 250, 8000);
+    const back = hall([15250, 36500], [133125, 36500], '후면 동 벽'); hall([49600, 36500], [49600, Y1], '후면 동 벽'); const right = hall([133125, 18500], [133125, 36500], '구역 C 벽');
+    const left = hall([15250, Y0], [15250, 36500], '좌측 동 벽');
+    for (const [x, name] of [[44000, '후면 동 셔터 1'], [78000, '후면 동 셔터 2'], [112000, '후면 동 셔터 3']]) X('add_opening', { kind: 'shutter', name, position: [x, 36500], wall: back, params: { w: 4500, h: 4500 } });
+    for (const [y, name] of [[21000, '좌측 동 셔터 1'], [30000, '좌측 동 셔터 2']]) X('add_opening', { kind: 'shutter', name, position: [15250, y], yaw: 90, wall: left, params: { w: 4500, h: 4500 } });
+    X('add_opening', { kind: 'door', name: '구역 C 문', position: [133125, 21000], yaw: 90, wall: right, params: { w: 1400, h: 2100 } });
+    inner([0, 10000], [9500, 10000], '계단실 (좌측) 벽'); const sw = inner([9500, Y0], [9500, 10000], '계단실 (좌측) 벽');
+    X('add_opening', { kind: 'door', name: '계단실 (좌측) 문', position: [9500, 8000], yaw: 90, wall: sw, params: { w: 1400, h: 2100 } });
+    inner([0, 44500], [4200, 44500], '화물 승강기 벽'); const lw2 = inner([4200, 44500], [4200, Y1], '화물 승강기 벽');
+    X('add_opening', { kind: 'door', name: '화물 승강기 문', position: [4200, 47250], yaw: 90, wall: lw2, params: { w: 2400, h: 2400 } });
     // 보행로: a 2.4 m walkway painted between the office row and the cells (the room doors open onto it), from the raw-material
     // area on the left to the lobby; a green floor with pedestrian marks (통로선 with 통로 표기 = 보행로)
     const WALK = [15500, 106750, 13300, 2400];
