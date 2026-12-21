@@ -24,6 +24,8 @@ const def = <A extends z.ZodType, D>(c: CommandDef<A, D>): CommandDef<A, D> => c
 class CommandError extends Error { constructor(msg: string) { super(msg); this.name = 'CommandError'; } }
 export { CommandError };
 
+/** the name a 구역 marking starts with, by its kind */
+const AREA_NAME = { zone: '보관 구역', safety: '안전 구역' } as const;
 const Yaw = z.number().describe('yaw, deg, counter-clockwise seen from above');
 /** The blocks a cell (machine instance) carries: parent = the cell (params.cell on documents saved before the parent link). */
 const childrenOf = (doc: Factory, cellId: string) => doc.blocks.filter(b => (b.parent ?? b.params.cell) === cellId);
@@ -106,6 +108,27 @@ export const factoryCommands = {
       const id = ctx.newId();
       d.markings.push({ id, name: a.name ?? '', kind: a.kind, transform: tf([cx, cy]), params: a.params ?? {}, ...(a.polygon ? { polygon: a.polygon } : {}), ...(a.polyline ? { polyline: a.polyline } : {}) });
       return id;
+    },
+  }),
+  set_marking: def({
+    scope: 'factory', description: '바닥 마킹 종류 · 이름표 변경 (통로선 ↔ 구역 · 안전 구역: 선 모양을 params.length · width로 다시 만듦, 구역이 되면 이름표를 붙임)',
+    args: z.object({ id: z.string(), kind: z.enum(['aisle', 'zone', 'safety']).optional(), label: z.string().nullable().optional() }),
+    run: (d: Factory, a) => {
+      const m = d.markings.find(x => x.id === a.id); if (!m) throw new CommandError(`no marking ${a.id}`);
+      if (a.kind && a.kind !== m.kind) {
+        const p = m.params, [cx, cy] = m.transform.position, r = (m.transform.rotation[2] || 0) * Math.PI / 180;
+        const hl = (+(p.length as number) || 8000) / 2, hw = (+(p.width as number) || 3000) / 2;
+        const at = (x: number, y: number): [number, number] => [roundMm(cx + x * Math.cos(r) - y * Math.sin(r)), roundMm(cy + x * Math.sin(r) + y * Math.cos(r))];
+        m.kind = a.kind; p.variant = a.kind;
+        if (a.kind === 'aisle') { delete m.polygon; m.polyline = [at(-hl, 0), at(hl, 0)]; }
+        else {
+          delete m.polyline; m.polygon = [at(-hl, -hw), at(hl, -hw), at(hl, hw), at(-hl, hw)];
+          // a 구역 wears its name like the example plant's areas: a tag just inside its line (zone tag rules in the builder)
+          if (p.label == null) p.label = m.name || AREA_NAME[a.kind];
+          p.labelSide ??= 'front'; if (a.kind === 'zone') p.line ??= 'yellow'; // the example plant's areas: a wide yellow line
+        }
+      }
+      if (a.label !== undefined) { if (a.label === null || a.label === '') delete m.params.label; else m.params.label = a.label; }
     },
   }),
   add_mover: def({

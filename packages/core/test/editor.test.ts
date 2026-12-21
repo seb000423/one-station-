@@ -109,6 +109,27 @@ describe('factory edit API', () => {
     expect(e.doc.machines.slice(3).map(m => m.transform.position[0])).toEqual([3000, 5000, 7000]);
     e.validate();
   });
+  it('set_marking: an aisle turned into a 구역 gets a box line and a name tag, and back', () => {
+    const e = new Editor('factory', blank(), { newId: ids() });
+    const id = e.exec('add_marking', { kind: 'aisle', polyline: [[6000, 5000], [14000, 5000]], params: { variant: 'aisle', length: 8000, width: 3000 } }) as string;
+    e.exec('set_marking', { id, kind: 'zone' });
+    let m = e.doc.markings[0]!;
+    expect(m.kind).toBe('zone');
+    expect(m.polyline).toBeUndefined();
+    expect(m.polygon).toEqual([[6000, 3500], [14000, 3500], [14000, 6500], [6000, 6500]]);
+    expect(m.params).toMatchObject({ variant: 'zone', label: '보관 구역', labelSide: 'front', line: 'yellow' });
+    e.exec('set_marking', { id, kind: 'safety', label: '안전 구역' });
+    expect(e.doc.markings[0]!.params.label).toBe('안전 구역');
+    e.exec('rename', { id, name: '자재 대기' }); e.exec('set_marking', { id, label: null });
+    e.exec('set_marking', { id, kind: 'zone' });
+    m = e.doc.markings[0]!;
+    expect(m.params.label).toBe('자재 대기');
+    e.exec('set_marking', { id, kind: 'aisle' });
+    expect(e.doc.markings[0]!.polyline).toEqual([[6000, 5000], [14000, 5000]]);
+    e.exec('set_marking', { id, label: null });
+    expect(e.doc.markings[0]!.params.label).toBeUndefined();
+    e.validate();
+  });
   it('column grid, markings, movers, paths, storage, drops, openings, reference, card', () => {
     const e = new Editor('factory', blank(), { newId: ids() });
     expect((e.exec('add_column_grid', { origin: [0, 0], nx: 3, ny: 2, dx: 6000, dy: 7000 }) as string[]).length).toBe(6);

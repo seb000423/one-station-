@@ -17,6 +17,7 @@
 | `add_column_grid` | 기둥을 X×Y 간격 격자로 자동 배치. 반환: 새 id 목록 | `origin`, `nx`, `ny`, `dx`, `dy`, `size?` |
 | `add_opening` | 문·셔터·도크·비상구 (벽 위에 두면 wall에 벽 id) | `kind`, `position`, `yaw?`, `wall?`, `params?`, `name?` |
 | `add_marking` | 바닥 마킹: 통로선(aisle, polyline) · 구역(zone) · 안전 구역(safety, polygon) | `kind`, `polygon?`, `polyline?`, `params?`, `name?` |
+| `set_marking` | 바닥 마킹 종류 · 이름표 변경 (통로선 ↔ 구역 · 안전 구역: 선 모양을 params.length · width로 다시 만듦, 구역이 되면 이름표를 붙임) | `id`, `kind?`, `label?` |
 | `add_mover` | 이동체 배치 (작업자 · AMR · 지게차) | `kind`, `position`, `yaw?`, `params?`, `name?` |
 | `add_path` | 동선(AMR · 보행 · 지게차) 폴리라인 | `kind`, `points`, `oneway?`, `name?` |
 | `set_path` | 동선 점 · 단방향 변경 | `id`, `points?`, `oneway?` |
