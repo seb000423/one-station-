@@ -373,7 +373,7 @@
      deep; the stands 6.2 m out. The jig's plates fit the chamber (user 2026-12-21): 1.5 m wide, 2.0 m long, 10 layers of 32 (4 × 8)
      in 1.64 m, resting at 0.85 m on the hearth rails, where the round chamber is still 1.8 m high across the jig's width. */
   const FUR = { door: [465, 2270], in: [-1250, 6200], out: [2350, 6200], inCart: [-2600, 6200], outCart: [3800, 6200], aisle: 10400,
-    reach: 2000, doorIn: 3170, rest: 850, carry: 900, forkRest: 870, forkUp: 920, pitch: 150, base: 140, layer: 32, layers: 10 };
+    reach: 1700, doorIn: 2870, rest: 850, carry: 900, forkRest: 870, forkUp: 920, pitch: 150, base: 140, layer: 32, layers: 10 };
   const furW = (F, l) => { const r = F.yaw * Math.PI / 180, c = Math.cos(r), s_ = Math.sin(r); return [F.at[0] + l[0] * c - l[1] * s_, F.at[1] + l[0] * s_ + l[1] * c]; };
   function boxes(g, list) { for (const [role, w, h, d, x, y, z] of list) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), L.mat(role)); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); } return g; }
   // two beams 1.4 m apart, top at 0.85 m, the jig's runners rest on them (a stand on legs, or the hearth rails in the chamber)

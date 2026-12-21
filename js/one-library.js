@@ -329,9 +329,9 @@
     for (let l = 0; l < lv; l++) for (let b = 0; b < bays; b++) for (const k of [-0.65, 0.65]) { const c = F.container.build({ variant: 'pallet', stack: 1 }); c.scale.setScalar(0.95); c.rotation.y = Math.PI / 2; c.position.set(-bays * w / 2 + (b + 0.5) * w + k, l * h + (l ? 0 : 0.05), 0); g.add(c); if ((l + b) % 2 === 0) bx(g, 'body', 1.0, 0.8, 0.9, -bays * w / 2 + (b + 0.5) * w + k, l * h + 0.2); }
     return g; }
   /* 지게차 AMR (user 2026-12-21, shaped after a 1.5 t fork AMR: teal chassis, white battery tower, mast with a 3D lidar on top,
-     forks 137 × 40 with 620 outer spread). The truck stays outside the furnace door and only the forks go in, so the forks are
-     the long extension, 2.35 m: a furnace load (a jig 2 m long) is set down deep inside the chamber. The forks are node
-     'forks', moved up and down by its y (0 = fork plates 0.1 m off the floor). */
+     forks 1070 × 137 × 40 with 620 outer spread, the maker's standard forks — user 2026-12-21). At a furnace the truck stays
+     outside and only the carriage and forks reach in through the door opening. The forks are node 'forks', moved up and down
+     by its y (0 = fork plates 0.1 m off the floor). */
   function forklift() { const g = new T.Group(), BW = 0.95, MX = 0.5;
     for (const [x, z] of [[-0.8, -0.36], [-0.8, 0.36], [0.25, -0.36], [0.25, 0.36]]) { cy(g, 'rubber', 0.13, 0.12, x, 0.13, z, 'z'); cy(g, 'steel', 0.06, 0.125, x, 0.13, z, 'z'); }
     rbox(g, 'dark', 1.38, 0.04, BW - 0.04, 0.08, 0.05, -0.29);
@@ -349,7 +349,7 @@
     bx(g, 'dark', 0.18, 0.04, 0.18, MX, 2.35); cy(g, 'lens', 0.055, 0.09, MX, 2.39); cy(g, 'dark', 0.06, 0.02, MX, 2.48);   // 3D lidar
     const fk = new T.Group(); fk.name = 'forks'; g.add(fk);
     bx(fk, 'dark', 0.05, 0.75, 0.78, MX + 0.12, 0.1); for (const y of [0.2, 0.55, 0.82]) bx(fk, 'dark', 0.07, 0.04, 0.8, MX + 0.15, y);
-    for (const s of [-1, 1]) { const z = s * 0.2415; bx(fk, 'steel', 2.35, 0.04, 0.137, 1.825, 0.1, z); bx(fk, 'steel', 0.04, 0.6, 0.137, 0.67, 0.1, z); bx(fk, 'lens', 0.02, 0.012, 0.05, 2.99, 0.114, z); }
+    for (const s of [-1, 1]) { const z = s * 0.2415; bx(fk, 'steel', 1.07, 0.04, 0.137, 1.225, 0.1, z); bx(fk, 'steel', 0.04, 0.6, 0.137, 0.67, 0.1, z); bx(fk, 'lens', 0.02, 0.012, 0.05, 1.75, 0.114, z); }
     return g; }
   function amr(v) { if (v !== 'agv' && v !== 'rgv') return liftAmr(); const g = new T.Group(); if (v === 'rgv') { bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, -0.35); bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, 0.35); }
     bx(g, 'light', 1.0, 0.3, 0.7, 0, 0.04); bx(g, 'glowA', 1.0, 0.03, 0.01, 0, 0.18, 0.355); bx(g, 'dark', 0.12, 0.08, 0.2, 0.5, 0.15); if (v === 'agv') bx(g, 'body', 0.8, 0.05, 0.6, 0, 0.34); else cy(g, 'body', 0.3, 0.05, 0, 0.34, 0); return g; }
