@@ -21,7 +21,7 @@
     rubber: { color: '#151517', metalness: 0, roughness: 0.9 },
     glass: { color: '#a9bcc4', metalness: 0, roughness: 0.15, transparent: true, opacity: 0.22, depthWrite: false },
     mark: { color: '#c9a24a', metalness: 0, roughness: 0.9 },
-    walkg: { color: '#0f5530', metalness: 0, roughness: 0.95 },
+    walkg: { color: '#052e17', metalness: 0, roughness: 0.95 },
     markw: { color: '#d8d3c6', metalness: 0, roughness: 0.9 },
     work: { color: '#c8b48a', metalness: 0.2, roughness: 0.5 },
     wood: { color: '#a8865a', metalness: 0, roughness: 0.85 },
@@ -291,9 +291,9 @@
     storage: (kind, p) => { if (kind === 'floor') { const g = new T.Group(), w = mm(p.w || 4000), d = mm(p.d || 3000); frameRect(g, 'mark', w, d, 0.08); for (let i = 0; i < Math.floor(w / 1.4); i++) { const c = F.container.build({ variant: 'pallet', stack: 1 }); c.position.set(-w / 2 + 0.8 + i * 1.4, 0, 0); g.add(c); } return g; } return rack(p); },
     mover: (kind, p) => kind === 'worker' ? (() => { const g = new T.Group(); person(g); return g; })() : kind === 'forklift' ? forklift() : amr(p.variant),
     marking: (kind, p) => { const g = new T.Group(), L = mm(p.length || 8000), W = mm(p.width || 3000);
-      /* 보행로 (style 'walk'): people walk both ways, so no direction arrows; a plain green painted floor (user 2026-12-21: no
-         pedestrian marks, no edge lines) */
-      if (kind === 'aisle' && p.style === 'walk') flatRect(g, 'walkg', L, W, 0.003);
+      /* 보행로 (style 'walk'): people walk both ways, so no direction arrows; a deep green painted floor like a plant's floor
+         paint, with yellow edge lines (user 2026-12-21: no pedestrian marks) */
+      if (kind === 'aisle' && p.style === 'walk') { flatRect(g, 'walkg', L, W, 0.003); flatRect(g, 'mark', L, 0.1, 0.005, 0, -W / 2 + 0.05); flatRect(g, 'mark', L, 0.1, 0.005, 0, W / 2 - 0.05); }
       else if (kind === 'aisle') { flatRect(g, 'mark', L, 0.1, 0.004, 0, -W / 2); flatRect(g, 'mark', L, 0.1, 0.004, 0, W / 2); for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 3) { const a = new T.Mesh(new T.ConeGeometry(0.2, 0.5, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), mat('markw')); a.scale.y = 0.02; a.position.set(x, 0.004, 0); g.add(a); } }
       else { frameRect(g, kind === 'safety' ? 'accent' : p.line === 'yellow' ? 'mark' : 'markw', L, W, p.line === 'yellow' ? 0.15 : 0.1, 0.004);
         /* 바닥 글씨 (labelStyle 'floor', user 2026-12-20: too many name tags): the area's name painted on the floor inside its

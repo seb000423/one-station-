@@ -245,6 +245,9 @@
     // where the carts are set down by the next machine: its own spots (params.cartDrop, e.g. the 투입 zones; two a flow, in the order the flows come in)
     const tp = fdoc.machines.find(m => m.id === k.to.id)?.params || {}, cd = Array.isArray(tp.cartDrop) ? tp.cartDrop : null;
     k.cap = cap; k.spots = { P: k.pick.slice(), D: cd?.[2 * n] ? cd[2 * n].slice(0, 2) : by(OFF[0]), D2: cd?.[2 * n + 1] ? cd[2 * n + 1].slice(0, 2) : by(OFF[1]) };
+    // params.cartDropPer: spots a flow gets (default 2), e.g. one flow onto 투입 1–3 of three furnaces in use
+    const per = Math.max(2, +tp.cartDropPer || 2); k.dst = ['D', 'D2'];
+    if (cd && per > 2) { k.dst = []; for (let j = 0; j < per; j++) { const q = cd[per * n + j]; if (!q) break; const nm = j ? 'D' + (j + 1) : 'D'; k.spots[nm] = q.slice(0, 2); k.dst.push(nm); } }
     // two carts at the source (params.cartAt2): one fills while the other waits, the AMR takes whichever is full
     if (Array.isArray(ca2)) k.spots.P2 = [ca2[0], ca2[1]];
     // a cart spot for each 배출 / 출하 zone of the source (params.cartSpots): a cart on each, filled by the part that finishes nearest
@@ -263,20 +266,20 @@
     if (pt && pt.link === k && pc && pc.parts.length < k.cap && !k.loading) { k.from.outQ = null; k.loading = true; const n = pc.parts.length; pc.parts.push(pt);
       animate(pt, [pt.p, [pt.p[0], pt.p[1], Math.max(pt.p[2], slotPos(pc, n)[2]) + 200], slotPos(pc, n)], 2, () => { k.loading = false; }); }
     // the next machine takes its parts off a cart set down by its inlet
-    for (const s of ['D', 'D2']) { const dc = at(s); if (dc && dc.parts.length && !k.unloading && free(k.to)) { const q = dc.parts.pop(); k.unloading = true; k.to.inRes = true;
+    for (const s of k.dst) { const dc = at(s); if (dc && dc.parts.length && !k.unloading && free(k.to)) { const q = dc.parts.pop(); k.unloading = true; k.to.inRes = true;
       // a machine with lanes (params.lanes: a way in → through → out per unit, e.g. per cell or per furnace): the part takes the lane that starts at its cart
       const ln = k.to.lanes && k.to.lanes.slice().sort((a, b) => Math.hypot(a[0][0] - dc.at[0], a[0][1] - dc.at[1]) - Math.hypot(b[0][0] - dc.at[0], b[0][1] - dc.at[1]))[0];
       q.lane = ln || null; const to = ln ? ln[0] : k.to.P.inlet;
       animate(q, [q.p, [q.p[0], q.p[1], Math.max(q.p[2], to[2]) + 200], to], 2, () => { k.to.inRes = false; k.to.inQ = q; k.unloading = false; }); break; } }
-    if (c.state === 'wait') { const full = SRC.map(at).find(x => x && x.parts.length >= k.cap), dest = !at('D') ? 'D' : !at('D2') ? 'D2' : null;
-      const empty = k.home && ['D', 'D2'].map(at).find(x => x && !x.parts.length), back = empty && SRC.find(s => !at(s));
+    if (c.state === 'wait') { const full = SRC.map(at).find(x => x && x.parts.length >= k.cap), dest = k.dst.find(s => !at(s)) || null;
+      const empty = k.home && k.dst.map(at).find(x => x && !x.parts.length), back = empty && SRC.find(s => !at(s));
       if (full && !k.loading && dest) { c.job = { cart: full, dest }; c.state = 'fetch'; }
       else if (empty && back) { c.job = { cart: empty, dest: back }; c.state = 'fetch'; } // an emptied cart back to the source, from the station
       else if (k.home && Math.hypot(c.p[0] - k.home[0], c.p[1] - k.home[1]) > 50) travel(c, k.home, dt); }
     else if (c.state === 'fetch') { if (travel(c, c.job.cart.at, dt)) { c.cart = c.job.cart; c.cart.spot = null; c.cart.z = 60; placeCart(c.cart); c.state = 'carry'; } }
     else if (c.state === 'carry') { const done = travel(c, k.spots[c.job.dest], dt); c.cart.at = c.p.slice(); placeCart(c.cart);
       if (done) { c.cart.at = k.spots[c.job.dest].slice(); c.cart.z = 0; c.cart.spot = c.job.dest; placeCart(c.cart); c.cart = null; c.state = SRC.includes(c.job.dest) ? 'wait' : 'collect'; } }
-    else if (c.state === 'collect') { const e = ['D', 'D2'].map(at).find(x => x && !x.parts.length), back = SRC.find(s => !at(s)); if (e && back) { c.job = { cart: e, dest: back }; c.state = 'fetch'; }
+    else if (c.state === 'collect') { const e = k.dst.map(at).find(x => x && !x.parts.length), back = SRC.find(s => !at(s)); if (e && back) { c.job = { cart: e, dest: back }; c.state = 'fetch'; }
       else if (k.home && !e) c.state = 'wait'; } }
   /* AMR 경로 network (Factory Builder nav.paths, kind amr): every route point is a node (points within 300 mm are one node,
      so routes drawn through a shared point join), every segment an edge (one-way routes only in drawing order). An AMR

@@ -61,17 +61,13 @@
   function cellArea(doc, p = {}) { const [W, D] = doc ? doc.meta.bbox : [2000, 2000];
     return { w: +p.area_w || W + 400, d: +p.area_d || D + 400, x: +p.area_x || 0, y: +p.area_y || 0 }; }
   // a cell split into its objects (params.exploded): the objects are factory blocks of their own; the cell keeps its card,
-  // ports and flows and shows its area on the floor, with chevrons along the way parts go through it
+  // ports and flows and shows its area on the floor
   function cellOutline({ id, v }, p = {}) {
     const m = opt.lib()[id], doc = m && (m.versions[v] || m.versions[Object.keys(m.versions).pop()]), g = new T.Group(), A = cellArea(doc, p);
     const w = A.w / 1000, d = A.d / 1000, pl = new T.Mesh(new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.05, depthWrite: false }));
     pl.position.set(A.x / 1000, 0.004, -A.y / 1000); g.add(pl);
     const e = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(w, 0.001, d)), new T.LineBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.6 })); e.position.set(A.x / 1000, 0.005, -A.y / 1000); g.add(e);
-    // flow chevrons (›) inlet → outlet every 1.5 m
-    if (doc) { const path = machinePath(doc, p), chev = new T.Shape(); chev.moveTo(-0.2, -0.3); chev.lineTo(0.1, 0); chev.lineTo(-0.2, 0.3); chev.lineTo(-0.06, 0.3); chev.lineTo(0.24, 0); chev.lineTo(-0.06, -0.3);
-      const cg = new T.ShapeGeometry(chev).rotateX(-Math.PI / 2), cm = new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.85, depthWrite: false });
-      for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i], L2 = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]), n = Math.max(1, Math.floor(L2 / 1200));
-        for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, c = new T.Mesh(cg, cm); c.position.set((a[0] + (b[0] - a[0]) * t) / 1000, 0.006, -(a[1] + (b[1] - a[1]) * t) / 1000); c.rotation.y = yaw; c.raycast = () => {}; c.userData.noTwin = true; g.add(c); } } }
+    // no chevrons along the way through it (user 2026-12-21: the flows already show the direction)
     g.userData.cell = true; return g;
   }
   function buildLocalMachine({ id, v }) {
