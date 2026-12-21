@@ -7,10 +7,13 @@
   /* 자동 페이스트 도포: four cells in one row (user 2026-12-21), not the two rows of two the robot simulator exported (the
      generated js/plant-data-autopaste.js keeps that). Each cell (base, its two robots, its 양팔 AMR) moves as one, 7.5 m apart
      along X, the bases toward −Y (the front walkway); the +Y side is left for its 투입 · 배출 cart spots (예시 공정 B). */
+  const PASTE_CT = 90; // 자동 도포 target cycle a cell (s)
   const PASTE_ROW = { x: [-11250, -3750, 3750, 11250], y: -1550, size: [29000, 4300, 2500] };
   if (D.autopaste && !D.autopaste.row) { const base = new Map(D.autopaste.parts.filter(p => /^P_cell_base/.test(p[0])).map(p => [p[0].replace('P_cell_base', ''), p[4]]));
     [...base.keys()].sort().forEach((sfx, i) => { const b = base.get(sfx), dx = PASTE_ROW.x[i] - b[0], dy = PASTE_ROW.y - b[1];
       for (const p of D.autopaste.parts) if (p[0].replace(/^P_(cell_base|robot_hold|robot_disp|amr)/, '') === sfx) p[4] = [p[4][0] + dx, p[4][1] + dy, p[4][2]]; });
+    /* 목표 사이클 90 s a cell (user 2026-12-21): the recorded arm motion (146 s) is played faster to fit 90 s */
+    for (const p of D.autopaste.parts) if (p[6] && p[6].track) p[6] = Object.assign({}, p[6], { cycle: PASTE_CT });
     D.autopaste.size = PASTE_ROW.size.slice(); D.autopaste.row = true; }
   // the work piece (작업 대상): one product taken out of the inspection cell's finished-goods tray (tools/plant-assets, 21 on a tray),
   // its own GLB so it can be set on trays and jigs one by one, picked by robots and carried by conveyors
@@ -90,8 +93,8 @@
     { id: 'plant-brazing', src: 'brazing', name: '3. 브레이징 투입 (진공로)', cycle: 5400, ok: 0.99, ops: 1 },
     { id: 'plant-inspection', src: 'inspection', name: '4. 감마 검사', cycle: 40, ok: 0.98, ops: 1 },
     // 자동 도포 (tools/plant-assets/cell2glb.py): four cells in one station (two rows of two), each a 도포 로봇 and a 파지 로봇 in a glass
-    // enclosure; no operator. cycle = one cell's recorded cycle (146 s a part) / 4 cells
-    { id: 'plant-autopaste', src: 'autopaste', name: '2. 자동 페이스트 도포', cycle: 37, ok: 0.99, ops: 0 },
+    // enclosure; no operator. cycle = one cell's target cycle (90 s a part, user 2026-12-21; recorded 146 s) / 4 cells
+    { id: 'plant-autopaste', src: 'autopaste', name: '2. 자동 페이스트 도포', cycle: 23, ok: 0.99, ops: 0 },
   ];
   const CODE = { robot: 'RB', rotary: 'RT', mech: 'P', static: 'P' };
   let built = null;
@@ -228,9 +231,9 @@
     zone(PASTE.name, 100500, 26000, 132000, 33300, 'back'); station(PASTE.id, opt.autoPaste ? 116250 : 116000, opt.autoPaste ? PY : 29300, 0, 2, PASTE.name, pasteAt);
     if (opt.autoPaste) PC.forEach((x, i) => { for (const id of [zone(`도포 투입 ${i + 1}`, x - 2900, SPOT_Y - 850, x - 300, SPOT_Y + 850, 'back'), zone(`도포 배출 ${i + 1}`, x + 300, SPOT_Y - 850, x + 2900, SPOT_Y + 850, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
     /* 공정 조건 (user 2026-12-20, the figures the simulation compares with): 조립 20 s a part; 수동 도포 30 s a part a person, two people
-       at once (the number of people is an assumption); 자동 도포 146 s a cell (the recorded cycle), four cells; 검사 30 s a part.
+       at once (the number of people is an assumption); 자동 도포 90 s a cell (the target, user 2026-12-21; recorded 146 s), four cells; 검사 30 s a part.
        cycle_time stays the time a part for the 3D run, which moves single parts. */
-    X('set_card', { id: ST[PASTE.id], card: opt.autoPaste ? { cycle_time: 146, mode: 'piece', parallel: 4 } : { cycle_time: 30, mode: 'manual', parallel: 2 } });
+    X('set_card', { id: ST[PASTE.id], card: opt.autoPaste ? { cycle_time: PASTE_CT, mode: 'piece', parallel: 4 } : { cycle_time: 30, mode: 'manual', parallel: 2 } });
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('set_card', { id: m.id, card: { cycle_time: 20 } });
     X('set_card', { id: ST['plant-inspection'], card: { cycle_time: 30 } });
     // no separate cart waiting area (user 2026-12-19): the carts wait at the end of each 감마 조립 line, two a line
@@ -238,9 +241,9 @@
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
     // (장입 수량 320 = 10 carts × 32, from the user's process figures)
     X('set_card', { id: ST['plant-brazing'], card: { cycle_time: Math.round(5400 / 320) } });
-    // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, two furnaces in use (the user's process figures; the
+    // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, three furnaces in use (user 2026-12-21: 3 × 3 × 320 = 2,880 a day covers the 2,800 target; the
     // station shows four, the number in use is a value to change)
-    X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 2 } });
+    X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 3 } });
     const FX = []; // the furnaces' x (left → right)
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
@@ -250,12 +253,13 @@
         const fx = b.transform.position[0]; FX.push(fx);
         // their names are painted on the floor (바닥 글씨, user 2026-12-20): eight more tags in front of the furnaces were too many
         for (const id of [zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'), zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
-    /* 진공로 투입 · 출하 (user 2026-12-21): the lift AMR sets the carts from 2 down on 투입 1 · 2 (the two furnaces in use) and takes
-       the brazed parts' carts from 출하 1 · 2 to 4; the 지게차 AMR carries the parts from 투입 N into furnace N and out onto 출하 N
+    /* 진공로 투입 · 출하 (user 2026-12-21): the lift AMR sets the carts from 2 down on 투입 1 · 2 · 4 (the three furnaces in use) and takes
+       the brazed parts' carts from 출하 1 · 2 · 4 to 4; the 지게차 AMR carries the parts from 투입 N into furnace N and out onto 출하 N
        (params.lanes with fork, read by the simulation) */
-    const BY = 16750, inUse = FX.slice(0, 2);
+    const BY = 16750, inUse = [FX[0], FX[1], FX[3]]; // 1 · 2 · 4 (3 is left out: a forklift backing out of it would meet the units behind, as in the furnace-door work)
     X('set_param', { id: ST['plant-brazing'], key: 'cartDrop', value: inUse.map(x => [x - 1600, BY]) });
     X('set_param', { id: ST['plant-brazing'], key: 'cartSpots', value: inUse.map(x => [x + 1600, BY]) });
+    X('set_param', { id: ST['plant-brazing'], key: 'cartDropPer', value: inUse.length });
     X('set_param', { id: ST['plant-brazing'], key: 'lanes', value: inUse.map(x => ({ fork: true, pts: [[x - 1600, BY, 1900], [x - 1600, 14800, 900], [x, 12000, 900], [x + 1600, 14800, 900], [x + 1600, BY, 1900]] })) });
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces,
     // waiting left of 투입 1 facing the furnaces
