@@ -26,7 +26,9 @@
       (carries a work to its front end), P27 / P23 inspection and P24 laser marking (timed jobs started by the switch),
       jigs P19–P22 (클램프 · 작업 끝 signals for the weld robots) */
   const PART_RUN = { assembly: { P_Moho_dis_Solo: { proc: 'dispense', cycle: 5, stage: 1 }, P_Rail_blk: { convey: { speed: 300, dir: 1 } }, P_t04_FCT01: { proc: 'check', cycle: 5 }, P_EX: { proc: 'check', cycle: 5, stage: 5 },
-    P_Object192: { proc: 'mark', cycle: 6, stage: 6 }, P_OTC_fd_v8: { toolPitch: 25 }, P_OTC_fd_v8_2: { toolPitch: 25 }, P_JIG01: { jig: true, stageAt: { on: 'FIN', stage: 4 } }, P_JIG01_2: { jig: true, stageAt: { on: 'FIN', stage: 3 } }, P_JIG02: { jig: true, stageAt: { on: 'FIN', stage: 4 } }, P_JIG02_2: { jig: true, stageAt: { on: 'FIN', stage: 3 } } } };
+    P_Object192: { proc: 'mark', cycle: 6, stage: 6 }, P_OTC_fd_v8: { toolPitch: 25 }, P_OTC_fd_v8_2: { toolPitch: 25 }, P_JIG01: { jig: true, stageAt: { on: 'FIN', stage: 4 } }, P_JIG01_2: { jig: true, stageAt: { on: 'FIN', stage: 3 } }, P_JIG02: { jig: true, stageAt: { on: 'FIN', stage: 4 } }, P_JIG02_2: { jig: true, stageAt: { on: 'FIN', stage: 3 } } },
+    // the vacuum furnaces' doors (user 2026-12-21: open the door first, the 지게차 loads through it later): a door on a hinge, 95° open
+    brazing: { P_furnace_1: { door: 95 }, P_furnace_2: { door: 95 }, P_furnace_3: { door: 95 }, P_furnace_4: { door: 95 } } };
   /* The 조립 셀 process as the user described it (2026-11-04), on the cell as built (points = targets in mm, cell frame; the
      run solves the robot joints):
      RB3 takes a product from the P34 tray rows → P25 dispenser rest under the needle → 도포 → re-grips → P26 rail, which
@@ -99,13 +101,13 @@
   const CODE = { robot: 'RB', rotary: 'RT', mech: 'P', static: 'P' };
   let built = null;
   function machineDoc(S, st) {
-    const d = D[st.src], n = {}, nodes = [], io = [];
+    const d = D[st.src], n = {}, nodes = [], io = [], joints = [];
     d.parts.filter(p => !SKIP.has(p[0])).concat(products(st.src)).forEach(([node, label, kind, size, pos, src, extra], i) => {
       const k = kind === 'robot' || kind === 'rotary' ? kind : 'static', code = CODE[k], tag = code + (n[code] = (n[code] || 0) + 1);
       const params = { tag, src: src || st.src, node, kind: k, cls: window.OneTwin.core.classify(label, k, pos[2]).cls, w0: size[0], d0: size[1], h0: size[2], w: size[0], d: size[1], h: size[2], ...(k === 'static' ? {} : { cycle: k === 'robot' ? 6 : 4 }), ...(PART_RUN[st.src]?.[node] || {}), ...(extra || {}) };
       const nest = NEST[st.src]?.[node]; if (nest) params.nest = nest.map((v, k) => Math.round(v - pos[k])); // the product's seat, from the part
       nodes.push({ id: `${st.src}-${String(i + 1).padStart(3, '0')}`, type: 'block', blockType: 'model-part', name: label, params, transform: { position: pos, rotation: [0, 0, 0] }, parent: null });
-      io.push(...L.BLOCKS['model-part'].io(tag, params));
+      io.push(...L.BLOCKS['model-part'].io(tag, params)); joints.push(...L.BLOCKS['model-part'].joints(tag, params).map(j => ({ ...j, node: nodes[nodes.length - 1].id })));
     });
     // 결합 (설계 구조 규칙 R3): what sits on or hangs on a part is joined to it, so it moves and rises with it
     const C = window.OneTwin.core, mounts = C.findMounts(nodes.map(x => ({ id: x.id, name: x.name, kind: x.params.kind, cls: x.params.cls, size: [x.params.w, x.params.d, x.params.h], pos: x.transform.position })));
@@ -116,7 +118,7 @@
       nodes.push({ id: 'assembly-pallet', type: 'block', blockType: 'wood-pallet', name: '적재 파렛트', params: { tag: 'WP1', w: 1200, d: 1000, h: 144 }, transform: { position: [-5600, -1100, 0], rotation: [0, 0, 0] }, parent: null });
       run = assemblyRun({ wk1: 'assembly-wk1', wk2: 'assembly-wk2', rb1: byNode('P_OTC_fd_v8'), rb2: byNode('P_OTC_fd_v8_2'), rb3: byNode('P_Fanuc_M_20IA') }); }
     return S.Machine.parse({ schema: S.MACHINE_SCHEMA, meta: { id: st.id, name: st.name, bbox: d.size, cellFixed: false, fidelity: 'L2', version: 1 },
-      card: { cycle_time: st.cycle, ok_rate: st.ok, operators: st.ops, footprint: [d.size[0], d.size[1]] }, nodes, io, ...(run ? { programs: run.programs, sequence: { steps: run.steps } } : {}) });
+      card: { cycle_time: st.cycle, ok_rate: st.ok, operators: st.ops, footprint: [d.size[0], d.size[1]], ...(st.src === 'brazing' ? { mode: 'batch', batch_size: 320, batch_time: 8 * 3600 } : {}) }, /* the furnace's time a charge lives on the machine, so Machine Builder sets it */ nodes, io, joints, ...(run ? { programs: run.programs, sequence: { steps: run.steps } } : {}) });
   }
   function builtins() {
     if (built) return built; const S = window.OneTwin.schema; built = {};
@@ -243,7 +245,7 @@
     X('set_card', { id: ST['plant-brazing'], card: { cycle_time: Math.round(5400 / 320) } });
     // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, two furnaces in use (the user's process figures; the
     // station shows four, the number in use is a value to change)
-    X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 2 } });
+    X('set_card', { id: ST['plant-brazing'], card: { parallel: 3 } }); // three in use (user 2026-12-21: two make 1,920 a day, short of 2,800)
     const FX = []; // the furnaces' x (left → right)
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])
@@ -253,13 +255,17 @@
         const fx = b.transform.position[0]; FX.push(fx);
         // their names are painted on the floor (바닥 글씨, user 2026-12-20): eight more tags in front of the furnaces were too many
         for (const id of [zone(`투입 ${i + 1}`, fx - 2900, 15900, fx - 300, 17600, 'back'), zone(`출하 ${i + 1}`, fx + 300, 15900, fx + 2900, 17600, 'back')]) X('set_param', { id, key: 'labelStyle', value: 'floor' }); });
-    /* 진공로 투입 · 출하 (user 2026-12-21): the lift AMR sets the carts from 2 down on 투입 1 · 2 (the two furnaces in use) and takes
-       the brazed parts' carts from 출하 1 · 2 to 4; the 지게차 AMR carries the parts from 투입 N into furnace N and out onto 출하 N
-       (params.lanes with fork, read by the simulation) */
-    const BY = 16750, inUse = FX.slice(0, 2);
-    X('set_param', { id: ST['plant-brazing'], key: 'cartDrop', value: inUse.map(x => [x - 1600, BY]) });
-    X('set_param', { id: ST['plant-brazing'], key: 'cartSpots', value: inUse.map(x => [x + 1600, BY]) });
-    X('set_param', { id: ST['plant-brazing'], key: 'lanes', value: inUse.map(x => ({ fork: true, pts: [[x - 1600, BY, 1900], [x - 1600, 14800, 900], [x, 12000, 900], [x + 1600, 14800, 900], [x + 1600, BY, 1900]] })) });
+    /* 진공로 투입 · 출하 (user 2026-12-21): on 투입 N a jig on its stand (inner side) and the cart beside it (outer side): the parts
+       are stacked onto the jig, 32 × 10 layers = 320; the 지게차 AMR takes the full jig into furnace N through its door and later
+       out onto the jig on 출하 N, from where the parts go onto a cart just outside 출하 N (the forklift's way to the door keeps
+       the inner side of 출하 free). The lift AMR sets the carts from 2 down on 투입 1 · 2 · 4 (the three furnaces in use) and takes
+       the carts from 출하 1 · 2 · 4 to 4. The simulation lays the jigs out from the furnaces (js/sim-build.js, 진공로 투입). */
+    // which three (user 2026-12-21: three in use): 1, 2 and 4 — in front of 3 the 지게차 backing out with a 2 m jig would run into
+    // 브레이징 C1 behind it (구역 C starts at y 20.9 m there)
+    const FUR_USE = [0, 1, 3]; X('set_param', { id: ST['plant-brazing'], key: 'furnaces', value: FUR_USE });
+    const BY = 16750, inUse = FUR_USE.map(i => FX[i]), IN_CART = -2600, OUT_CART = 3800;
+    X('set_param', { id: ST['plant-brazing'], key: 'cartDrop', value: inUse.map(x => [x + IN_CART, BY]) });
+    X('set_param', { id: ST['plant-brazing'], key: 'cartSpots', value: inUse.map(x => [x + OUT_CART, BY]) });
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces,
     // waiting left of 투입 1 facing the furnaces
     X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [111000, 15500], yaw: -90, params: { variant: 'amr' } });
@@ -267,7 +273,7 @@
     route('AMR 본선 통로', [[24000, 36000], [85500, 36000], [95500, 36000], [101000, 36000], [132500, 36000]]); // y 36 m: behind the carts at the 감마 조립 ends
     route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 18200], [132500, 18200], [112500, 18200], [112500, 11000]]);
     // a spur from the aisle in front of the furnaces onto each 투입 · 출하 spot (the AMR drives under the cart there)
-    FX.forEach((x, i) => { route(`AMR 투입 ${i + 1}`, [[x - 1600, 18200], [x - 1600, BY]], true); route(`AMR 출하 ${i + 1}`, [[x + 1600, 18200], [x + 1600, BY]], true); });
+    FX.forEach((x, i) => { route(`AMR 투입 ${i + 1}`, [[x + IN_CART, 18200], [x + IN_CART, BY]], true); route(`AMR 출하 ${i + 1}`, [[x + OUT_CART, 18200], [x + OUT_CART, BY]], true); });
     if (opt.autoPaste) {
       // 1 → 2 and 1-2 → 2: from the main aisle down x 101 m into the lane behind the cells; 2 → 3: along the lane and down x 132.5 m
       route('AMR 오른쪽 세로 통로', [[132500, 36000], [132500, LANE_Y], [132500, 18200]]);
@@ -279,9 +285,10 @@
       route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [Math.round(116000 - PX), 29300]]); }
     /* AMR 스테이션 (user 2026-12-21): below the walkway in front of 2, off the aisle before the furnaces; the lift AMRs wait
        there between jobs, one slot each (params.amrSlots, read by the simulation) */
-    const AS = [112500, 115000, 117500, 120000].map(x => [x, 21500]);
+    const AS = [112500, 115000, 117500, 120000].map(x => [x, 22800]); // y 22.8 m: clear of the 지게차 AMR turning in front of 투입 1 · 출하 1
     const asz = zone('AMR 스테이션', 111000, 19500, 121500, 23500, 'back'); X('set_param', { id: asz, key: 'labelStyle', value: 'floor' }); X('set_param', { id: asz, key: 'amrSlots', value: AS });
-    route('AMR 스테이션', [[112500, 18200], ...AS], true);
+    // a lane along the station with a spur onto each slot, so an AMR leaving its slot passes no other AMR parked on theirs
+    route('AMR 스테이션', [[112500, 18200], [112500, 19800], [120000, 19800]], true); AS.forEach(([x, y], i) => route(`AMR 스테이션 ${i + 1}`, [[x, 19800], [x, y]], true));
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('connect_flow', { from: `${m.id}.outlet`, to: `${ST[PASTE.id]}.inlet`, via: 'amr' });
     for (const [a, b] of [[PASTE.id, 'plant-brazing'], ['plant-brazing', 'plant-inspection']]) X('connect_flow', { from: `${ST[a]}.outlet`, to: `${ST[b]}.inlet`, via: 'amr' });
     // front: the office and support rooms along the front wall, walled rooms open to the roof (a door each onto the aisle)
