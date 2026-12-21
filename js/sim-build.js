@@ -111,8 +111,8 @@
   // one step of a cell: its frame is the world while it steps (rays, IK and set-down work in the machine's own coordinates)
   const keepP = new T.Vector3(), keepQ = new T.Quaternion();
   function cellStep(c, dt) { const g = c.g; keepP.copy(g.position); keepQ.copy(g.quaternion); g.position.set(0, 0, 0); g.quaternion.identity(); g.updateMatrixWorld(true);
-    // params.playRate: the recorded program played faster (예시 공정 B: 1.5), in half-steps of the same length (0.5 rate steps)
-    const n = Math.max(1, Math.round(2 * (+c.it.item.params?.playRate || 1))); for (let k = 0; k < n; k++) c.eng.step(dt / 2);
+    // params.playRate: the recorded program played faster (예시 공정 B: 1.6), in more half-steps of the same length
+    c.acc = (c.acc || 0) + 2 * Math.max(1, +c.it.item.params?.playRate || 1); for (; c.acc >= 1; c.acc--) c.eng.step(dt / 2);
     g.position.copy(keepP); g.quaternion.copy(keepQ); g.updateMatrixWorld(true);
     // the round is over when the sequence waits on its last step with every program at rest: the next round starts with the works back on the trays
     const E = c.eng, steps = c.doc.sequence.steps, idle = !Object.values(E.ROB.run).some(r => r.on) && !Object.values(E.WK.run).some(w => w.on);
