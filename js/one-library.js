@@ -782,24 +782,38 @@
       c.traverse(m => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(paint) : paint(m.material); }); }
     const ph = g.getObjectByName('placeholder'); if (ph) g.remove(ph);
     const fk = fxKind(p.node); if (fk) setupFx(g, c, fk, p.node);
+    // a door hung on its hinge in the model (node `door`, door_1 … where the loader made the names unique; tools/plant-assets/split-door.mjs): turned about its own Y,
+    // extras.open = the opening angle (deg). k = 0 closed … 1 open
+    let dn = null; c.traverse(o => { if (!dn && /^door(_\d+)?$/.test(o.name)) dn = o; }); if (dn) { g.userData.door = { node: dn, open: +dn.userData.open || -90, k: 0 }; }
     g.add(fit); g.userData.rig = p.kind === 'robot' || p.kind === 'rotary' ? rigOf(c, p.kind, p.node) : null; if (g.userData.rig && p.toolPitch != null) g.userData.rig.pitch = +p.toolPitch; g.userData.kind = p.kind; g.userData.cycle = +p.cycle || 6;
     // params.track: a recorded cycle of this robot (ONE_PLANT_DATA[src].tracks[name]: J1…J6 in deg from the built pose, row by row), played in place of the stock swing
     g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.src]?.tracks?.[p.track] || null) : null; g.userData.phase = +p.phase || 0; // phase 0…1: where in the cycle this one starts
     for (const f of modelListeners) f(g);
   }
+  /* 문 (a vacuum furnace's door): doorSet puts it at k (0 closed … 1 open); doorStep swings it toward open / closed over
+     DOOR_TIME seconds, a frame at a time. g = the object (or anything above its model part). */
+  const DOOR_TIME = 5;
+  function doorHolder(g) { let h = null; g?.traverse?.(o => { if (!h && o.userData?.door) h = o; }); return h; }
+  function doorSet(g, k) { const h = doorHolder(g); if (!h) return false; const d = h.userData.door; d.k = Math.max(0, Math.min(1, k)); d.node.rotation.y = d.open * d.k * Math.PI / 180; return true; }
+  function doorStep(g, open, dt) { const h = doorHolder(g); if (!h) return null; const d = h.userData.door, t = open ? 1 : 0;
+    if (d.k !== t) doorSet(h, d.k + Math.sign(t - d.k) * Math.min(Math.abs(t - d.k), dt / DOOR_TIME)); return d.k; }
   bdef('model-part', { name: '모델 객체', cat: 'model', code: 'P', model: true,
     params: { src: '', node: '', kind: 'static', cls: '', w0: 1000, d0: 1000, h0: 1000, w: 1000, d: 1000, h: 1000, cycle: 6 },
     fields: p => [num('w', '가로', 'mm', 10, 1), num('d', '세로', 'mm', 10, 1), num('h', '높이', 'mm', 10, 1), ...(p.kind === 'robot' || p.kind === 'rotary' ? [num('cycle', p.kind === 'robot' ? '동작 시간 (속도)' : '인덱스 시간 (속도)', 's', 0.5, 0.5)] : [])],
     top: p => mm(p.h), heightKey: null,
     // a part that does a timed job (도포 · 검사 · 각인: params.proc) starts on _START like a process unit; a conveyor rail
     // (params.convey) reports a work at its end; a jig (params.jig) has 클램프 (loaded) and 작업 끝 signals
-    io: (P, p) => p.kind === 'robot' ? robotIo(P) : p.kind === 'rotary' || p.proc ? procIo(P) : p.convey ? [inn(`${P}_PRESENT`)] : p.jig ? [out(`${P}_CLAMP`), out(`${P}_FIN`)] : [],
+    // a part with a door (params.door = its opening angle, deg): one turning axis _DOOR, opened by _DOOR_OPEN (PLC output),
+    // _DOOR_IS_OPEN / _DOOR_IS_CLOSED report the end positions
+    joints: (P, p) => p.door ? [J(`${P}_DOOR`, 'rot', [0, 0, 1], 'onoff', 0, +p.door, +p.door / DOOR_TIME, +p.door)] : [],
+    io: (P, p) => p.door ? [out(`${P}_DOOR_OPEN`, 'bool', { kind: 'joint', target: `${P}_DOOR` }), inn(`${P}_DOOR_IS_OPEN`, 'bool', { kind: 'sensor', target: `${P}_DOOR:max` }), inn(`${P}_DOOR_IS_CLOSED`, 'bool', { kind: 'sensor', target: `${P}_DOOR:min` })]
+      : p.kind === 'robot' ? robotIo(P) : p.kind === 'rotary' || p.proc ? procIo(P) : p.convey ? [inn(`${P}_PRESENT`)] : p.jig ? [out(`${P}_CLAMP`), out(`${P}_FIN`)] : [],
     build: p => { const g = new T.Group(); g.name = 'model-part';
       const ph = bx(g, 'glass', Math.max(0.02, mm(p.w)), Math.max(0.02, mm(p.h)), Math.max(0.02, mm(p.d))); ph.name = 'placeholder'; ph.castShadow = false;
       if (!p.src || !p.node) return g;
       if (GLB_READY[p.src]) attachModel(g, p, GLB_READY[p.src]); else plantGlb(p.src).then(sc => attachModel(g, p, sc)).catch(() => {});
       return g; },
-    pose: (g, p, v) => { if (!g.userData.prog) poseModel(g, v.RUN || 0);
+    pose: (g, p, v) => { if (!g.userData.prog) poseModel(g, v.RUN || 0); if (p.door && v.DOOR !== undefined) doorSet(g, v.DOOR / +p.door);
       if (p.proc === 'dispense') { const k = Math.sin(Math.PI * Math.min(1, v.RUN || 0)); g.traverse(m => { if (!m.isMesh || !/mohno_dispenser$/.test(m.material?.name || '')) return; if (m.userData.y0 === undefined) m.userData.y0 = m.position.y; m.position.y = m.userData.y0 - 0.055 * Math.min(1, k * 1.6); }); } // the pump and needle come down onto the work, dwell, go back up
       if (g.userData.fx) setFx(g, { state: v.RUN ? 'busy' : 'ready', k: v.RUN || 0, hit: (v.RUN || 0) > 0.05 && (v.RUN || 0) < 0.3 }); } });
   // the same part placed on its own in Factory Builder (a factory block): a cell split into its objects
@@ -820,5 +834,5 @@
         return u < -0.02 || u > 1.02 ? null : { u: Math.max(0, Math.min(1, u)), off: r - p.r }; } }; }
   function buildBlock(id, p = {}) { const d = B[id]; if (!d) { const g = new T.Group(); bx(g, 'body', 0.2, 0.2, 0.2); return g; } return d.build(Object.assign({}, d.params, p)); }
 
-  window.OneLibrary = { plantGlb, importGlb, uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
+  window.OneLibrary = { plantGlb, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
 })();

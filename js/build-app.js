@@ -97,6 +97,7 @@
     const set = (o, on) => o.traverse(x => { x.visible = on; });
     for (const { obj } of objs.values()) { if (obj.userData.zoneLine) set(obj, !f || SHOW.zones); if (obj.userData.walkLine) set(obj, !f || SHOW.walks); if (obj.userData.routeLine) set(obj, !f || SHOW.routes); obj.traverse(o => { if (o.userData.cell) set(o, !f || SHOW.cells); }); }
     for (const [k, id] of [['zones', 'zoneChip'], ['walks', 'walkChip'], ['routes', 'routeChip'], ['cells', 'cellChip'], ['mtags', 'mtagChip'], ['otags', 'otagChip'], ['flows', 'flowChip']]) { const b = $(id); if (b) { b.hidden = !f; b.classList.toggle('on', SHOW[k]); } } }
+  const DOOR = new Map(); // 문 열기 · 닫기 in Factory Builder (stepDoors)
   function toggleLayer(k) { SHOW[k] = !SHOW[k]; LS.set('one.build.show', SHOW); applyLayers(); if (sel && !shown(objs.get(sel)?.obj)) select(null); }
   const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return !!o; };
   function syncScene() {
@@ -569,7 +570,8 @@
         if (split) { const A = SCN.cellArea(ldoc, x.params); html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">설비 영역 · 투입은 −X 변, 배출은 +X 변</span>`;
           for (const [k, lb, v] of [['area_w', '영역 가로', A.w], ['area_d', '영역 세로', A.d], ['area_x', '중심 이동 X', A.x], ['area_y', '중심 이동 Y', A.y]]) html += field(num(k, lb, 'mm', 100), v, 'p.' + k); }
         const cell = it.path === 'blocks' && blockCell(x) && doc.machines.find(m => m.id === blockCell(x));
-        if (cell) html += `<span class="k">설비</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : '고정 객체'}</span>`;
+        if (cell) html += `<span class="k">설비</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : x.params.door ? '문 여닫이' : '고정 객체'}</span>`;
+        if (it.path === 'blocks' && x.params?.door) html += `<span class="k">문</span><span class="v"><button class="btn" data-act="door">${DOOR.get(x.id) ? '문 닫기' : '문 열기'}</button></span>`;
         html += `</div>${cell && x.params.kind !== 'static' ? '' : ''}${split ? `<div class="acts"><button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : it.local ? `<div class="acts">${window.OnePlant?.splittable(ldoc) ? '<button class="btn" data-act="split">객체로 나누기</button>' : ''}<button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : ''}</div>${it.path === 'machines' || it.path === 'storage' ? flowSec(x.id) : ''}${it.path === 'building.slabs' ? '' : teleop(true)}`;
       } else html = `<div class="sec"><h2>공장</h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">배치 현황</span><span class="v">${factoryItems(doc).length}개 · 설비 ${doc.machines.length}대</span><span class="k">바닥 크기</span><span class="v">${((slabRect(doc).x1 - slabRect(doc).x0) / 1000).toFixed(1)} × ${((slabRect(doc).y1 - slabRect(doc).y0) / 1000).toFixed(1)} m</span></div>
         ${window.OnePlant ? `<div class="acts" style="margin-top:10px"><button class="btn" data-act="example">예시 공정 A 불러오기</button><button class="btn" data-act="exampleB">예시 공정 B 불러오기</button></div>` : ''}</div>`; // (the 기본 바닥 크기 section and the explanations were taken out, user 2026-12-20: only what is used stays)
@@ -863,7 +865,7 @@
   });
   $('props').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.act === 'slabDef') { const [w, d] = slabDef(), r = slabRect(ed().doc); exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w * 1000, r.y0], [r.x0 + w * 1000, r.y0 + d * 1000], [r.x0, r.y0 + d * 1000]] }); toast(`바닥을 ${w} × ${d} m로 바꿨습니다 · Ctrl+Z로 되돌립니다`); return; }
-    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'split') splitCell();
+    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'split') splitCell(); else if (D.act === 'door') { DOOR.set(sel, !DOOR.get(sel)); drawProps(); }
     else if (D.mv) nudge(D.mv, e.shiftKey); else if (D.rot) turnSel(+D.rot * TELE[tab].ang); else if (D.flip) { if (mode !== 'run' && !xray) reverseLine(flowIds()); } else if (D.z) raiseSel(+D.z * TELE.machine.step * (e.shiftKey ? 5 : 1));
     else if (D.preset) { TELE[tab].step = +D.preset; drawProps(); }
     else if (D.delflow) { exec('delete', { id: D.delflow }); toast('흐름을 지웠습니다 · 실행 취소로 되돌립니다'); } else if (D.pickflow) select(D.pickflow); });
@@ -883,7 +885,7 @@
     { RUN, resetRun, AUTO, cmp, valTxt, stepAuto, ROB, progOf, robObj, rigFor, robotNodes, zeros, robState, RAILV, railOf, setRail, solvePoint, ARC, arcAt, arcTex, setDeg, tcpOf, VJ, startProg, stopProg, fkStored, rcHit, checkHit, stepRobots, progStep, WK, WALK, REACH, workerNodes, wkState, fwdOf, wkHand, angTo, stepConveyRails, stepWorkers, wkStep, rcLand, stageUp, STAGE_NAMES, stageFx, seatAt, landZ, limOf, ikR, panelButtons, stepRun } = ENG; // the run engine (js/one-run.js)
   const fmtVal = (t, v) => t.type === 'bool' ? (v ? '켜짐' : '꺼짐') : (+v).toFixed(t.type === 'int' ? 0 : 1);
   // plain meaning of a signal from its suffix (PLC view: 명령 = PLC → 설비, 상태 = 설비 → PLC)
-  const MEAN = { CLAMP: '클램프 · 워크 실음', FIN: '작업 끝', PASS: '다음 작업자에게 넘김', PRESENT: '워크 있음', RUN: '운전', DIR: '역방향', SPEED: '속도 지정 (mm/s)', FAULT: '이상', UP: '올리기', IS_UP: '올라감', IS_DOWN: '내려감', ON: '감지됨 / 켜기', EXT: '전진', IS_EXT: '전진 끝', IS_RET: '후진 끝',
+  const MEAN = { DOOR_OPEN: '문 열기', DOOR_IS_OPEN: '문 열림', DOOR_IS_CLOSED: '문 닫힘', CLAMP: '클램프 · 워크 실음', FIN: '작업 끝', PASS: '다음 작업자에게 넘김', PRESENT: '워크 있음', RUN: '운전', DIR: '역방향', SPEED: '속도 지정 (mm/s)', FAULT: '이상', UP: '올리기', IS_UP: '올라감', IS_DOWN: '내려감', ON: '감지됨 / 켜기', EXT: '전진', IS_EXT: '전진 끝', IS_RET: '후진 끝',
     CLOSE: '잡기', IS_CLOSED: '잡음', IS_OPEN: '벌림', OK: '양품 / 정상', NG: '불량', START: '시작', BUSY: '작업 중', DONE: '완료', READY: '준비됨', TRIG: '촬영', SERVO_ON: '서보 켜기', POS: '위치 지정 (mm)',
     INPOS: '위치 도착', ALARM: '알람', INDEX: '회전 각도 지정 (°)', PROG: '프로그램 번호', START_PB: '시작 버튼', STOP_PB: '정지 버튼', ESTOP: '비상정지 버튼', RED: '빨간 램프', YEL: '노란 램프', GRN: '초록 램프', NEXT: '다음 트레이', EMPTY: '비었음' };
   const meaning = (t, P) => { const k = t.tag.slice(P.length + 1); return MEAN[k] || (k === 'ON' && t.dir === 'in' ? '감지됨' : k); };
@@ -1952,8 +1954,12 @@
   function animateSelected(now) { if (tab !== 'factory') { moving = new Set(); return; } const next = new Set();
     for (const id of selIds()) { const o = objs.get(id)?.obj; if (o && o.userData.rig) { next.add(o); const c = o.userData.cycle || 6; L.poseModel(o, (now / 1000 % c) / c); } }
     for (const o of moving) if (!next.has(o)) L.poseModel(o, 0); moving = next; }
+  /* 문 열기 · 닫기 (Factory Builder, user 2026-12-21): a furnace's door swings open or shut where it stands, so the way in can be
+     seen before the 지게차 loading is built. A look, not an edit: nothing is saved, the door is shut again when the factory opens
+     (DOOR: block id → open, declared at the top) */
+  function stepDoors(dt) { if (tab !== 'factory') return; for (const [id, on] of DOOR) { const o = objs.get(id)?.obj; if (!o) { DOOR.delete(id); continue; } L.doorStep(o, on, dt); } }
   function loop(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; stepDoors(dt);
     if (mode === 'run' && tab === 'machine') { stepAuto(dt); stepRun(dt); stepRobots(dt); stepWorkers(dt); placeTcpBall(); if ((RUN.frame = (RUN.frame || 0) + 1) % 6 === 0) { drawIo(); if (ROB.sel && !rigFor(ROB.sel)) drawPend(true); } }
     animateSelected(now); stage.render(); drawLabels(); drawPortLabels(); drawFlowLabels(); requestAnimationFrame(loop);
   }
