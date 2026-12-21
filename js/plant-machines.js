@@ -297,7 +297,7 @@
        · left, between 자재 보관 and 4 감마 검사 (x 16.5 m), up to the main aisle;
        · between the two 감마 조립 lines (x 90.75 m), where their work tables face each other;
        · from the lobby side (x 106 m) up to the front of 2 도포, then along its front (y 25 m). */
-    const walk = (name, a, b, width) => { const up = a[0] === b[0], id = X('add_marking', { kind: 'aisle', name, polyline: [a, b], params: { variant: 'aisle', style: 'walk', length: Math.hypot(b[0] - a[0], b[1] - a[1]), width, ...(up ? { pedTurn: -90 } : {}) } }); if (up) X('move', { id, yaw: 90 }); };
+    const walk = (name, a, b, width) => { const up = a[0] === b[0], id = X('add_marking', { kind: 'aisle', name, polyline: [a, b], params: { variant: 'aisle', style: 'walk', length: Math.hypot(b[0] - a[0], b[1] - a[1]), width } }); if (up) X('move', { id, yaw: 90 }); };
     const WY = WALK[2] + WALK[3] / 2; // the front walkway's far edge: the branches start there
     walk('보행로 (자재 · 검사 사이)', [16500, WY], [16500, 35000], 1500);
     walk('보행로 (감마 조립 라인 사이)', [90750, WY], [90750, 33300], 1200);
