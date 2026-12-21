@@ -459,6 +459,43 @@ export const machineCommands = {
       const i = m.io.findIndex(x => x.tag === a.tag); if (i >= 0) m.io[i] = a; else m.io.push(a);
     },
   }),
+  duplicate: def({
+    scope: 'machine', description: '노드 복사 (자식 노드 · 축 · 태그 · 로봇 프로그램 포함, offset mm 만큼 옮겨서). 블록 코드는 다음 번호 (P2 → P5). 반환: 새 노드 id',
+    args: z.object({ id: z.string(), offset: Vec3.default([500, 500, 0]) }),
+    run: (m: Machine, a, ctx) => {
+      needNode(m, a.id);
+      const take = [a.id];
+      for (let i = 0; i < take.length; i++) for (const n of m.nodes) if (n.parent === take[i]) take.push(n.id);
+      const used = new Set([...m.nodes.map(n => String(n.params.tag ?? '')), ...m.io.map(t => t.tag.split('_')[0]!)]);
+      const ids = new Map<string, string>(), codes = new Map<string, string>();
+      for (const id of take) {
+        ids.set(id, ctx.newId());
+        const code = m.nodes.find(n => n.id === id)!.params.tag;
+        if (typeof code === 'string' && code) { const head = code.replace(/\d+$/, ''); let i = 1; while (used.has(head + i)) i++; used.add(head + i); codes.set(code, head + i); }
+      }
+      const recode = (s: string) => { for (const [o, n] of codes) if (s === o || s.startsWith(o + '_')) return n + s.slice(o.length); return s; };
+      for (const id of take) {
+        const c = JSON.parse(JSON.stringify(m.nodes.find(n => n.id === id))) as Machine['nodes'][number];
+        c.id = ids.get(id)!; c.parent = id === a.id ? c.parent : ids.get(c.parent!)!;
+        if (typeof c.params.tag === 'string' && codes.has(c.params.tag)) c.params.tag = codes.get(c.params.tag);
+        if (id === a.id) c.transform.position = c.transform.position.map((v, k) => snap(v + a.offset[k]!, GRID_MACHINE_MM)) as never;
+        m.nodes.push(c);
+      }
+      const jids = new Map<string, string>();
+      for (const j of m.joints.filter(j => ids.has(j.node))) { let nid = recode(j.id); while (nid === j.id || m.joints.some(x => x.id === nid)) nid += '_2'; jids.set(j.id, nid); }
+      for (const [o, nid] of jids) m.joints.push({ ...JSON.parse(JSON.stringify(m.joints.find(j => j.id === o))), id: nid, node: ids.get(m.joints.find(j => j.id === o)!.node)! });
+      for (const t of [...m.io]) {
+        const own = [...codes.keys()].some(c => t.tag.startsWith(c + '_')) || (t.binding?.kind === 'joint' && jids.has(t.binding.target));
+        if (!own) continue;
+        const tag = recode(t.tag); if (tag === t.tag || m.io.some(x => x.tag === tag)) continue;
+        const c = JSON.parse(JSON.stringify(t)) as typeof t; c.tag = tag;
+        if (c.binding) c.binding.target = c.binding.kind === 'joint' ? (jids.get(c.binding.target) ?? c.binding.target) : recode(c.binding.target);
+        m.io.push(c);
+      }
+      for (const p of m.programs.filter(p => ids.has(p.node))) m.programs.push({ ...JSON.parse(JSON.stringify(p)), node: ids.get(p.node)! });
+      return ids.get(a.id)!;
+    },
+  }),
   delete: def({
     scope: 'machine', description: '노드 삭제 (자식 노드와 그 축, 그 블록 코드로 시작하는 태그도 함께. 동작 순서에서 지운 태그를 쓰던 조건·출력은 빠짐)',
     args: z.object({ id: z.string() }),
