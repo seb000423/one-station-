@@ -571,9 +571,9 @@
           for (const [k, lb, v] of [['area_w', '영역 가로', A.w], ['area_d', '영역 세로', A.d], ['area_x', '중심 이동 X', A.x], ['area_y', '중심 이동 Y', A.y]]) html += field(num(k, lb, 'mm', 100), v, 'p.' + k); }
         const cell = it.path === 'blocks' && blockCell(x) && doc.machines.find(m => m.id === blockCell(x));
         if (cell) html += `<span class="k">설비</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : x.params.door ? '문 여닫이' : '고정 객체'}</span>`;
-        if (it.path === 'blocks' && x.params?.door) html += `<span class="k">문</span><span class="v"><button class="btn" data-act="door">${DOOR.get(x.id) ? '문 닫기' : '문 열기'}</button></span>`;
+        if (it.path === 'blocks' && x.params?.door) html += doorRows([x.id]);
         if (it.path === 'machines') { const ds = doorsOf(x.id); // a furnace cell: open and close each door from the cell itself (user 2026-12-21)
-          if (ds.length) html += `<span class="k">문</span><span class="v" style="display:flex;flex-wrap:wrap;gap:4px">${ds.map((d, i) => `<button class="btn" data-act="door" data-id="${d}">${ds.length > 1 ? i + 1 + ' ' : ''}${DOOR.get(d) ? '닫기' : '열기'}</button>`).join('')}${ds.length > 1 ? `<button class="btn" data-act="doorAll">${ds.every(d => DOOR.get(d)) ? '모두 닫기' : '모두 열기'}</button>` : ''}</span>`; }
+          html += doorRows(ds, i => String(i + 1)); }
         html += `</div>${cell && x.params.kind !== 'static' ? '' : ''}${split ? `<div class="acts"><button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : it.local ? `<div class="acts">${window.OnePlant?.splittable(ldoc) ? '<button class="btn" data-act="split">객체로 나누기</button>' : ''}<button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : ''}</div>${it.path === 'machines' || it.path === 'storage' ? flowSec(x.id) : ''}${it.path === 'building.slabs' ? '' : teleop(true)}`;
       } else html = `<div class="sec"><h2>공장</h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">배치 현황</span><span class="v">${factoryItems(doc).length}개 · 설비 ${doc.machines.length}대</span><span class="k">바닥 크기</span><span class="v">${((slabRect(doc).x1 - slabRect(doc).x0) / 1000).toFixed(1)} × ${((slabRect(doc).y1 - slabRect(doc).y0) / 1000).toFixed(1)} m</span></div>
         ${window.OnePlant ? `<div class="acts" style="margin-top:10px"><button class="btn" data-act="example">예시 공정 A 불러오기</button><button class="btn" data-act="exampleB">예시 공정 B 불러오기</button></div>` : ''}</div>`; // (the 기본 바닥 크기 section and the explanations were taken out, user 2026-12-20: only what is used stays)
@@ -585,16 +585,18 @@
         for (const f of typeof d.fields === 'function' ? d.fields(Object.assign({}, d.params, n.params)) : d.fields) html += field(f, n.params[f.key] ?? d.params[f.key], 'p.' + f.key);
         const so = n.blockType === 'model-part' && tab === 'machine' && structOf(doc, n);
         if (so) html += `<span class="k">분류</span><select data-k="p.cls">${Object.keys(C.GROUP_LABEL).map(g => `<optgroup label="${esc(C.GROUP_LABEL[g])}">${C.CLASSES.filter(c => c.group === g).map(c => `<option value="${c.cls}"${(n.params.cls || '') === c.cls ? ' selected' : ''}>${esc(c.label)} · ${esc(C.ROLE_LABEL[c.role])}</option>`).join('')}</optgroup>`).join('')}<option value="part"${!n.params.cls || n.params.cls === 'part' ? ' selected' : ''}>기타 · 바닥에 섬</option></select><span class="k">구조</span><span class="v" style="font-family:var(--sans)">${esc(so.role)} · 자리 ${C.needsOf(n.params.cls || undefined).map(k => ({ floor: '바닥', top: '윗면', side: '옆면', inside: '안', front: '앞' })[k]).join('·')}</span><span class="k">받침</span><span class="v" style="font-family:var(--sans)">${esc(so.host)}</span><span class="k">받아 주는 면</span><span class="v" style="font-family:var(--sans)">${esc(so.carries)}${so.kids ? ` · 결합 ${so.kids}개` : ''}</span>`;
-        html += `<span class="k">위치 X·Y·Z</span><span class="unit"><input type="number" data-k="pos.0" value="${p[0]}" step="5"><input type="number" data-k="pos.1" value="${p[1]}" step="5"><input type="number" data-k="pos.2" value="${p[2]}" step="5"></span><span class="k">방향</span><span class="v">${n.transform.rotation[2]}°</span>${n.params.door ? `<span class="k">문</span><span class="v"><button class="btn" data-act="door">${DOOR.get(n.id) ? '문 닫기' : '문 열기'}</button></span>` : ''}</div>`;
+        html += `<span class="k">위치 X·Y·Z</span><span class="unit"><input type="number" data-k="pos.0" value="${p[0]}" step="5"><input type="number" data-k="pos.1" value="${p[1]}" step="5"><input type="number" data-k="pos.2" value="${p[2]}" step="5"></span><span class="k">방향</span><span class="v">${n.transform.rotation[2]}°</span>${n.params.door ? doorRows([n.id]) : ''}</div>`;
         if (joints.length) html += `<h2 style="margin-top:14px">축 <small>${joints.length}</small></h2><div class="taglist">${joints.map(j => `<span>${esc(j.id)} · ${j.type === 'rot' ? '회전' : '직선'} ${j.mode} · ${j.min}~${j.max} · ${j.vmax}${j.type === 'rot' ? '°/s' : ' mm/s'}</span>`).join('')}</div>`;
         if (tags.length) html += `<h2 style="margin-top:14px">태그 <small>${tags.length}</small></h2><div class="taglist">${tags.map(t => `<span>${esc(t.tag)} · ${t.dir === 'out' ? 'OUT' : 'IN'} · ${t.type.toUpperCase()}</span>`).join('')}</div>`;
         html += `</div>${teleop(true)}`;
       } else {
         const ct = doc.card;
         html = `<div class="sec"><h2>설비 <small>${doc.meta.fidelity}</small></h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">${doc.meta.cellFixed ? '작업 칸' : '외곽 (객체 기준)'}</span><span class="v">${(doc.meta.cellFixed ? doc.meta.bbox : contentSize() || doc.meta.bbox).join(' × ')} mm</span>
-          ${field(num('cycle_time', '사이클', 's', 0.5), ct.cycle_time ?? '', 'card.cycle_time')}${field(num('ok_rate', '양품률', '0~1', 0.01), ct.ok_rate ?? '', 'card.ok_rate')}${field(num('operators', '작업자', '명', 1), ct.operators, 'card.operators')}
+          ${field({ key: 'mode', label: '처리 방식', type: 'select', options: [['piece', '단품 (1개씩)'], ['manual', '수작업'], ['batch', '배치 (모아서 한꺼번에)']] }, ct.mode || 'piece', 'card.mode')}
+          ${ct.mode === 'batch' ? field(num('batch_h', '1회 가동 시간', '시간', 0.5, 0.1), ct.batch_time ? +(ct.batch_time / 3600).toFixed(2) : '', 'card.batch_h') + field(num('batch_size', '1회 수용량', '개', 1, 1), ct.batch_size ?? '', 'card.batch_size')
+            : field(num('cycle_time', '사이클', 's', 0.5), ct.cycle_time ?? '', 'card.cycle_time')}${field(num('ok_rate', '양품률', '0~1', 0.01), ct.ok_rate ?? '', 'card.ok_rate')}${field(num('operators', '작업자', '명', 1), ct.operators, 'card.operators')}
           <span class="k">투입</span>${portSelect('inlet')}<span class="k">배출</span>${portSelect('outlet')}
-          <span class="k">카드</span><span class="v">사이클 ${ct.cycle_time ?? '–'} s · 양품률 ${ct.ok_rate != null ? (ct.ok_rate * 100).toFixed(1) + '%' : '–'}</span>${(() => { const ds = doorsOf(null); return ds.length ? `<span class="k">문</span><span class="v" style="display:flex;flex-wrap:wrap;gap:4px">${ds.map(d => `<button class="btn" data-act="door" data-id="${d}">${esc(nodeCode(doc.nodes.find(n => n.id === d)))} ${DOOR.get(d) ? '닫기' : '열기'}</button>`).join('')}${ds.length > 1 ? `<button class="btn" data-act="doorAll">${ds.every(d => DOOR.get(d)) ? '모두 닫기' : '모두 열기'}</button>` : ''}</span>` : ''; })()}</div></div>`;
+          ${doorRows(doorsOf(null), (i, d) => nodeCode(doc.nodes.find(n => n.id === d)))}</div></div>`;
       }
     }
     box.innerHTML = html;
@@ -852,7 +854,10 @@
       if (!card) { toast('0보다 큰 값을 넣어 주세요', true); drawProps(); return; }
       if (card.mode === 'batch') { const c = SCN.condOf(factoryItems(doc).find(x => x.id === sel)); if (!c.batch_size) card.batch_size = 320; if (!c.batch_time) card.batch_time = 8 * 3600; } // a charge to start from
       exec('set_card', { id: sel, card }); return; }
-    if (k.startsWith('card.')) { const ck = k.slice(5); exec('set_card', { [ck]: ck === 'inlet' || ck === 'outlet' ? (raw || null) : v }); return; }
+    if (k.startsWith('card.')) { const ck = k.slice(5);
+      if (ck === 'mode') { const c = ED.machine.doc.card; exec('set_card', raw === 'batch' ? { mode: raw, batch_size: c.batch_size || 320, batch_time: c.batch_time || 8 * 3600 } : { mode: raw }); return; }
+      if (ck === 'batch_h' || ck === 'batch_size') { if (!(v > 0)) { toast('0보다 큰 값을 넣어 주세요', true); drawProps(); return; } exec('set_card', ck === 'batch_h' ? { batch_time: Math.round(v * 3600) } : { batch_size: Math.round(v) }); return; }
+      exec('set_card', { [ck]: ck === 'inlet' || ck === 'outlet' ? (raw || null) : v }); return; }
     if (k === 'slab.w' || k === 'slab.d') { const r = slabRect(doc), w = k === 'slab.w' ? v * 1000 : r.x1 - r.x0, d = k === 'slab.d' ? v * 1000 : r.y1 - r.y0; if (w > 0 && d > 0) exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w, r.y0], [r.x0 + w, r.y0 + d], [r.x0, r.y0 + d]] }); return; }
     if (k === 'name') { exec('rename', { id: sel, name: raw }); return; }
     if (k === 'mover.path') { try { ed().exec('assign_path', { id: sel, path: raw || null }); toast(raw ? 'AMR을 경로 출발점에 놓았습니다 · ▶ 시뮬레이션에서 여기서 출발해 이 경로를 다닙니다' : 'AMR 경로 지정을 풀었습니다 (자동)'); } catch (er) { toast(er.message || String(er), true); } return; }
@@ -867,7 +872,7 @@
   });
   $('props').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.act === 'slabDef') { const [w, d] = slabDef(), r = slabRect(ed().doc); exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w * 1000, r.y0], [r.x0 + w * 1000, r.y0 + d * 1000], [r.x0, r.y0 + d * 1000]] }); toast(`바닥을 ${w} × ${d} m로 바꿨습니다 · Ctrl+Z로 되돌립니다`); return; }
-    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'split') splitCell(); else if (D.act === 'door') { const id = D.id || sel; DOOR.set(id, !DOOR.get(id)); drawProps(); } else if (D.act === 'doorAll') { const ds = doorsOf(sel), on = !ds.every(d => DOOR.get(d)); for (const d of ds) DOOR.set(d, on); drawProps(); }
+    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'split') splitCell(); else if (D.act === 'door') { DOOR.set(D.id || sel, D.v === '1'); drawProps(); } else if (D.act === 'doorAll') { for (const d of doorsOf(tab === 'machine' ? null : sel)) DOOR.set(d, D.v === '1'); drawProps(); }
     else if (D.mv) nudge(D.mv, e.shiftKey); else if (D.rot) turnSel(+D.rot * TELE[tab].ang); else if (D.flip) { if (mode !== 'run' && !xray) reverseLine(flowIds()); } else if (D.z) raiseSel(+D.z * TELE.machine.step * (e.shiftKey ? 5 : 1));
     else if (D.preset) { TELE[tab].step = +D.preset; drawProps(); }
     else if (D.delflow) { exec('delete', { id: D.delflow }); toast('흐름을 지웠습니다 · 실행 취소로 되돌립니다'); } else if (D.pickflow) select(D.pickflow); });
@@ -1963,6 +1968,11 @@
      seen before the 지게차 loading is built. A look, not an edit: nothing is saved, the door is shut again when the factory opens
      (DOOR: block id → open, declared at the top) */
   // door ids of a cell: its split door objects left to right, or the cell itself when its model has a door
+  // 문 열림 · 닫힘 toggles (user 2026-12-21): one per door, plus 전체 when there are several
+  function doorRows(ds, name) { if (!ds.length) return ''; const seg = (act, id, open) => `<span class="v"><span class="dseg"><button data-act="${act}"${id ? ` data-id="${id}"` : ''} data-v="0" class="${open === false ? 'on' : ''}">닫힘</button><button data-act="${act}"${id ? ` data-id="${id}"` : ''} data-v="1" class="${open === true ? 'on open' : ''}">열림</button></span></span>`;
+    let h = ds.map((d, i) => `<span class="k">문${name && ds.length > 1 ? ' ' + esc(name(i, d)) : ''}</span>` + seg('door', d, !!DOOR.get(d))).join('');
+    if (ds.length > 1) { const all = ds.every(d => DOOR.get(d)), none = ds.every(d => !DOOR.get(d)); h += `<span class="k">문 전체</span>` + seg('doorAll', null, all ? true : none ? false : null); }
+    return h; }
   function doorsOf(id) { if (tab === 'machine') return ED.machine.doc.nodes.filter(n => n.params?.door && (!id || n.id === id)).sort((a, b) => a.transform.position[0] - b.transform.position[0]).map(n => n.id);
     const doc = ed().doc, bs = (doc.blocks || []).filter(b => b.params?.door && blockCell(b) === id).sort((a, b) => a.transform.position[0] - b.transform.position[0]).map(b => b.id);
     return bs.length ? bs : objs.get(id)?.obj && L.hasDoor?.(objs.get(id).obj) ? [id] : []; }

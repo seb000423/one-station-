@@ -115,7 +115,7 @@
       nodes.push({ id: 'assembly-pallet', type: 'block', blockType: 'wood-pallet', name: '적재 파렛트', params: { tag: 'WP1', w: 1200, d: 1000, h: 144 }, transform: { position: [-5600, -1100, 0], rotation: [0, 0, 0] }, parent: null });
       run = assemblyRun({ wk1: 'assembly-wk1', wk2: 'assembly-wk2', rb1: byNode('P_OTC_fd_v8'), rb2: byNode('P_OTC_fd_v8_2'), rb3: byNode('P_Fanuc_M_20IA') }); }
     return S.Machine.parse({ schema: S.MACHINE_SCHEMA, meta: { id: st.id, name: st.name, bbox: d.size, cellFixed: false, fidelity: 'L2', version: 1 },
-      card: { cycle_time: st.cycle, ok_rate: st.ok, operators: st.ops, footprint: [d.size[0], d.size[1]] }, nodes, io, joints, ...(run ? { programs: run.programs, sequence: { steps: run.steps } } : {}) });
+      card: { cycle_time: st.cycle, ok_rate: st.ok, operators: st.ops, footprint: [d.size[0], d.size[1]], ...(st.src === 'brazing' ? { mode: 'batch', batch_size: 320, batch_time: 8 * 3600 } : {}) }, /* the furnace's time a charge lives on the machine, so Machine Builder sets it */ nodes, io, joints, ...(run ? { programs: run.programs, sequence: { steps: run.steps } } : {}) });
   }
   function builtins() {
     if (built) return built; const S = window.OneTwin.schema; built = {};
@@ -242,7 +242,7 @@
     X('set_card', { id: ST['plant-brazing'], card: { cycle_time: Math.round(5400 / 320) } });
     // 공정 조건: a batch — 320 parts a charge (10 carts × 32), 8 h a charge, two furnaces in use (the user's process figures; the
     // station shows four, the number in use is a value to change)
-    X('set_card', { id: ST['plant-brazing'], card: { mode: 'batch', batch_size: 320, batch_time: 8 * 3600, parallel: 3 } }); // three in use (user 2026-12-21: two make 1,920 a day, short of 2,800)
+    X('set_card', { id: ST['plant-brazing'], card: { parallel: 3 } }); // three in use (user 2026-12-21: two make 1,920 a day, short of 2,800)
     const FX = []; // the furnaces' x (left → right)
     // the four vacuum furnaces inside 3 브레이징 투입 wear their own name tags too (left → right)
     e.doc.blocks.filter(b => b.parent === ST['plant-brazing'] && b.name === '진공 브레이징로').sort((a, b) => a.transform.position[0] - b.transform.position[0])

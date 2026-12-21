@@ -598,7 +598,12 @@
   for (const b of fdoc.blocks || []) if (b.params?.ticket) { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--dim)"></i>${esc(b.name)}${furOf.has(b.id) ? '<span style="color:var(--mute);margin-left:6px"></span>' : ''}`; mine.push(el); tags.appendChild(el); els.push({ x: { it: { id: b.id } }, el, s: null, k: 'otags', fur: furOf.get(b.id) }); }
   const furTxt = ({ F, R }) => F.state === 'bake' ? [`가동 ${fmt(Math.max(0, R.batchT - F.t))}`, 'busy'] : F.state === 'wait' ? ['꺼냄 대기', 'blocked'] : F.state === 'load' ? ['투입', 'idle']
     : F.state === 'unload' ? [`출하 ${F.jigOut?.parts.length || 0}`, 'idle'] : [`적층 ${F.jigIn?.parts.length || 0}/${F.jigIn?.cap || 320}`, 'idle'];
+  // the same per furnace under its station in the 설비 list
+  const furRows = []; for (const st_ of st.values()) if (st_.fur?.F?.length) { const row = $('rows').querySelector(`[data-id="${st_.id}"]`); if (!row) continue;
+    const box_ = document.createElement('div'); box_.style.cssText = 'margin:2px 0 6px 22px;font-size:11px;display:grid;gap:2px'; row.after(box_);
+    for (const F of st_.fur.F) { const el = document.createElement('div'); el.style.cssText = 'display:flex;align-items:center;gap:6px'; el.innerHTML = `<i style="width:6px;height:6px;border-radius:50%;display:block"></i><span>${esc((fdoc.blocks || []).find(b => b.id === F.id)?.name || '진공로')}</span><span style="color:var(--mute);margin-left:auto;font-family:var(--mono)"></span>`; box_.appendChild(el); furRows.push({ el, f: { F, R: st_.fur } }); } }
   const updateTags = () => { const rc = $('c').getBoundingClientRect();
+    for (const { el, f } of furRows) { const [t, c] = furTxt(f); if (el.lastChild.textContent !== t) el.lastChild.textContent = t; el.firstChild.style.background = `var(--${c})`; }
     for (const { ct, el } of cartTags) { v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700])).project(camera); el.style.display = SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
       el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; const t = `대차 ${ct.parts.length}/${ct.cap}`; if (el.textContent !== t) el.textContent = t; }
     for (const z of zoneTags) { v3.copy(z.p).project(camera); z.el.style.display = SHOW[z.k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; z.el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; }
