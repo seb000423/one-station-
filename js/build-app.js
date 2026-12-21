@@ -572,7 +572,7 @@
         if (cell) html += `<span class="k">설비</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : '고정 객체'}</span>`;
         html += `</div>${cell && x.params.kind !== 'static' ? '' : ''}${split ? `<div class="acts"><button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : it.local ? `<div class="acts">${window.OnePlant?.splittable(ldoc) ? '<button class="btn" data-act="split">객체로 나누기</button>' : ''}<button class="btn" data-act="editLocal">Machine Builder에서 편집</button></div>` : ''}</div>${it.path === 'machines' || it.path === 'storage' ? flowSec(x.id) : ''}${it.path === 'building.slabs' ? '' : teleop(true)}`;
       } else html = `<div class="sec"><h2>공장</h2><div class="props"><span class="k">이름</span><input data-k="meta.name" value="${esc(doc.meta.name)}"><span class="k">배치 현황</span><span class="v">${factoryItems(doc).length}개 · 설비 ${doc.machines.length}대</span><span class="k">바닥 크기</span><span class="v">${((slabRect(doc).x1 - slabRect(doc).x0) / 1000).toFixed(1)} × ${((slabRect(doc).y1 - slabRect(doc).y0) / 1000).toFixed(1)} m</span></div>
-        ${window.OnePlant ? `<div class="acts" style="margin-top:10px"><button class="btn" data-act="example">예시 공정 A 불러오기</button><button class="btn" data-act="exampleB">예시 공정 B 불러오기</button></div>` : ''}</div>`; // (the 기본 바닥 크기 section and the explanations were taken out, user 2026-12-20: only what is used stays)
+        ${window.OnePlant ? `<div class="acts" style="margin-top:10px"><button class="btn" data-act="example">예시 공정 A 불러오기</button><button class="btn" data-act="exampleB">예시 공정 B 불러오기</button>${keptName() ? `<button class="btn" data-act="restoreKept" title="${esc(keptName())}">이전 공장 다시 열기</button>` : ''}</div>` : ''}</div>`; // (the 기본 바닥 크기 section and the explanations were taken out, user 2026-12-20: only what is used stays)
     } else {
       const n = sel && doc.nodes.find(x => x.id === sel);
       if (n) { const d = nodeDef(n) || { fields: [], params: {} }, P = nodeCode(n), p = n.transform.position;
@@ -863,7 +863,7 @@
   });
   $('props').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.act === 'slabDef') { const [w, d] = slabDef(), r = slabRect(ed().doc); exec('set_slab', { polygon: [[r.x0, r.y0], [r.x0 + w * 1000, r.y0], [r.x0 + w * 1000, r.y0 + d * 1000], [r.x0, r.y0 + d * 1000]] }); toast(`바닥을 ${w} × ${d} m로 바꿨습니다 · Ctrl+Z로 되돌립니다`); return; }
-    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'split') splitCell();
+    if (D.act === 'rot') rotateSel(); else if (D.act === 'del') deleteSel(); else if (D.act === 'dup') dupSel(); else if (D.act === 'editLocal') editLocal(); else if (D.act === 'example') loadExample('A'); else if (D.act === 'exampleB') loadExample('B'); else if (D.act === 'restoreKept') restoreKept(); else if (D.act === 'split') splitCell();
     else if (D.mv) nudge(D.mv, e.shiftKey); else if (D.rot) turnSel(+D.rot * TELE[tab].ang); else if (D.flip) { if (mode !== 'run' && !xray) reverseLine(flowIds()); } else if (D.z) raiseSel(+D.z * TELE.machine.step * (e.shiftKey ? 5 : 1));
     else if (D.preset) { TELE[tab].step = +D.preset; drawProps(); }
     else if (D.delflow) { exec('delete', { id: D.delflow }); toast('흐름을 지웠습니다 · 실행 취소로 되돌립니다'); } else if (D.pickflow) select(D.pickflow); });
@@ -1616,15 +1616,24 @@
     if (dirty.machine && ED.machine.doc.meta.id !== doc.meta.id && !confirm('Machine Builder에서 저장하지 않은 변경이 있습니다. 버리고 이 설비를 열까요?')) return;
     openDoc('machine', S.Machine.parse(JSON.parse(JSON.stringify(doc)))); dirty.machine = false; switchTab('machine', true);
     toast(`${m.name} v${v} · 객체를 골라 오른쪽에서 크기·위치·동작 시간을 바꾸고 '설비 카드 저장'을 누릅니다`); }
-  // the example process (A동 1F) in Factory Builder; the factory on screen is kept under one.build.factory.before-plant
   function splitCell() { const id = sel; if (!id || !window.OnePlant) return; let ids = [];
     ED.factory.batch('split cell', () => { ids = window.OnePlant.explode(ED.factory, id, lib()); }); select(id); toast(`객체 ${ids.length}개로 나눴습니다 · 객체를 눌러 하나씩 고칩니다`); }
-  // 예시 공정 A (A동 1F) or B (the same floor with the automatic paste cells)
-  function loadExample(which = 'A') { const doc = ED.factory.doc;
-    if ((doc.machines.length || doc.building.walls.length) && !confirm(`지금 공장 대신 예시 공정 ${which}를 엽니다. 지금 공장은 이 브라우저에 따로 보관됩니다. 계속할까요?`)) return;
-    if (doc.machines.length || doc.building.walls.length) LS.set(KEY.factory + '.before-plant', doc);
+  // 예시 공정 A (A동 1F) or B (the same floor with the automatic paste cells). The factory on screen goes into one slot
+  // (one.build.factory.before-plant); 되돌리기 in the toast and '이전 공장 다시 열기' in the 공장 panel open it again.
+  const KEPT = KEY.factory + '.before-plant', hasContent = d => !!(d && (d.machines?.length || d.blocks?.length || d.building?.walls?.length));
+  let keptMemo = [undefined, ''];   // the panel asks on every refresh: read the slot once per change
+  const keptName = () => { let raw = null; try { raw = localStorage.getItem(KEPT); } catch { /* */ } if (raw !== keptMemo[0]) { let d = null; try { d = raw && JSON.parse(raw); } catch { /* */ } keptMemo = [raw, hasContent(d) ? d.meta?.name || '공장' : '']; } return keptMemo[1]; };
+  const keptFactory = () => { const d = LS.get(KEPT, null); if (!hasContent(d)) return null; try { return S.Factory.parse(d); } catch { return null; } };
+  function loadExample(which = 'A') { const doc = ED.factory.doc, keep = hasContent(doc);
+    if (keep && !confirm(`지금 공장 대신 예시 공정 ${which}를 엽니다. 지금 공장은 '이전 공장 다시 열기'로 되돌릴 수 있습니다 (1개까지 보관). 계속할까요?`)) return;
+    if (keep) LS.set(KEPT, doc);
     const next = which === 'B' ? window.OnePlant.exampleB() : window.OnePlant.defaultFactory();
-    openDoc('factory', next); dirty.factory = false; switchTab('factory', true); toast(`${next.meta.name}를 열었습니다`); }
+    openDoc('factory', next); dirty.factory = false; switchTab('factory', true);
+    toast(`${next.meta.name}를 열었습니다`, false, keep ? { label: '되돌리기', run: restoreKept } : null); }
+  // the kept factory back on screen; the one on screen takes its place in the slot, so pressing it again swaps back
+  function restoreKept() { const prev = keptFactory(); if (!prev) { toast('보관한 공장이 없습니다', true); return; }
+    const cur = ED.factory.doc; if (hasContent(cur)) LS.set(KEPT, cur); else LS.set(KEPT, null);
+    openDoc('factory', prev); dirty.factory = false; switchTab('factory', true); toast(`${prev.meta.name || '공장'}를 다시 열었습니다`); }
   /* 설비 카드 저장: a dialog first, with the card from the right panel to check or change, what the save does (new version,
      placed copies follow) and what the design check found; nothing is stored until 저장 is pressed */
   function saveDialog(after) { document.querySelector('.savedlg')?.remove(); const doc = ED.machine.doc, all = lib(), m = all[doc.meta.id], v = m ? Math.max(...Object.keys(m.versions).map(Number)) + 1 : 1;
