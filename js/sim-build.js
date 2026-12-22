@@ -16,7 +16,8 @@
   const simId = qs.get('sim') || (vrFollow ? SV.current : null), chosen = simId ? SV.get(simId) : null;
   if (!chosen) { pickList(simId ? '고른 시뮬레이션을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
   const mirror = !!qs.get('mirror'); // mirror = ONE MONITOR runs this page in a hidden frame and draws it itself (js/monitor-sim.js): no picture, no clock of its own
-  if (!qs.get('measure') && !mirror) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
+  const showroom = !mirror && !qs.get('measure');
+  if (showroom) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
   // (plain copies: the example factory / machines come frozen, and the products are filtered out of them below)
   const copy = o => o && JSON.parse(JSON.stringify(o));
   const P = window.OnePlant, fdoc = copy(chosen.factory), lib = copy(P ? P.withPlant(chosen.machines || {}) : chosen.machines || {});
@@ -32,7 +33,7 @@
   // and a VR session; the previous run takes its objects, chips, labels and loop away first
   const again = !!window.ONE_SIMB_STAGE, NEXT = window.ONE_SIMB_NEXT || {}; window.ONE_SIMB_NEXT = null;
   if (window.ONE_SIMB && window.ONE_SIMB.dispose) window.ONE_SIMB.dispose();
-  const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'))), { camera } = stage;
+  const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'), showroom ? { fov: 26, look: 'showroom' } : undefined)), { camera } = stage;
   let disposed = false; const mine = [];   // DOM nodes this run added (chips, labels)
   if (!fdoc || (!fdoc.machines?.length && !fdoc.blocks?.length && !fdoc.nav?.paths?.length)) { $('loading').innerHTML = `ONE BUILDER의 공장이 비어 있습니다.<br>Factory Builder에서 설비를 놓거나 ‘예시 공정 불러오기’를 누르면 여기서 돌아갑니다.<br><br><a class="btn pri" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a>`; return; }
 
@@ -47,13 +48,49 @@
   const noPeople = o => o.traverse(x => { if (x.name === 'operator' || x.name === 'person') x.visible = false; });
   const progDoc = it => { if (it.path !== 'machines' || !it.local) return null; const d = SC.localDoc(it.local); return d && d.programs?.length && d.sequence?.steps?.length ? d : null; };
   const progIds = new Set(items.filter(progDoc).map(it => it.id));
+  const linear = hex => new T.Color(hex).convertSRGBToLinear();
+  const wall = showroom && new T.MeshStandardMaterial({ color: linear(0xd3d7dc), roughness: 0.8, envMapIntensity: 0.65 });
+  const heights = [], xr = stage.renderer.xr;
+  const setHeights = vr => {
+    for (const { o, full, low } of heights) {
+      o.scale.y = vr ? full : low;
+      o.updateMatrixWorld(true);
+    }
+  };
+  const enterVR = () => setHeights(true), exitVR = () => setHeights(false);
+  if (showroom) {
+    wall.userData.noStudio = true;
+    L.mat('walkg').color.copy(linear(0xb3bfbc));
+    for (const role of ['mark', 'markw']) L.mat(role).color.copy(linear(0xdfe2e6));
+    xr.addEventListener('sessionstart', enterVR);
+    xr.addEventListener('sessionend', exitVR);
+  }
+  const styleObject = (o, path) => {
+    if (path === 'building.walls' || path === 'building.openings') {
+      const bounds = new T.Box3().setFromObject(o), height = bounds.max.y - bounds.min.y;
+      if (height > 0.35) heights.push({ o, full: o.scale.y, low: o.scale.y * 0.35 / height });
+      if (path === 'building.walls') o.traverse(x => { if (x.isMesh) x.material = wall; });
+    } else if (path === 'nav.paths') {
+      const color = linear(0x7f9fc6);
+      o.traverse(x => {
+        if (!x.isMesh && !x.isLine) return;
+        if (x.geometry.type === 'CircleGeometry') { x.visible = false; return; }
+        x.material.color.copy(color);
+        Object.assign(x.material, { transparent: true, opacity: 0.35, depthWrite: false });
+      });
+    }
+  };
   for (const it of items) { if (it.path === 'blocks' && progIds.has(it.item.parent ?? it.item.params?.cell)) continue;
-    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o); root.add(o); objs.set(it.id, { o, it }); }
+    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o);
+    if (showroom) styleObject(o, it.path);
+    root.add(o); objs.set(it.id, { o, it }); }
+  if (showroom) setHeights(xr.isPresenting);
 
   // floor: the plant area edged by a painted yellow safety line (100 mm) on the concrete, the stage grid underneath
   const r = SC.slabRect(fdoc), w = (r.x1 - r.x0) / 1000, d = (r.y1 - r.y0) / 1000, c = SC.toS([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0]);
   const slab = new T.Group(), lw = 0.1, paint = new T.MeshStandardMaterial({ color: 0x7a3a00, metalness: 0, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
   paint.userData.noStudio = true;
+  if (showroom) { paint.color.copy(linear(0xa9b0b9)); paint.transparent = true; paint.opacity = 0.5; }
   for (const [sx, sz, px, pz] of [[w + lw, lw, 0, -d / 2], [w + lw, lw, 0, d / 2], [lw, d - lw, -w / 2, 0], [lw, d - lw, w / 2, 0]]) {
     const s = new T.Mesh(new T.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), paint); s.position.set(px, 0, pz); s.receiveShadow = true; slab.add(s); }
   slab.position.set(c.x, 0.003, c.z); stage.overlay.add(slab); stage.real();
@@ -123,6 +160,7 @@
     return pts[pts.length - 1].slice(); }
   const PART = [240, 180, 120]; // mm, a generic work piece
   const okMat = L.mat('work'), ngMat = new T.MeshStandardMaterial({ color: 0xd2453c, roughness: 0.6 });
+  if (showroom) ngMat.userData.noStudio = true;
   const parts = [];
   function newPart(p) { const g = L.workShape('box', PART[0] / 1000, PART[1] / 1000, PART[2] / 1000); g.traverse(o => { if (o.isMesh) o.material = okMat; }); root.add(g); const pt = { o: g, p: p.slice(), ng: false, anim: null }; setPos(pt, p); parts.push(pt); return pt; }
   function setPos(pt, p) { pt.p = p; SC.placeObj(pt.o, p, pt.yaw || 0); }
@@ -627,7 +665,7 @@
       if (bnId !== top.s.id) { if (bnRing) bnRing.parent.remove(bnRing); bnRing = ringAt(top.s.o); bnId = top.s.id; } } }
 
   // view chips: 전체 · X-RAY (see parts inside closed machines)
-  let xray = false;
+  let xray = showroom && !!NEXT.xray;
   const chip = (txt, fn, cls = 'hud-sw') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = () => fn(b); $('views').insertBefore(b, mine.length ? mine[mine.length - 1].nextSibling : $('views').firstChild); mine.push(b); return b; };
   chip('전체 보기', fitAll, 'hud-act');
   // 단색: charcoal · grey · ivory with one amber accent (stage.studio), off by default (the realistic look is the default,
@@ -636,7 +674,8 @@
   const monoChip = () => { const b = chip('단색', () => { mono = !mono; b.classList.toggle('on', mono); stage.studio(stage.world, mono); }); b.classList.toggle('on', mono); b.title = '단색 (차콜 · 회색 · 아이보리) / 원래 색'; };
   stage.tune(stage.world); if (mono) stage.studio(stage.world, true);
   const xrayHot = o => machines.some(x => objs.get(x.it.id)?.o === o);
-  const xrayChip = () => chip('X-RAY', b => { xray = !xray; if (xray) stage.addTwin(root, xrayHot); stage.ghost(xray); b.classList.toggle('on', xray); });
+  const applyXray = b => { if (xray) stage.addTwin(root, xrayHot); stage.ghost(xray); b.classList.toggle('on', xray); };
+  const xrayChip = () => { const b = chip('X-RAY', () => { xray = !xray; applyXray(b); }); if (xray) applyXray(b); return b; };
   /* 보기 켜고 끄기 (user 2026-12-20, like the builder's): floor lines, routes, cell areas and the name tags, each on its own chip.
      Remembered in this browser; nothing in the saved simulation changes. */
   const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, carts: false }, read('one.sim.view') || {}, { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js); the name tags too (OneHud.mode)
@@ -753,7 +792,7 @@
     if (t >= simT) { seekTo = t; return; }
     reset({ seekTo: t }); }
   let resetting = false;
-  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, span, ...o };
+  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, xray, span, ...o };
     const el = document.createElement('script'); el.src = 'js/sim-build.js'; document.body.appendChild(el); }
   if (live) { seek.hidden = false; seek.step = 1;
     // let go anywhere ends the drag, also back where it began (no change event then: the bar would stay stuck)
@@ -809,6 +848,11 @@
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,
     dispose() { disposed = true; routesOff(); stage.renderer.setAnimationLoop(null); removeEventListener('keydown', onKey);
+      if (showroom) {
+        xr.removeEventListener('sessionstart', enterVR);
+        xr.removeEventListener('sessionend', exitVR);
+        wall.dispose();
+      }
       stage.world.remove(root); for (const g of [bnRing, bn0]) if (g && g.parent) g.parent.remove(g); stage.overlay.remove(slab);
       pins.clear(); for (const el of mine) el.remove(); } };
   document.dispatchEvent(new Event('one-sim-ready'));

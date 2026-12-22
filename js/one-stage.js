@@ -34,6 +34,9 @@
   };
 
   function create(canvas, opt = {}) {
+    const showroom = opt.look === 'showroom', perspective = !!opt.fov;
+    const tanHalf = perspective ? Math.tan(opt.fov * Math.PI / 360) : 0;
+    const linear = hex => new T.Color(hex).convertSRGBToLinear();
     const BG = new T.Color(opt.bg || PAL.bg), BG0 = BG.clone();
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -55,11 +58,12 @@
     scene.add(hemi, key, key.target, rim, rim.target);
     for (const l of [hemi, key, rim]) l.layers.enableAll();
 
-    const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+    const camera = perspective ? new T.PerspectiveCamera(opt.fov, 1, 1, 900) : new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
     camera.layers.enable(0);
     const controls = new T.OrbitControls(camera, canvas);
     controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.49;
-    controls.minZoom = 1 / 60; controls.maxZoom = 1 / 0.4;
+    if (perspective) { controls.minDistance = 4; controls.maxDistance = 420; }
+    else { controls.minZoom = 1 / 60; controls.maxZoom = 1 / 0.4; }
     controls.screenSpacePanning = true;
 
     /* ---- floor: radial fade into the background, shadow catcher, shader grid */
@@ -109,8 +113,9 @@
     const bloom = new T.UnrealBloomPass(new T.Vector2(2, 2), 0.38, 0.45, 2.4);
     const output = new T.ShaderPass(OutputShader);
 
-    /* ---- ambient occlusion (realistic look, desktop): one cheap depth-only render at half size, occlusion estimated from
-       depth alone (normals from screen derivatives, 12 samples over a 0.45 m world radius), then a depth-aware blur that
+    const fxaa = showroom && T.FXAAShader ? new T.ShaderPass(T.FXAAShader) : null;
+
+    /* ---- ambient occlusion (realistic look, desktop): depth-only render, screen-space samples, then a depth-aware blur that
        darkens the HDR image before bloom and tone mapping: corners, gaps between rollers and feet on the floor go dark. */
     const aoDepth = new T.MeshBasicMaterial({ colorWrite: false });
     const aoRT = { depth: null, ao: null };
@@ -130,7 +135,7 @@
           float rPx = uRadius * uProj[1][1] * 0.5 * uRes.y / (uOrtho > 0.5 ? 1.0 : max(0.1, -P.z));
           if (rPx < 1.5) { gl_FragColor = vec4(1.0); return; }
           float a0 = hash(gl_FragCoord.xy) * 6.2831853, sum = 0.0;
-          const int S = 12;
+          const int S = ${showroom ? 20 : 12};
           for (int i = 0; i < S; i++) {
             float t = (float(i) + 0.5) / float(S), ang = a0 + float(i) * 2.3999632;   // golden-angle spiral
             vec2 off = vec2(cos(ang), sin(ang)) * rPx * t / uRes;
@@ -139,25 +144,27 @@
             sum += max(0.0, vn - 0.06 * uRadius) / (vv + 0.002) * fall;
           }
           float ao = max(0.0, 1.0 - 2.0 * uIntensity * uRadius * sum / float(S));
-          ao = mix(1.0, ao, smoothstep(3.0, 10.0, rPx));   // zoomed far out, a 0.5 m radius is a few pixels: no AO, no grain
+          ao = mix(1.0, ao, smoothstep(${showroom ? '2.0, 6.0' : '3.0, 10.0'}, rPx));   // zoomed far out, a 0.5 m radius is a few pixels: no AO, no grain
           gl_FragColor = vec4(vec3(ao), 1.0); }`,
     });
     const aoMix = new T.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tDepth: { value: null }, uTexel: { value: new T.Vector2() }, uStrength: { value: 1.0 } },
+      uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tDepth: { value: null }, uTexel: { value: new T.Vector2() }, uStrength: { value: 1.0 }, uAoCol: { value: showroom ? linear(0x2a3340) : new T.Color(0) } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
-        uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform sampler2D tDepth; uniform vec2 uTexel; uniform float uStrength; varying vec2 vUv;
+        uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform sampler2D tDepth; uniform vec2 uTexel; uniform float uStrength; uniform vec3 uAoCol; varying vec2 vUv;
         void main(){
           float d0 = texture2D(tDepth, vUv).x, w = 0.0, a = 0.0;
           for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
             vec2 uv = vUv + vec2(float(x), float(y)) * uTexel; float d = texture2D(tDepth, uv).x;
             float k = 1.0 / (1.0 + abs(d - d0) * 4000.0); a += texture2D(tAO, uv).x * k; w += k; }
-          vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(c.rgb * mix(1.0, a / w, uStrength), c.a); }`,
+          vec4 c = texture2D(tDiffuse, vUv); vec3 col = mix(uAoCol * c.rgb, c.rgb, mix(1.0, a / w, uStrength));
+          gl_FragColor = vec4(col, c.a); }`,
     });
     const aoQuad = new T.FullScreenQuad(aoMat), mixQuad = new T.FullScreenQuad(aoMix);
     const aoPass = new T.Pass(); aoPass.enabled = false; aoPass.needsSwap = true;
     aoPass.setSize = (w, h) => {
-      const hw = Math.max(2, Math.round(w / 2)), hh = Math.max(2, Math.round(h / 2));
+      const scale = showroom ? 1 : 0.5;
+      const hw = Math.max(2, Math.round(w * scale)), hh = Math.max(2, Math.round(h * scale));
       if (aoRT.depth) { aoRT.depth.dispose(); aoRT.ao.dispose(); }
       aoRT.depth = new T.WebGLRenderTarget(hw, hh, { depthTexture: new T.DepthTexture(hw, hh, T.UnsignedIntType), minFilter: T.NearestFilter, magFilter: T.NearestFilter });
       aoRT.ao = new T.WebGLRenderTarget(hw, hh, { minFilter: T.LinearFilter, magFilter: T.LinearFilter });
@@ -176,32 +183,69 @@
       r.setRenderTarget(aoPass.renderToScreen ? null : writeBuffer); mixQuad.render(r);
     };
     composer.addPass(mirrorPass); composer.addPass(aoPass); composer.addPass(bloom); composer.addPass(output);
+    if (fxaa) composer.addPass(fxaa);
 
     /* ---- framing */
-    let center = new T.Vector3(), radius = 10, dir = DIR.clone();
+    const defaultDir = perspective ? new T.Vector3(1, 0.86, 1).normalize() : DIR;
+    let center = new T.Vector3(), radius = 10, dir = defaultDir.clone();
     const size = new T.Vector2();
     const resize = () => {
       if (renderer.xr.isPresenting) return;   // the headset owns the size during a VR session
       const r = canvas.parentElement.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
       renderer.setSize(w, h, false); composer.setSize(w, h); size.set(w, h);
-      const a = w / h; Object.assign(camera, { left: -a, right: a, top: 1, bottom: -1 }); camera.updateProjectionMatrix();
+      if (fxaa) {
+        const pixels = renderer.getDrawingBufferSize(new T.Vector2());
+        fxaa.uniforms.resolution.value.set(1 / pixels.x, 1 / pixels.y);
+      }
+      const a = w / h;
+      if (perspective) camera.aspect = a;
+      else Object.assign(camera, { left: -a, right: a, top: 1, bottom: -1 });
+      camera.updateProjectionMatrix();
     };
     // look at a point from the iso direction; halfH = half of the visible height in metres
     const look = (target, halfH) => {
       controls.target.copy(target);
-      camera.position.copy(target).addScaledVector(dir, 120); camera.up.set(0, 1, 0); camera.lookAt(target);
-      camera.zoom = 1 / Math.max(0.3, halfH); camera.updateProjectionMatrix(); controls.update();
+      const distance = perspective ? clamp(halfH / tanHalf, controls.minDistance, controls.maxDistance) : 120;
+      camera.position.copy(target).addScaledVector(dir, distance); camera.up.set(0, 1, 0); camera.lookAt(target);
+      if (!perspective) camera.zoom = 1 / Math.max(0.3, halfH);
+      camera.updateProjectionMatrix(); controls.update();
     };
     // fit a box (world metres) into the view
     const fit = (box, pad = 1.08) => {
       const c = box.getCenter(new T.Vector3());
       camera.position.copy(c).addScaledVector(dir, 120); camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateMatrixWorld();
       const right = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      let hx = 0, hy = 0; const p = new T.Vector3();
+      let hx = 0, hy = 0, distance = 0; const p = new T.Vector3();
       for (let i = 0; i < 8; i++) { p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
-        hx = Math.max(hx, Math.abs(p.dot(right))); hy = Math.max(hy, Math.abs(p.dot(up))); }
+        const x = Math.abs(p.dot(right)), y = Math.abs(p.dot(up));
+        if (perspective) distance = Math.max(distance, p.dot(dir) + pad * Math.max(x / camera.aspect, y) / tanHalf);
+        else { hx = Math.max(hx, x); hy = Math.max(hy, y); }
+      }
+      if (perspective) return look(c, distance * tanHalf);
       const a = size.x / Math.max(1, size.y);
       look(c, Math.max(hy, hx / a) * pad);
+    };
+    const keyDir = (showroom ? new T.Vector3(-0.85, 1, 0.45) : new T.Vector3(-0.35, 1, 0.55)).normalize();
+    const shadowBounds = (R, near, far) => {
+      const sc = key.shadow.camera;
+      Object.assign(sc, { left: -R, right: R, top: R, bottom: -R, near, far });
+      sc.updateProjectionMatrix();
+    };
+    const fullShadow = () => {
+      shadowBounds(radius, 0.5, radius * 6 + 40);
+      key.position.copy(center).addScaledVector(keyDir, radius * 2 + 20);
+      key.target.position.copy(center);
+      if (showroom) key.shadow.normalBias = 0.02;
+    };
+    const viewShadow = h => {
+      const R = Math.min(radius * 1.05, Math.max(8, h * 3.2)), q = R / 16;
+      const c = controls.target, x = Math.round(c.x / q) * q, z = Math.round(c.z / q) * q;
+      if (key.shadow.camera.near === 1 && key.shadow.camera.right === R &&
+          key.target.position.x === x && key.target.position.z === z) return;
+      shadowBounds(R, 1, R * 4 + 60);
+      key.target.position.set(x, 0, z); key.target.updateMatrixWorld();
+      key.position.copy(key.target.position).addScaledVector(keyDir, R * 2 + 30);
+      key.shadow.normalBias = R / 900;
     };
     // floor, fade and lights around the content
     const setBounds = box => {
@@ -209,8 +253,7 @@
       radius = Math.max(4, Math.hypot(s.x, s.z) / 2);
       fu.uCenter.value.set(center.x, center.z); fu.uR0.value = radius * 0.62; fu.uR1.value = radius * 1.12;
       const L = radius * 3; for (const m of [floorMesh, shadowMesh, gridMesh, realFloor]) if (m) { m.scale.set(L, 1, L); m.position.x = center.x; m.position.z = center.z; }
-      const sc = key.shadow.camera; Object.assign(sc, { left: -radius, right: radius, top: radius, bottom: -radius, near: 0.5, far: radius * 6 + 40 }); sc.updateProjectionMatrix();
-      key.position.copy(center).add(new T.Vector3(-0.35, 1, 0.55).normalize().multiplyScalar(radius * 2 + 20)); key.target.position.copy(center);
+      fullShadow();
       rim.position.copy(center).add(new T.Vector3(-0.6, 0.55, -1).normalize().multiplyScalar(radius * 2 + 20)); rim.target.position.copy(center);
     };
 
@@ -287,6 +330,7 @@
     const onFrame = [];
     let xrFrame = 0;
     renderer.xr.addEventListener('sessionstart', () => {
+      if (showroom) fullShadow();
       renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
       try { renderer.xr.setFoveation(1); } catch (e) { /* not offered */ } });
     renderer.xr.addEventListener('sessionend', () => { renderer.toneMapping = T.NoToneMapping; renderer.shadowMap.autoUpdate = true; setTimeout(resize, 0); });
@@ -322,14 +366,26 @@
         const glowing = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.25;
         if (glowing) continue;
         const r0 = m.roughness ?? 0.5, role = roleOf(m, o);
-        if (role === 'keep') { m.envMapIntensity = 0.7; continue; }
-        if (role === 'metal') { m.metalness = 0.75; m.roughness = clamp(r0, 0.25, 0.4); m.envMapIntensity = 1.0; }
+        if (role === 'keep') { m.envMapIntensity = 0.7; if (!showroom) continue; }
+        else if (role === 'metal') { m.metalness = 0.75; m.roughness = clamp(r0, 0.25, 0.4); m.envMapIntensity = 1.0; }
         else if (role === 'glass') { m.metalness = 0; m.roughness = 0.06; m.envMapIntensity = 1.2; }
         else if (role === 'robot') { m.metalness = 0.05; m.roughness = 0.3; m.envMapIntensity = 1.0; }      // glossy enamel
         else if (role === 'rubber') { m.metalness = 0; m.roughness = 0.8; m.envMapIntensity = 0.5; }
         else if (role === 'soft') { m.metalness = 0; m.roughness = 0.75; m.envMapIntensity = 0.5; }
         else if (role === 'paper') { m.metalness = 0; m.roughness = 0.88; m.envMapIntensity = 0.4; }
         else { m.metalness = 0.05; m.roughness = clamp(r0, 0.4, 0.6); m.envMapIntensity = 0.8; }               // painted steel / plastic
+        if (showroom && !['walkg', 'mark', 'markw', 'work'].includes(m.userData.role)) {
+          m.envMapIntensity = 0.65;
+          if (m.metalness > 0.4) { m.metalness = 0.6; m.roughness = Math.max(m.roughness, 0.42); }
+          else if (m.metalness < 0.3) m.roughness = Math.min(m.roughness, 0.5);
+          const signal = m.userData.fx || m.emissiveMap || (m.emissive && (m.emissive.r || m.emissive.g || m.emissive.b)) ||
+            /lamp|led|status|signal|estop|screen|glow/i.test(`${m.userData.role} ${m.name} ${o.name}`);
+          if (!signal) {
+            const { l, s } = m.color.getHSL({});
+            if (m.map) { if (l > 0.9) m.color.multiplyScalar(0.8); }
+            else if (s < 0.25 && l > 0.5) m.color.multiplyScalar(l > 0.72 ? 0.55 : 0.75);
+          }
+        }
         m.needsUpdate = true;
       } }); };
 
@@ -362,12 +418,14 @@
       return { map: tex(col, true), roughnessMap: tex(rou, false), tile: P };
     };
     let realFloor = null;
-    const REAL_BG = new T.Color(0x4a4c4e);         // linear; ≈ #b6b8ba on screen: a light-grey hall around the floor
+    const REAL_BG = showroom ? linear(0xe6e8eb) : new T.Color(0x4a4c4e);
     const makeRealFloor = () => {
-      const c = concrete();
-      const m = new T.MeshStandardMaterial({ color: 0xffffff, map: c.map, roughnessMap: c.roughnessMap, roughness: 1, metalness: 0, envMapIntensity: 0.55 });
+      const c = showroom ? null : concrete();
+      const m = new T.MeshStandardMaterial(showroom
+        ? { color: linear(0xc4c8cd), roughness: 0.9, metalness: 0, envMapIntensity: 0 }
+        : { color: 0xffffff, map: c.map, roughnessMap: c.roughnessMap, roughness: 1, metalness: 0, envMapIntensity: 0.55 });
       m.userData.noStudio = true;
-      m.onBeforeCompile = sh => { Object.assign(sh.uniforms, fu, { uTile: { value: c.tile } }); sh.uniforms.uBg = { value: REAL_BG };
+      m.onBeforeCompile = sh => { Object.assign(sh.uniforms, fu, { uTile: { value: c?.tile ?? 1 } }); sh.uniforms.uBg = { value: REAL_BG };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWp;')
           .replace('#include <uv_vertex>', '#include <uv_vertex>\nvWp = (modelMatrix * vec4(position, 1.0)).xz;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vWp; uniform float uTile; uniform vec3 uBg;\n${fade}`)
@@ -395,6 +453,17 @@
       mirrorPass.mirror = false; floorMesh.visible = false; shadowMesh.visible = false;
       realFloor = makeRealFloor(); floor.add(realFloor); realFloor.scale.copy(floorMesh.scale); realFloor.position.copy(floorMesh.position);
       gridMat.uniforms.uLine.value.set(0x000000); gridMat.uniforms.uFaint.value = 0.15;
+      if (showroom) {
+        renderer.shadowMap.type = T.PCFShadowMap;
+        amb.intensity = 0.02;
+        hemi.color.copy(linear(0xf0f3f8)); hemi.groundColor.copy(linear(0x75797f)); hemi.intensity = 0.62;
+        key.color.copy(linear(0xfff4e6)); key.intensity = 1.95; key.shadow.radius = 2.2;
+        rim.color.copy(linear(0xcfe0ff)); rim.intensity = 0.5;
+        output.uniforms.exposure.value = 0.88;
+        Object.assign(bloom, { strength: 0.1, radius: 0.3, threshold: 2.8 });
+        aoMat.uniforms.uRadius.value = 0.75; aoMat.uniforms.uIntensity.value = 1.4;
+        gridMat.uniforms.uFaint.value = 0;
+      }
       tune(world); };
 
     let last = performance.now();
@@ -405,8 +474,15 @@
         if (++xrFrame % 3 === 0) renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, xrCam); return;   // three has already bound the headset's framebuffer for this frame
       }
-      controls.update(); composer.render(); };
-    const setDir = v => { dir.copy(v || DIR).normalize(); }; // no argument: back to the usual three-quarter view
+      controls.update();
+      if (perspective) {
+        const distance = camera.position.distanceTo(controls.target);
+        const near = Math.max(0.5, distance * 0.2);
+        if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+        if (showroom) viewShadow(distance * tanHalf);
+      } else if (showroom) viewShadow(1 / camera.zoom);
+      composer.render(); };
+    const setDir = v => { dir.copy(v || defaultDir).normalize(); }; // no argument: back to the usual three-quarter view
     const setGrid = (minor, major) => { gridMat.uniforms.uS1.value = minor; gridMat.uniforms.uS2.value = major; };
 
     window.addEventListener('resize', resize); resize();
