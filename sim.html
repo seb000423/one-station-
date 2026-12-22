@@ -4,120 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ONE SIMULATION · 라인 시뮬레이션</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="css/one-hud.css">
 <style>
-:root{
-  --bg:#f2f3f5; --panel:#fff; --panel2:#f3f5f8; --line:#dde2e8; --fg:#17202b; --mute:#5d6875; --dim:#8b95a1;
-  --accent:#2b3440; --accent-ink:#fff; --busy:#14a36a; --idle:#9aa4b0; --blocked:#e2761b; --down:#c93238; --setup:#2668aa;
-  --sans:"Pretendard Variable",Pretendard,"Malgun Gothic",system-ui,sans-serif;
-  --mono:var(--sans);
-  color-scheme:light;
-}
-header,footer{background:var(--panel)}
-body,button,input{font-variant-numeric:tabular-nums}
+/* ONE SIMULATION: the factory laid out in ONE BUILDER, run in 3D. The 3D fills the window; the frame around it (names, figures, menu, panels, tags) is css/one-hud.css. */
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:13px;overflow:hidden;word-break:keep-all}
+body{overflow:hidden;word-break:keep-all}
 button,select,input{font:inherit;color:inherit}
 [hidden]{display:none!important}
-.app{height:100%;display:grid;grid-template-rows:52px 1fr auto}
-.top{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:0 max(16px,env(safe-area-inset-left,0px));position:relative}
-.back{color:var(--fg);text-decoration:none;border:1px solid var(--line);padding:5px 10px;font-size:12px;border-radius:3px;white-space:nowrap}
-.back:hover{border-color:var(--accent);color:var(--accent)}
-.logo{position:absolute;left:50%;transform:translateX(-50%);font-family:var(--mono);font-weight:600;letter-spacing:.42em;font-size:16px;white-space:nowrap;padding-left:.42em}
-.logo em{font-style:normal;color:var(--accent)}
-.crumb{color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:0}
-.view{position:relative;min-width:0;min-height:0;overflow:hidden}
+main,.view{position:absolute;inset:0}
 #c{display:block;width:100%;height:100%;cursor:grab}
 #c:active{cursor:grabbing}
-#tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.tag{position:absolute;transform:translate(-50%,-100%);font-family:var(--mono);font-size:11.5px;font-weight:600;padding:3px 8px 3px 6px;border-radius:6px;background:rgba(255,255,255,.96);color:#1d2530;border:1px solid #dfe3e8;box-shadow:0 2px 8px rgba(0,0,0,.16);white-space:nowrap;display:flex;align-items:center;gap:4px}
-.tag i{width:7px;height:7px;border-radius:50%;display:block;background:var(--idle)}
-.tag b{font-weight:700;margin-right:2px}
-.tag.zone{transform:translate(0,-50%);opacity:.75;font-weight:500}
-.tag.bn{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.tag.sel{background:var(--accent);color:var(--accent-ink)}
 .st-busy{background:var(--busy)!important}.st-idle{background:var(--idle)!important}.st-blocked{background:var(--blocked)!important}.st-down{background:var(--down)!important}.st-setup{background:var(--setup)!important}
-/* stage overlays: run-flow card and bottleneck label (projected from 3D) */
-.flow{position:absolute;transform:translate(-50%,-100%);background:rgba(15,16,18,.86);border:1px solid #34363a;border-radius:6px;padding:10px 14px 9px;min-width:300px;max-width:min(460px,90%);backdrop-filter:blur(6px);transition:opacity .5s;pointer-events:none;z-index:2}
-.flow.out{opacity:0}
-.flow ol{list-style:none;margin:0;padding:0;display:flex;gap:6px;align-items:center;font-size:12.5px;color:#7d7f83}
-.flow li{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.flow li+li::before{content:"";width:18px;height:1px;background:#3a3c40;margin-right:2px}
-.flow li i{width:8px;height:8px;border-radius:50%;border:1px solid #6a6c70;display:block}
-.flow li.on{color:#e9e3d5}.flow li.on i{background:#ffae42;border-color:#ffae42;box-shadow:0 0 8px #ffae42}
-.flow li.done{color:#b9b4a8}.flow li.done i{background:#b9b4a8;border-color:#b9b4a8}
-.flow p{margin:7px 0 0;font-family:var(--mono);font-size:11.5px;color:#a7a39a}
-.bnlabel{position:absolute;transform:translate(6px,-50%);font-family:var(--mono);font-size:11px;color:#ffae42;border:1px solid rgba(255,174,66,.6);background:rgba(15,16,18,.8);padding:2px 7px;border-radius:2px;pointer-events:none;white-space:nowrap}
-#loading{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg);font-family:var(--mono);color:var(--mute);letter-spacing:.1em}
-#loading.picker{background:var(--bg);font-family:var(--sans);letter-spacing:0;color:var(--fg);overflow:auto;align-items:start;padding:40px 16px}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--mute);z-index:9}
+#loading.picker{color:var(--fg);overflow:auto;align-items:start;padding:104px 16px 40px}
 .pick{width:min(640px,100%)}.pick h2{font-family:var(--sans);letter-spacing:0;text-transform:none;color:var(--fg);font-weight:600;font-size:17px;margin:0 0 14px;display:flex;justify-content:flex-start;align-items:baseline;gap:10px}.pick h2 small{font-family:var(--mono);font-size:12px;color:var(--mute);font-weight:400}
-.pick ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pick li{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.pick ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pick li{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .pick li.hi{border-color:var(--accent)}.pick .go{flex:1;min-width:0;text-align:left;background:none;border:0;cursor:pointer;display:grid;gap:3px;padding:2px 4px}
 .pick .go b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick .go span{font-family:var(--mono);font-size:11.5px;color:var(--mute)}
 .pick .ic{background:none;border:1px solid transparent;color:var(--mute);cursor:pointer;font-size:14px;padding:4px 7px;border-radius:3px}.pick .ic:hover{border-color:var(--line);color:var(--fg)}
 .pnote{color:var(--mute);line-height:1.7;margin:0 0 14px}.pnote b{color:var(--fg)}.pacts{margin-top:16px}
-#bList{margin-left:-6px}
-main.picking{grid-template-columns:1fr}main.picking>aside{display:none}
-.views{position:absolute;top:12px;left:12px;display:flex;gap:4px;flex-wrap:wrap}
-.chip{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer}
-.chip:hover{border-color:var(--accent)}
-.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.legend{position:absolute;left:12px;bottom:12px;display:flex;gap:10px;font-size:11.5px;color:var(--fg);background:var(--panel);border:1px solid var(--line);padding:5px 9px;border-radius:6px}
-.legend span{display:flex;align-items:center;gap:5px}.legend i{width:8px;height:8px;border-radius:50%;display:block}
-aside{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;min-height:0}
-section{padding:14px 16px;border-bottom:1px solid var(--line)}
-h2{margin:0 0 10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--mute);font-weight:500;text-transform:uppercase;display:flex;justify-content:space-between}
-.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:8px 10px}
-.kpi b{display:block;font-family:var(--mono);font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
-.kpi span{font-size:11.5px;color:var(--mute)}
-.kpi small{font-family:var(--mono);color:var(--dim);font-size:11px;margin-left:3px}
-.bn-box{background:var(--panel2);border:1px solid var(--accent);border-radius:3px;padding:9px 10px;display:grid;gap:4px}
-.bn-box b{color:var(--accent);font-size:13.5px}
-.bn-box span{color:var(--mute);font-size:12px}
-.row{display:grid;grid-template-columns:30px 1fr 52px;gap:6px;align-items:center;padding:3px 0;font-size:12px;cursor:pointer}
-.row:hover{color:var(--accent)}
-.row .id{font-family:var(--mono);font-size:11px;display:flex;align-items:center;gap:4px}
-.row .id i{width:7px;height:7px;border-radius:50%;display:block}
-.row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.util{height:6px;background:var(--line);border-radius:1px;display:flex;overflow:hidden}
-.util u{display:block;height:100%}
-.row .pc{font-family:var(--mono);font-size:11px;color:var(--mute);text-align:right}
-.row.bn .nm{color:var(--accent)}
-.cell{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin:8px 0 2px;letter-spacing:.1em}
-#log{font-family:var(--mono);font-size:11.5px;display:grid;gap:3px;max-height:220px;overflow-y:auto}
-#log div{display:grid;grid-template-columns:64px 1fr;gap:6px;color:var(--mute)}
-#log div b{font-weight:400;color:var(--fg)}
-#log .e-fail b{color:var(--down)}#log .e-reject b{color:var(--blocked)}#log .e-setup b{color:var(--setup)}#log .e-repair b{color:var(--busy)}
-.form{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:center;font-size:12.5px}
-.form output{font-family:var(--mono);color:var(--accent);min-width:28px;text-align:right}
-.form input[type=range]{accent-color:var(--accent);width:100%}
-.form label.ck{grid-column:1/-1;display:flex;gap:8px;align-items:center;color:var(--mute)}
-.btn{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:6px 12px;cursor:pointer}
-a.btn:not(.pri){color:var(--fg)}
-.btn:hover{border-color:var(--accent)}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 13px;cursor:pointer;color:inherit}
+.btn:hover{border-color:var(--dim)}
 .btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
-.note{color:var(--dim);font-size:11.5px;line-height:1.5;margin-top:8px}
-footer{border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:8px max(16px,env(safe-area-inset-left,0px));flex-wrap:wrap}
-#play{width:38px;height:30px;border-radius:3px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font-size:14px;cursor:pointer}
-.speeds{display:flex;gap:2px}
-.speeds button{background:var(--panel2);border:1px solid var(--line);padding:4px 8px;font-family:var(--mono);font-size:11.5px;cursor:pointer;border-radius:2px}
-.speeds button.on{border-color:var(--accent);color:var(--accent)}
-#clock{font-family:var(--mono);font-size:17px;font-variant-numeric:tabular-nums;min-width:86px}
-#seek{flex:1;min-width:160px;accent-color:var(--accent)}
-#horizonL{font-family:var(--mono);color:var(--mute);font-size:11.5px}
-/* modes: run / compare / optimise */
-.modes{margin-left:auto;display:flex;gap:2px}
-.modes button{background:transparent;border:1px solid var(--line);padding:5px 11px;font-size:12px;cursor:pointer;border-radius:3px}
-.modes button:hover{border-color:var(--accent)}
-.modes button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
-main{position:relative}
-.page{position:absolute;inset:0;background:var(--bg);overflow-y:auto;z-index:5;padding:20px max(16px,env(safe-area-inset-left,0px)) 40px}
+.note{color:var(--mute);font-size:12.5px;line-height:1.5;margin:0}
+/* player: one bar at the bottom */
+.hud-player{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(860px,calc(100% - 32px));height:64px;padding:0 14px 0 10px;display:flex;align-items:center;gap:14px;z-index:11}
+#play{width:44px;height:44px;border-radius:50%;border:0;background:var(--key);color:var(--key-ink);display:grid;place-items:center;flex:none;cursor:pointer}
+#play svg{width:16px;height:16px;fill:currentColor}
+.now{display:grid;flex:none;min-width:80px}#clock{font-size:18px;line-height:22px;font-weight:650;letter-spacing:-.02em}
+#phaseNow{font-size:12px;line-height:15px;color:var(--mute);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#phaseNow:empty{display:none}
+/* the thumb is 16 px wide and stops 8 px short of both ends: the phases below keep to the same stretch */
+.track{position:relative;flex:1;min-width:60px;height:44px}
+#phases{position:absolute;left:8px;right:8px;top:0;bottom:0;pointer-events:none}
+#phases::before{content:"";position:absolute;left:0;right:0;top:17px;height:4px;border-radius:2px;background:var(--track)}
+#phases:not(:empty)::before{display:none}
+#phases span{position:absolute;top:0;bottom:0;padding:26px 4px 0 0;font-size:12px;line-height:16px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#phases span::before{content:"";position:absolute;left:0;right:3px;top:17px;height:4px;border-radius:2px;background:var(--track)}
+#phases span.on{color:var(--fg);font-weight:600}#phases span.thin{color:transparent;text-overflow:clip}
+#fill{position:absolute;left:8px;top:17px;height:4px;border-radius:2px;background:var(--accent);pointer-events:none}
+#seek{position:absolute;left:0;top:7px;width:100%;height:24px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+#seek::-webkit-slider-runnable-track{height:24px;background:none}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:4px;border-radius:50%;background:#fff;border:4px solid var(--accent);box-shadow:0 2px 6px rgba(20,28,38,.25)}
+#seek::-moz-range-track{background:none}
+#seek::-moz-range-thumb{width:16px;height:16px;box-sizing:border-box;border-radius:50%;background:#fff;border:4px solid var(--accent);box-shadow:0 2px 6px rgba(20,28,38,.25)}
+#horizonL{background:none;border:0;border-radius:8px;padding:6px 8px;margin:0 -8px;font-size:13px;color:var(--mute);cursor:pointer;white-space:nowrap}#horizonL:hover:enabled{background:var(--soft);color:var(--fg)}#horizonL:disabled{cursor:default}
+#speed{min-width:52px;min-height:40px;border:0;border-radius:10px;background:var(--soft);padding:2px 8px;font-size:14px;line-height:17px;font-weight:600;cursor:pointer;flex:none}#speed:hover{background:var(--track)}
+#pace{display:block;font-size:11px;line-height:13px;font-weight:550;color:var(--blocked);white-space:nowrap}
+#jump{position:absolute;left:50%;bottom:94px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;font-size:13.5px;white-space:nowrap;z-index:11}
+#jump button{background:var(--soft);border:0;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;cursor:pointer}
+/* the comparison and optimisation pages, the saved list: only the top bar stays */
+.hud-app:has(.page:not([hidden])) :is(.hud-kpi,.hud-rail,.hud-p,.hud-player,.hud-pins,[data-bare],.sep),.hud-app.picking :is(.hud-kpi,.hud-rail,.hud-p,.hud-player,.hud-r){display:none!important}
+.hud-app:has(.page:not([hidden])) :is(.hud-l,.hud-r){background:#fff}
+@media (max-width:760px){#horizonL{display:none}.hud-player{gap:8px}.page{padding-bottom:170px!important}}
+.page{position:absolute;inset:0;background:var(--bg);overflow-y:auto;z-index:5;padding:96px max(16px,env(safe-area-inset-left,0px)) 40px}
 .page .wrap{max-width:1180px;margin:0 auto;display:grid;gap:16px}
 .page h1{font-size:18px;margin:0;font-weight:600}
 .page .lead{color:var(--mute);margin:4px 0 0;font-size:13px;line-height:1.55;max-width:820px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
 .card h3{margin:0 0 10px;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}
 .card h3 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -125,12 +71,12 @@ main{position:relative}
 .fields{display:grid;grid-template-columns:1fr 92px;gap:6px 10px;align-items:center;font-size:12.5px}
 .fields .lab{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fields .lab b{color:var(--fg);font-weight:500;font-family:var(--mono);font-size:11.5px;margin-right:6px}
-.fields input{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:4px 6px;font-family:var(--mono);font-size:12px;width:100%;text-align:right}
+.fields input{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-family:var(--mono);font-size:12px;width:100%;text-align:right}
 .fields input:focus{outline:none;border-color:var(--accent)}
 .fields input.chg{border-color:var(--accent);color:var(--accent)}
 .presets{display:flex;gap:6px;flex-wrap:wrap}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.bar select{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:5px 8px}
+.bar select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
 .busy{color:var(--mute);font-family:var(--mono);font-size:12px}
 table.kt{width:100%;border-collapse:collapse;font-size:12.5px}
 table.kt th{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;color:var(--mute);font-weight:500;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
@@ -139,22 +85,22 @@ table.kt td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right
 table.kt td:first-child{font-family:var(--sans)}
 table.kt td small{color:var(--dim);margin-left:4px}
 .verdict{font-family:var(--sans);font-size:12px;padding:2px 7px;border-radius:2px;border:1px solid var(--line);color:var(--mute)}
-.verdict.up{color:var(--busy);border-color:var(--busy)}.verdict.down{color:var(--down);border-color:var(--down)}
+.verdict.up{color:var(--busy);border-color:currentColor}.verdict.down{color:var(--down);border-color:currentColor}
 .cmpbar select{max-width:260px;font-weight:600}.cmpbar .sw{width:10px;height:10px;border-radius:2px;flex:none}.cmpbar .vs{color:var(--dim);font-family:var(--mono);font-size:11px}
 .cmpbar .gap{flex:1}.cmpbar label{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px;white-space:nowrap}
-.cmpbar input{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:5px 8px;width:84px;font-family:var(--mono);text-align:right}
+.cmpbar input{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:84px;font-family:var(--mono);text-align:right}
 .hero{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:stretch}
-.hero .side{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px 18px;min-width:0;border-top:3px solid var(--c)}
+.hero .side{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-width:0;border-top:3px solid var(--c)}
 .hero .nm{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero .big{font-family:var(--mono);font-size:40px;font-weight:500;line-height:1.15;font-variant-numeric:tabular-nums;margin-top:4px}
 .hero .big small{font-size:14px;color:var(--mute);margin-left:6px;font-family:var(--sans)}
-.hero .meter{height:6px;background:var(--panel2);border-radius:3px;margin:10px 0 8px;overflow:hidden}.hero .meter i{display:block;height:100%;border-radius:3px}
+.hero .meter{height:6px;background:var(--panel2);border-radius:8px;margin:10px 0 8px;overflow:hidden}.hero .meter i{display:block;height:100%;border-radius:8px}
 .hero .st{font-size:13px}.hero .st b{font-weight:600}.hero .bn{margin-top:6px;font-size:12.5px;color:var(--mute)}.hero .bn b{color:var(--fg);font-weight:500}
 .hero .mid{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:0 6px;min-width:150px;text-align:center}
 .hero .mid span{font-size:11.5px;color:var(--mute)}.hero .mid b{font-family:var(--mono);font-size:26px;font-weight:500;font-variant-numeric:tabular-nums}
 .good{color:var(--busy)}.bad{color:var(--down)}
 .card h3 small{font-weight:400;color:var(--dim);font-size:11.5px}
-details.fold{border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+details.fold{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 details.fold>summary{padding:11px 16px;cursor:pointer;font-weight:600;font-size:13.5px;list-style-position:inside}
 details.fold>summary small{font-weight:400;color:var(--dim);font-size:11.5px;margin-left:8px}
 details.fold[open]>summary{border-bottom:1px solid var(--line)}details.fold>.grid2{padding:16px}details.fold>.grid2 .card{background:var(--bg)}details.fold>.note{padding:0 16px 14px;margin:0}
@@ -163,76 +109,34 @@ details.fold[open]>summary{border-bottom:1px solid var(--line)}details.fold>.gri
 .hand b{color:var(--fg);font-family:var(--mono);font-weight:500}
 .ub{display:grid;grid-template-columns:34px 1fr 1fr;gap:4px 10px;align-items:center;font-size:11.5px}
 .ub .id{font-family:var(--mono)}
-.ub .u{height:14px;background:var(--line);border-radius:1px;display:flex;overflow:hidden;position:relative}
+.ub .u{height:14px;background:var(--track);border-radius:1px;display:flex;overflow:hidden;position:relative}
 .ub .u u{display:block;height:100%}
-.ub .u span{position:absolute;right:4px;top:0;line-height:14px;font-family:var(--mono);font-size:10px;color:var(--fg);background:rgba(255,255,255,.9);padding:0 3px}
+.ub .u span{position:absolute;right:4px;top:0;line-height:14px;font-family:var(--mono);font-size:10px;color:var(--fg);text-shadow:0 0 3px #fff}
 .ub .hd{color:var(--mute);font-family:var(--mono);font-size:10.5px}
 svg.chart{width:100%;height:auto;display:block}
 svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
-.tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:6px 8px;font-size:11.5px;font-family:var(--mono);z-index:20;white-space:nowrap}
+.tip{position:fixed;pointer-events:none;background:#fff;border:1px solid var(--line);box-shadow:0 8px 24px rgba(20,28,38,.16);border-radius:8px;padding:6px 8px;font-size:11.5px;font-family:var(--mono);z-index:20;white-space:nowrap}
 .best{display:grid;gap:6px;font-size:12.5px}
 .best .gv{display:grid;grid-template-columns:1fr auto;gap:4px 10px}
 .best .gv span:nth-child(odd){color:var(--mute)}
 .best .gv span:nth-child(even){font-family:var(--mono);text-align:right}
-.scn{position:absolute;top:12px;right:12px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600;padding:4px 9px;border-radius:3px}
-@media (max-width:900px){.grid2,.grid3{grid-template-columns:1fr}.page{position:static}}
-@media (max-width:900px){main{grid-template-columns:1fr;grid-template-rows:minmax(300px,55vh) auto}aside{border-left:0;border-top:1px solid var(--line)}body{overflow:auto}.app{height:auto;min-height:100%}.logo{display:none}}
+@media (max-width:900px){.grid2,.grid3{grid-template-columns:1fr!important}}
 </style>
 </head>
 <body>
-<div class="app">
-  <header class="top">
-    <a class="back" href="/">← ONE STATION</a>
-    <span class="crumb">Factory Builder</span>
-    <a class="logo" href="/" title="처음 화면으로" style="text-decoration:none;color:inherit">ONE <em>SIMULATION</em></a>
-    <nav class="modes" id="modes"><button data-m="run" class="on">실행</button><button data-m="cmp">시나리오 비교</button><button data-m="opt">최적화</button></nav>
-  </header>
+<div class="hud-app" data-p="">
   <main>
     <div class="view">
       <canvas id="c"></canvas>
-      <div id="tags"></div>
-      <div id="bnLabel" class="bnlabel" hidden></div>
-      <div id="flow" class="flow" hidden></div>
-      <div class="views" id="views"></div>
-      <div class="legend"><span><i class="st-busy"></i>가동</span><span><i class="st-idle"></i>대기</span><span><i class="st-blocked"></i>막힘</span><span><i class="st-down"></i>고장</span><span><i class="st-setup"></i>교체</span></div>
-      <div class="scn" id="scn" hidden></div>
+      <div id="tags" class="hud-pins"></div>
+      <div id="jump" class="glass" hidden><span></span><button type="button">여기서 멈추기</button></div>
       <div id="loading">3D 라인 불러오는 중…</div>
     </div>
-    <aside>
-      <section>
-        <h2>결과 <span id="kpiNote">0시간 경과</span></h2>
-        <div class="kpis">
-          <div class="kpi"><b id="kOut">0</b><span>생산 (양품)</span></div>
-          <div class="kpi"><b id="kRate">–</b><span>시간당 생산 <small id="kRate1">최근 1시간 –</small></span></div>
-          <div class="kpi"><b id="kLt">–</b><span>리드타임 (투입→포장)</span></div>
-          <div class="kpi"><b id="kWip">0</b><span>재공</span></div>
-          <div class="kpi"><b id="kNg">0</b><span>불량</span></div>
-          <div class="kpi"><b id="kPal">0 / 0</b><span>지그 팔레트 사용 / 전체</span></div>
-        </div>
-      </section>
-      <section>
-        <h2>병목</h2>
-        <div class="bn-box"><b id="bnName">–</b><span id="bnWhy">실행하면 표시됩니다</span></div>
-      </section>
-      <section>
-        <h2>공정 <span>가동 · 막힘 · 고장</span></h2>
-        <div id="rows"></div>
-      </section>
-      <section>
-        <h2>이벤트</h2>
-        <div id="log"></div>
-      </section>
-      <section>
-        <h2>조건</h2>
-        <div class="form">
-          <span>지그 팔레트</span><input id="pal" type="range" min="4" max="24" step="1" value="8"><output id="palO">8</output>
-          <span>난수 시드</span><input id="seed" type="range" min="1" max="9" step="1" value="1"><output id="seedO">1</output>
-          <span>실행 시간</span><input id="hor" type="range" min="1" max="24" step="1" value="8"><output id="horO">8 h</output>
-          <label class="ck"><input id="det" type="checkbox"> 변동·고장·불량 없이 (손계산 확인용)</label>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn pri" id="apply">이 조건으로 다시 실행</button></div>
-      </section>
-    </aside>
+    <nav class="hud-rail glass" id="rail" aria-label="패널" hidden><button type="button" data-open="res"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19v-6M12 19V5M19 19v-9"/></svg>결과</button><button type="button" data-open="mac"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>설비</button><button type="button" data-open="flow"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="6" r="2.2"/><circle cx="18.5" cy="18" r="2.2"/><path d="M7.7 6H14a3 3 0 0 1 0 6h-4a3 3 0 0 0 0 6h6.3"/></svg>흐름</button><button type="button" data-open="view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>보기</button></nav>
+    <section class="hud-p glass" data-p="res" aria-label="결과"><h2>결과<button type="button" class="hud-x" data-shut aria-label="닫기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2><div id="pRes" style="display:grid;gap:14px"></div></section>
+    <section class="hud-p glass" data-p="mac" aria-label="설비"><h2>설비<button type="button" class="hud-x" data-shut aria-label="닫기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2><div id="rows"></div></section>
+    <section class="hud-p glass" data-p="flow" aria-label="흐름"><h2>흐름<button type="button" class="hud-x" data-shut aria-label="닫기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2><div id="links" style="display:grid;gap:12px"></div><a class="hud-act" href="/build" style="text-decoration:none;color:inherit;text-align:center;box-sizing:border-box;margin:0">ONE BUILDER에서 고치기</a></section>
+    <section class="hud-p glass" data-p="view" aria-label="보기"><h2>보기<button type="button" class="hud-x" data-shut aria-label="닫기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2><div><div class="hud-lab">이름표</div><div class="hud-seg" role="group" aria-label="이름표"><button type="button" data-tags="off">끔</button><button type="button" data-tags="bad">문제만</button><button type="button" data-tags="all">전체</button></div></div><div id="views"></div></section>
     <div class="page" id="pg-cmp" hidden><div class="wrap">
       <h1>시나리오 비교</h1>
       <div class="card"><div class="bar cmpbar">
@@ -270,13 +174,17 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
       <div class="card"><h3>평가한 후보 (생산 대 비용)</h3><div id="paretoChart"></div></div>
     </div></div>
   </main>
-  <footer>
-    <button id="play" title="재생 / 일시정지 (Space)">▶</button>
-    <div class="speeds" id="speeds"></div>
-    <span id="clock">00:00:00</span>
-    <input id="seek" type="range" min="0" max="28800" step="1" value="0" aria-label="시뮬레이션 시각">
-    <span id="horizonL">8 h</span>
+  <header class="hud-l glass"><a class="hud-ic" id="back" href="/build" title="ONE BUILDER로" aria-label="ONE BUILDER로"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></a><span class="hud-name"><small>ONE SIMULATION</small><a class="nm" id="crumb" href="/sim" title="시뮬레이션 목록">시뮬레이션</a></span></header>
+  <div class="hud-kpi glass" id="kpi" hidden><span><small>완성</small><b><span data-k="ok">0</span><i>개</i></b></span><span><small>시간당 생산</small><b data-k="uph">–</b></span><span><small>재공</small><b><span data-k="wip">0</span><i>개</i></b></span><span><small>불량</small><b><span data-k="ng">0</span><i>개</i></b></span><span><small>병목</small><b data-k="bn">–</b></span></div>
+  <div class="hud-r glass"><nav id="modes" style="display:flex;gap:2px" hidden><button class="t on" data-m="run">실행</button><button class="t" data-m="cmp">시나리오 비교</button><button class="t" data-m="opt">최적화</button></nav><a id="bMon" class="wide" title="같은 시뮬레이션을 ONE MONITOR에서 봅니다" hidden>ONE MONITOR</a><span class="sep wide"></span><button type="button" class="hud-ic" data-bare title="화면만 보기 (H)" aria-label="화면만 보기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+  <footer class="hud-player glass" id="player" hidden>
+    <button id="play" title="재생 / 일시정지 (Space)" aria-label="재생 / 일시정지"></button>
+    <span class="now"><span id="clock">00:00:00</span><span id="phaseNow"></span></span>
+    <div class="track"><div id="phases"></div><div id="fill"></div><input id="seek" type="range" min="0" max="28800" step="1" value="0" aria-label="시뮬레이션 시각"></div>
+    <button id="horizonL" title="막대 길이: 1사이클 / 하루"></button>
+    <button id="speed" title="배속"><span></span><small id="pace" hidden></small></button>
   </footer>
+  <button type="button" class="hud-show glass" data-bare><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>메뉴 보이기</button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
@@ -293,6 +201,7 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="js/one-stage.js"></script>
+<script src="js/one-hud.js"></script>
 <script>
 // a simulation saved in ONE BUILDER (js/sim-saves.js), picked from the saved list and run by js/sim-build.js.
 // The old welding-module demo line (sim-run / sim-lab) is gone.

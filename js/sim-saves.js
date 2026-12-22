@@ -2,6 +2,7 @@
 // ONE SIMULATION은 이 목록에서 하나를 골라 재생합니다. 시뮬레이션은 이 브라우저(localStorage)에만 있습니다.
 // 키가 one.build. 로 시작하므로 VR 연결(js/sim-link.js)이 헤드셋으로 같이 보냅니다.
 //   one.build.sims         목록 [{ id, name, savedAt, machines, flows }] (새것이 앞)
+//   one.build.simm.<id>    첫 사이클의 공정 시작 시각 (3D 실행이 잰 값)
 //   one.build.sim.<id>     본문 { factory, machines }
 //   one.build.sim.current  지금 SIMULATION에서 연 시뮬레이션 (헤드셋이 같은 것을 엽니다)
 (() => {
@@ -9,7 +10,7 @@
   const IDX = 'one.build.sims', CUR = 'one.build.sim.current', body = id => 'one.build.sim.' + id;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));   // throws when the browser is full: the caller says so
-  const GV = 2;
+  const GV = 2, MV = 1;
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const list = () => { const l = read(IDX); return Array.isArray(l) ? l.filter(x => x && x.id) : []; };
   const summary = f => ({ machines: (f.machines || []).length, flows: (f.flows || f.process?.flows || []).length });
@@ -24,11 +25,15 @@
       return meta;
     },
     rename(id, name) { const l = list(), m = l.find(x => x.id === id); if (!m || !String(name).trim()) return; m.name = String(name).trim().slice(0, 80); write(IDX, l); },
-    remove(id) { try { localStorage.removeItem(body(id)); localStorage.removeItem('one.build.simg.' + id); write(IDX, list().filter(x => x.id !== id)); if (read(CUR) === id) localStorage.removeItem(CUR); } catch { /* */ } },
+    remove(id) { try { localStorage.removeItem(body(id)); localStorage.removeItem('one.build.simg.' + id); localStorage.removeItem('one.build.simm.' + id); write(IDX, list().filter(x => x.id !== id)); if (read(CUR) === id) localStorage.removeItem(CUR); } catch { /* */ } },
     /* the save's line as its 3D run measured it (machines, flows, carrier drives), kept so scenario compare can run a save
        that is not the one open; GV = the format's version (an older one is measured again) */
     graph(id) { const g = read('one.build.simg.' + id); return g && g.v === GV ? g.g : null; },
     setGraph(id, g) { try { write('one.build.simg.' + id, { v: GV, g }); } catch { /* full: compare measures it again */ } },
+    /* when each phase of the first cycle really started (s), measured by the 3D run: the time bar is exact from the next opening
+       on. MV = raise it when the run itself changes (speeds, stacking …), so old times are measured again */
+    marks(id) { const m = read('one.build.simm.' + id); return m && m.v === MV && Array.isArray(m.t) ? m.t : null; },
+    setMarks(id, t) { try { write('one.build.simm.' + id, { v: MV, t }); } catch { /* full: measured again */ } },
     get current() { return read(CUR); },
     set current(id) { try { if (id) write(CUR, id); else localStorage.removeItem(CUR); } catch { /* */ } },
   };
