@@ -612,12 +612,14 @@
   chip('X-RAY', b => { xray = !xray; if (xray) stage.addTwin(root, xrayHot); stage.ghost(xray); b.classList.toggle('on', xray); });
   /* 보기 켜고 끄기 (user 2026-12-20, like the builder's): floor lines, routes, cell areas and the name tags, each on its own chip.
      Remembered in this browser; nothing in the saved simulation changes. */
-  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, carts: true }, read('one.sim.show') || {});
+  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, carts: true }, read('one.sim.show') || {}, { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js)
   const applyShow = () => { for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
     if (k) o.visible = SHOW[k]; o.traverse(x => { if (x.userData.cell) x.visible = SHOW.cells; }); } };
+  let routeChip = null;
   for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 경로', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'],
     ['mtags', '설비 이름표', '설비 이름과 상태 점'], ['otags', '객체 이름표', '이름표를 단 객체 (진공로 등)'], ['carts', '대차 수량', '대차에 실린 개수 표시']]) {
-    const b = chip(txt, () => { SHOW[k] = !SHOW[k]; try { localStorage.setItem('one.sim.show', JSON.stringify(SHOW)); } catch (e) { /* not remembered */ } b.classList.toggle('on', SHOW[k]); applyShow(); }); b.classList.toggle('on', SHOW[k]); b.title = `${tip} 보이기 · 숨기기`; }
+    const b = chip(txt, () => { if (k === 'routes') return OneShow.setRoutes(!SHOW.routes); SHOW[k] = !SHOW[k]; try { localStorage.setItem('one.sim.show', JSON.stringify(SHOW)); } catch (e) { /* not remembered */ } b.classList.toggle('on', SHOW[k]); applyShow(); }); b.classList.toggle('on', SHOW[k]); b.title = `${tip} 보이기 · 숨기기`; if (k === 'routes') routeChip = b; }
+  const routesOff = OneShow.onRoutes(on => { SHOW.routes = on; routeChip.classList.toggle('on', on); applyShow(); });
   applyShow();
   // a model that arrives while X-RAY is on gets its outline too (otherwise it would vanish in the ghost view)
   L.onModel(g => { if (disposed) return; stage.tune(g); if (xray) stage.addTwin(g, xrayHot); if (mono) stage.studio(g, true); });
@@ -749,7 +751,7 @@
           ...mstations.map(s => ({ name: s.name, state: s.state || 'idle', made: s.made, util: s.busy / (s.busy + s.blocked + s.idle || 1), note: s.fur ? s.fur.F.map(F => furTxt({ F, R: s.fur })[0]).join(' · ') : '' }))] }; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,
-    dispose() { disposed = true; stage.renderer.setAnimationLoop(null); removeEventListener('keydown', onKey);
+    dispose() { disposed = true; routesOff(); stage.renderer.setAnimationLoop(null); removeEventListener('keydown', onKey);
       stage.world.remove(root); for (const g of [bnRing, bn0]) if (g && g.parent) g.parent.remove(g); stage.overlay.remove(slab);
       for (const el of mine) el.remove(); } };
   document.dispatchEvent(new Event('one-sim-ready'));

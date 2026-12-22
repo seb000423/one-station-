@@ -324,6 +324,7 @@ main{display:block;position:absolute;inset:0}
         <button class="chip" data-view="front">정면</button>
         <button class="chip" data-view="top">상면</button>
         <button class="chip" data-view="scale">계량·도포부</button>
+        <button class="chip" id="routeChip" title="AMR · 지게차가 다니는 노선 보이기 · 숨기기" aria-pressed="true" hidden>AMR 경로</button>
       </div>
       <div class="hud bl" hidden><div class="card" id="jread"></div></div>
       <div class="hud bc" hidden>
@@ -463,6 +464,8 @@ main{display:block;position:absolute;inset:0}
 <script src="js/sim-panel.js"></script>
 <script src="js/save-edit.js"></script>
 <script src="js/sim-saves.js"></script>
+<script src="js/one-show.js"></script>
+<script src="js/monitor-look.js"></script>
 <script src="js/monitor-sim.js"></script>
 <script>
 (() => {
@@ -559,11 +562,15 @@ main{display:block;position:absolute;inset:0}
       await new Promise(r => frame.addEventListener('load', r, { once: true }));
       for (const t0 = Date.now(); !(viewer = findViewer());) { if (no !== simNo) return; if (Date.now() - t0 > 40000) throw new Error('realvirtual 응답 없음'); await new Promise(r => setTimeout(r, 200)); }
       const s = await window.MonitorSim.open(id, viewer, say); if (no !== simNo) return s.close();
-      SIM = s; tuneLights(viewer); simLights(viewer); frame.classList.add('ready'); simHud();
+      SIM = s; tuneLights(viewer); window.MonitorLook.apply(viewer, { area: s.info().area }); applyRoutes(); frame.classList.add('ready'); simHud();
     } catch (e) { say(e.message, true); }
   }
-  // the simulation's white machines burn out under the lights tuned for the dark station model
-  function simLights(v) { if (v.scene && 'environmentIntensity' in v.scene) v.scene.environmentIntensity = 0.55; if (v.ambientLight) v.ambientLight.intensity = 0.15; if (v.dirLight) v.dirLight.intensity = 0.9; if (v.markRenderDirty) v.markRenderDirty(); }
+  /* AMR 경로 켜고 끄기: the same setting as in ONE BUILDER and ONE SIMULATION (js/one-show.js). A simulation shows and hides its own
+     routes and the view copies that; in a saved station the painted route bands are found by their colour. */
+  function applyRoutes() { const on = window.OneShow.routes, b = $('#routeChip'); let found = !!SIM;
+    if (SIM) SIM.routes(on); else if (viewer && viewer.scene) viewer.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.type === 'MeshBasicMaterial' && m.color && /^(1aa7c2|6fb03f)$/.test(m.color.getHexString())) { m.visible = on; found = true; } });
+    b.hidden = !found; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (viewer && viewer.markRenderDirty) viewer.markRenderDirty(); }
+  $('#routeChip').addEventListener('click', () => window.OneShow.setRoutes(!window.OneShow.routes)); window.OneShow.onRoutes(applyRoutes);
   function simHud() {
     const I = SIM.info(); if (!I) return; const on = SIM.playing, KO = { busy: '가동', idle: '대기', blocked: '막힘' };
     const st = $('.hud.tl .status .eyebrow'); st.textContent = '시뮬레이션'; delete st.dataset.line;
@@ -692,6 +699,10 @@ main{display:block;position:absolute;inset:0}
     } catch (e) {}
     return null;
   }
+  // the realistic look (js/monitor-look.js) once the station's model is in; its own dark floor slab gives way to the concrete one
+  function dressStation(v, n = 0) { if (v !== viewer || SIM || simId) return; const F = (ROOT && ROOT.version === 2 && ROOT.factory) || (TL && TL.panel && TL.panel.layout && TL.panel.layout.factory);
+    if (!v.currentModel || !window.MonitorLook.apply(v, { area: F ? { x: 0, z: 0, width: F.width, depth: F.depth } : null })) { if (n < 120) setTimeout(() => dressStation(v, n + 1), 500); return; }
+    applyRoutes(); }
   // closer to console 1's look: less flat ambient, a stronger key light with soft shadows; a dark navy
   // backdrop and floor instead of realvirtual's light grey
   function tuneLights(v) {
@@ -711,7 +722,7 @@ main{display:block;position:absolute;inset:0}
       if (v.scene && v.scene.background && v.scene.background.set) v.scene.background.set(0x15151a);
       const gmesh = v.groundMesh || v._groundMesh, gm = gmesh && gmesh.material; if (gm && gm.color) { gm.color.set(0x1e1e24); if ('roughness' in gm) gm.roughness = 0.55; gm.needsUpdate = true; }
       if ('_groundColor' in v && v._groundColor && v._groundColor.set) v._groundColor.set(0x1e1e24);
-      v.__oneStationLights = true; frame.classList.add('ready');
+      v.__oneStationLights = true; frame.classList.add('ready'); if (!SIM && !simId) dressStation(v);
       // land on the whole factory (전체), not realvirtual's fit of everything in the file
       setTimeout(() => { const b = document.querySelector('[data-view="all"]'); if (b) b.click(); }, 400);
       if (v.markRenderDirty) v.markRenderDirty();
