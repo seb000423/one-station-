@@ -16,7 +16,7 @@ body{overflow:hidden;word-break:keep-all}
 *{box-sizing:border-box}
 button{font:inherit;color:inherit}
 main,.view{position:absolute;inset:0}
-.view{background:linear-gradient(180deg,#c3cbca,#d9dddb)}
+.view{background:linear-gradient(180deg,#d8d8d9,#d8d8d9)}
 #rv{display:block;width:100%;height:100%;border:0;background:transparent;opacity:0;transition:opacity .5s}
 #rv.ready{opacity:1}
 .scroll{overflow-y:auto;flex:1;min-height:0}
@@ -320,12 +320,12 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
      same-origin iframe gets a stylesheet: only the 3D canvas and its AGPL "Powered by realvirtual WEB"
      line stay, restyled small in the corner (the AGPL notice must remain visible). */
   const SKIN = `
-    html,body{background:#c3cbca!important}
+    html,body{background:#d8d8d9!important}
     #react-root{display:none!important}
     body>*:not(#app):not(#rv-watermark):not(#loading-overlay):not(script):not(style){display:none!important}
     #app>*:not(#rv-viewport){display:none!important}
     #rv-viewport{inset:0!important;left:0!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;height:auto!important}
-    #loading-overlay{background:#c3cbca!important}
+    #loading-overlay{background:#d8d8d9!important}
     #rv-watermark{bottom:12px!important;right:14px!important;padding:2px 6px!important;font-size:11px!important;background:transparent!important;color:rgba(30,40,46,.78)!important;letter-spacing:.02em!important}
     #rv-watermark:hover{color:#141c26!important}
     @media (max-width:899px){#rv-watermark{bottom:2px!important;right:4px!important;font-size:8px!important}}`;
@@ -697,7 +697,10 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
     let pos, tgt;
     if (k === 'top') { const d = Math.max((W / 2) / Math.tan(hf / 2), (D / 2) / Math.tan(vf / 2)) * 1.08 + H; pos = new V3(0, d, 0.001); tgt = new V3(0, 0, 0); }
     else if (k === 'front') { const d = Math.max((W / 2) / Math.tan(hf / 2), (H / 2 + D * 0.15) / Math.tan(vf / 2)) * 1.1 + D / 2; tgt = new V3(0, H * 0.3, 0); pos = new V3(0, 0.3, 1).normalize().multiplyScalar(d).add(tgt); }
-    else if (k === 'all') { const R = Math.sqrt(W * W + D * D + H * H) / 2, d = R / Math.sin(Math.min(vf, hf) / 2) * 0.92; tgt = new V3(0, H * 0.2, 0); pos = new V3(0.62, 0.62, 0.82).normalize().multiplyScalar(d).add(tgt); }
+    else if (k === 'all') { // the same angle as ONE SIMULATION, as close as the whole floor allows
+      const dir = new V3(1, 0.86, 1).normalize(), rt = new V3(1, 0, -1).normalize(), up = new V3().crossVectors(dir, rt); let d = 0;
+      for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) { const c = new V3(x, 0, z); d = Math.max(d, c.dot(dir) + 1.12 * Math.max(Math.abs(c.dot(rt)) / Math.tan(hf / 2), Math.abs(c.dot(up)) / Math.tan(vf / 2))); }
+      tgt = new V3(0, 0, 0); pos = dir.multiplyScalar(d); }
     else { // scale: around the scale, positioner and dispensing robot of the chosen cell
       const L = (TL && TL.panel.layout) || {}, c = L.cell || { x: 0, z: 0, rot: 0 }, co = Math.cos(c.rot || 0), si = Math.sin(c.rot || 0);
       const w = (x, z) => [c.x + co * x + si * z, c.z - si * x + co * z];

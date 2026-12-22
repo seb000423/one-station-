@@ -39,7 +39,7 @@
       if (q.length) { r = g.clone(); for (const [k, a] of q) { const f = new w.Float32Array(a.count * a.itemSize), get = [a.getX, a.getY, a.getZ, a.getW]; for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = get[c].call(a, i); r.setAttribute(k, new T.BufferAttribute(f, a.itemSize)); } }
       geo.set(g, r); return r; };
     // the outer walls stand cut off low and pale, so the line is seen from every side (the look the user picked, 2026-12-22)
-    const low = new Set(), cut = 1.1, pale = new T.MeshStandardMaterial({ color: 0xe9e7e1, roughness: 0.7 }), b = new T.Box3(); for (const { it, o } of S.objs.values()) if (/^building\.(walls|openings)$/.test(it.path)) low.add(o);
+    const low = new Set(), cut = 1.1, pale = new T.MeshStandardMaterial({ color: 0xd9dfe8, roughness: 0.7 }), b = new T.Box3(); for (const { it, o } of S.objs.values()) if (/^building\.(walls|openings)$/.test(it.path)) low.add(o);
     const inWall = o => { for (let p = o; p; p = p.parent) if (low.has(p)) return true; return false; };
     const nodes = walk(S, (o, mv, up, n) => { const c = o.isMesh ? new T.Mesh(floats(o.geometry), o.material) : new T.Group(); c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
       if (low.has(o)) { const H = b.setFromObject(o).max.y; if (H > cut) c.scale.y *= cut / H; } if (o.isMesh && inWall(o)) c.material = pale;
