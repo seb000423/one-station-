@@ -21,16 +21,18 @@
   }
 
   const skipNode = o => o.name === 'person' || o.name === 'operator' || o.name === 'placeholder' || o.isLight || o.isSprite || o.isLine;
-  // walks the run's scene as it goes to the viewer: visit(o, moves, parent's result); returns the moving objects in order
-  function walk(S, visit) {
+  // walks the run's scene as it goes to the viewer: visit(o, moves, parent's result); returns the moving objects.
+  // keys: each one's place by names (a glTF model's children arrive in no fixed order), to find it again in a new run
+  function walk(S, visit, keys = []) {
     const move = movingNodes(S), parts = new Set(S.parts.map(p => p.o)), nodes = [];
-    const go = (o, up, inMove) => { const mv = move.has(o); if (parts.has(o) || skipNode(o) || (!o.visible && !mv && !inMove)) return;
-      const r = visit(o, mv, up, nodes.length); if (mv) nodes.push(o); for (const k of o.children) go(k, r, mv || inMove); };
-    go(S.root, null, false); return nodes;
+    const go = (o, up, inMove, key) => { const mv = move.has(o); if (parts.has(o) || skipNode(o) || (!o.visible && !mv && !inMove)) return;
+      const r = visit(o, mv, up, nodes.length); if (mv) { nodes.push(o); keys.push(key); }
+      const seen = {}; for (const k of o.children) { const n = seen[k.name] = (seen[k.name] || 0) + 1; go(k, r, mv || inMove, `${key}/${k.name}#${n}`); } };
+    go(S.root, null, false, ''); return nodes;
   }
 
   // the scene as a GLB: node i of the run is named n<i>; the part shapes (good / 불량) are kept apart, below the floor, to be copied
-  async function toGlb(w, S) {
+  async function toGlb(w, S, keys) {
     const T = w.THREE; let top = null;
     const geo = new Map(), floats = g => { if (geo.has(g)) return geo.get(g); let r = g;
       const q = Object.entries(g.attributes).filter(([, a]) => a.isInterleavedBufferAttribute || a.normalized || !(a.array instanceof w.Float32Array)); // quantized models: the exporter takes floats only
@@ -38,7 +40,7 @@
       geo.set(g, r); return r; };
     const nodes = walk(S, (o, mv, up, n) => { const c = o.isMesh ? new T.Mesh(floats(o.geometry), o.material) : new T.Group(); c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
       if (mv) { c.name = 'n' + n; c.userData = { realvirtual: { BakeRole: 'chunk' } }; }
-      if (up) up.add(c); else top = c; return c; });
+      if (up) up.add(c); else top = c; return c; }, keys);
     top.name = 'ONE_SIM';
     const ok = S.newPart([0, 0, 0]), shape = (name, mat) => { const g = new T.Group(); g.name = name; g.position.y = -20; g.userData = { realvirtual: { BakeRole: 'chunk' } }; ok.o.traverse(o => { if (o.isMesh) { const m = new T.Mesh(o.geometry, mat || o.material); m.position.copy(o.position); m.quaternion.copy(o.quaternion); g.add(m); } }); top.add(g); };
     shape('part_ok'); shape('part_ng', new T.MeshStandardMaterial({ color: 0xd2453c, roughness: 0.6 })); S.root.remove(ok.o); S.parts.splice(S.parts.indexOf(ok), 1);
@@ -48,17 +50,17 @@
   }
 
   async function open(id, viewer, onState = () => {}) {
-    let dead = false, frame = null, url = null, S = null, w = null, nodes = [], pairs = [], pool = { ok: [], ng: [] }, seekTo = null, acc = 0, last = 0;
+    let dead = false, frame = null, url = null, S = null, w = null, nodes = [], keys = [], pairs = [], pool = { ok: [], ng: [] }, seekTo = null, acc = 0, last = 0;
     const gone = () => { if (dead) throw new Error('closed'); };
     const close = () => { dead = true; if (frame) frame.remove(); if (url) URL.revokeObjectURL(url); frame = null; S = null; };
     const ready = async () => { const t0 = Date.now(); for (;;) { gone(); S = w.ONE_SIMB; if (S && !S.disposed && S.ready()) return; if (Date.now() - t0 > 90000) throw new Error('설비 모델을 불러오지 못했습니다'); await sleep(200); } };
     const boot = async () => { onState('시뮬레이션 여는 중…'); if (frame) frame.remove(); frame = document.createElement('iframe'); frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
       frame.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px;border:0;opacity:0;pointer-events:none;z-index:-1'; frame.src = `/sim?sim=${encodeURIComponent(id)}&mirror=1`; document.body.appendChild(frame);
       await new Promise(r => frame.addEventListener('load', r, { once: true })); w = frame.contentWindow; await ready(); };
-    const session = { playing: true, speed: 10, close, get t() { return S ? S.t : 0; }, get seeking() { return seekTo; }, info: () => S && S.info(),
+    const session = { playing: true, speed: 10, close, get pairs() { return pairs; }, get t() { return S ? S.t : 0; }, get seeking() { return seekTo; }, info: () => S && S.info(),
       seek(t) { if (S && t >= S.t) seekTo = t; else session.restart(t); },
       // back in time = the same run again from 0 (it is deterministic); its objects come in the same order, so the viewer's stay
-      async restart(t = 0) { if (!S) return; S = null; seekTo = null; acc = 0; try { await boot(); const again = walk(S, () => null); if (again.length !== nodes.length) throw new Error('다시 시작하지 못했습니다'); nodes = again; pairs.forEach((p, i) => { p.s = again[p.i]; }); if (t > 0) seekTo = t; onState(''); } catch (e) { if (!dead) onState(e.message, true); } },
+      async restart(t = 0) { if (!S) return; S = null; seekTo = null; acc = 0; try { await boot(); const ks = [], again = walk(S, () => null, ks), by = new Map(ks.map((k, i) => [k, again[i]])); if (keys.some(k => !by.has(k))) throw new Error('다시 시작하지 못했습니다'); for (const p of pairs) p.s = by.get(keys[p.i]); if (t > 0) seekTo = t; onState(''); } catch (e) { if (!dead) onState(e.message, true); } },
       tick(now = performance.now()) { if (!S || !pairs.length) { last = now; return; } const real = Math.min(0.25, (now - last) / 1000); last = now; const end = performance.now() + 30;
         if (seekTo != null) { while (S.t + H / 2 < seekTo && performance.now() < end) S.hop(1); if (S.t + H / 2 >= seekTo) seekTo = null; }
         else if (session.playing) { acc = Math.min(acc + real * session.speed, 5); while (acc >= H && performance.now() < end) { S.hop(1); acc -= H; } } else return;
@@ -72,10 +74,9 @@
       for (const k of ['ok', 'ng']) for (let i = used[k]; i < pool[k].length; i++) pool[k][i].visible = false;
       viewer.markRenderDirty(); if (viewer.markShadowsDirty) viewer.markShadowsDirty();
     }
-    Object.defineProperty(session, 'pairs', { get: () => pairs });
     try {
       await boot(); onState('3D 장면 만드는 중…'); await new Promise((r, x) => { const s = w.document.createElement('script'); s.src = EXPORTER; s.onload = r; s.onerror = () => x(new Error('3D 변환기를 불러오지 못했습니다')); w.document.head.appendChild(s); });
-      const R = await toGlb(w, S); gone(); nodes = R.nodes; url = URL.createObjectURL(new Blob([R.glb], { type: 'model/gltf-binary' }));
+      const R = await toGlb(w, S, keys); gone(); nodes = R.nodes; url = URL.createObjectURL(new Blob([R.glb], { type: 'model/gltf-binary' }));
       session.bytes = R.glb.byteLength; onState('realvirtual로 보내는 중…'); await viewer.loadModel(url); gone();
       const by = new Map(); viewer.scene.traverse(o => { if (/^n\d+$|^part_(ok|ng)$/.test(o.name) && !by.has(o.name)) by.set(o.name, o); });
       nodes.forEach((s, i) => { const v = by.get('n' + i); if (v) { v.matrixAutoUpdate = true; for (let p = v; p; p = p.parent) p.matrixWorldAutoUpdate = true; pairs.push({ v, s, i }); } });
