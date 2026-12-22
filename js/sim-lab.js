@@ -60,14 +60,14 @@
   function frame({ w = 640, h = 240, x, y, xTicks, yTicks, xFmt = String, yFmt = String, xLabel = '', yLabel = '' }) {
     const m = { l: 52, r: 14, t: 12, b: 34 }, X = v => m.l + (v - x[0]) / (x[1] - x[0] || 1) * (w - m.l - m.r), Y = v => h - m.b - (v - y[0]) / (y[1] - y[0] || 1) * (h - m.t - m.b);
     let s = '';
-    for (const t of yTicks) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="#1c1d1f"/><text x="${m.l - 6}" y="${Y(t) + 3.5}" text-anchor="end">${yFmt(t)}</text>`;
+    for (const t of yTicks) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(t)}" y2="${Y(t)}" style="stroke:var(--line,#1c1d1f)"/><text x="${m.l - 6}" y="${Y(t) + 3.5}" text-anchor="end">${yFmt(t)}</text>`;
     for (const t of xTicks) s += `<text x="${X(t)}" y="${h - m.b + 15}" text-anchor="middle">${xFmt(t)}</text>`;
-    s += `<line x1="${m.l}" x2="${w - m.r}" y1="${h - m.b}" y2="${h - m.b}" stroke="#3a3c40"/>`;
+    s += `<line x1="${m.l}" x2="${w - m.r}" y1="${h - m.b}" y2="${h - m.b}" style="stroke:var(--dim,#3a3c40)"/>`;
     if (xLabel) s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">${esc(xLabel)}</text>`;
     if (yLabel) s += `<text x="12" y="${(m.t + h - m.b) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(m.t + h - m.b) / 2})">${esc(yLabel)}</text>`;
     return { X, Y, svg: body => `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img">${s}${body}</svg>` };
   }
-  const dot = (cx, cy, r, fill, tipHtml, ring = '#0a0a0b') => `<g data-tip="${esc(tipHtml)}"><circle cx="${cx}" cy="${cy}" r="9" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${ring}" stroke-width="2"/></g>`;
+  const dot = (cx, cy, r, fill, tipHtml, ring = 'var(--panel,#0a0a0b)') => `<g data-tip="${esc(tipHtml)}"><circle cx="${cx}" cy="${cy}" r="9" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${ring}" stroke-width="2"/></g>`;
 
   /* ================================================================ scenario compare */
   /* Each side is a saved simulation, picked by its name (user 2026-12-20): the one open now or another from the saved list
