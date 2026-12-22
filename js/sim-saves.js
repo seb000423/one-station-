@@ -14,9 +14,13 @@
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const list = () => { const l = read(IDX); return Array.isArray(l) ? l.filter(x => x && x.id) : []; };
   const summary = f => ({ machines: (f.machines || []).length, flows: (f.flows || f.process?.flows || []).length });
+  // 예시 공정 A · B: always in ONE MONITOR's list, not stored — drawn from js/plant-machines.js when opened (the page that runs it has
+  // window.OnePlant). Kept once made, so a run started again gets the same factory
+  const EXAMPLES = [{ id: 'example-a', name: '예시 공정 A', note: '수동 도포', make: 'exampleA' }, { id: 'example-b', name: '예시 공정 B', note: '자동 도포', make: 'exampleB' }], made = {};
+  const example = id => { const m = EXAMPLES.find(x => x.id === id); return m && window.OnePlant ? (made[id] = made[id] || { ...m, factory: window.OnePlant[m.make](), machines: {} }) : null; };
   window.OneSimSaves = {
-    list,
-    get(id) { const m = list().find(x => x.id === id), b = m && read(body(id)); return b && b.factory ? { ...m, ...b } : null; },
+    list, examples: EXAMPLES,
+    get(id) { const ex = example(id); if (ex) return ex; const m = list().find(x => x.id === id), b = m && read(body(id)); return b && b.factory ? { ...m, ...b } : null; },
     save({ name, factory, machines }) {
       const meta = { id: newId(), name: String(name || factory?.meta?.name || '시뮬레이션').slice(0, 80), savedAt: new Date().toISOString(), ...summary(factory || {}) };
       try { write(body(meta.id), { factory, machines: machines || {} }); write(IDX, [meta, ...list()]); }

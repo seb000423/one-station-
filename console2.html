@@ -178,7 +178,7 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
             <div class="lbl">시뮬레이션 <small id="simCount"></small></div>
             <div id="simList" aria-label="시뮬레이션 목록"></div>
           </div>
-          <div class="field">
+          <div class="field" id="saveField" hidden>
             <div class="lbl">모니터링 대상 <small id="saveInfo"></small></div>
             <div class="savepick"><select id="savePick" aria-label="저장된 스테이션"><option value="">— 저장본 선택 —</option></select><button type="button" id="saveDel" hidden>삭제</button></div>
           </div>
@@ -353,12 +353,8 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
   $('#retry').addEventListener('click', load);
 
   /* ---------- saved stations ---------- */
-  // built-in entry: the example process = ONE BUILDER's default factory (the partner plant line, js/plant-machines.js),
-  // exported as one GLB (realvirtual-models/example.glb, Draco) with its layout; shown when no save is asked for; never deleted
-  const BUILTIN = [{ id: 'example', name: '예시 공정 · 감마 라인', note: '1 감마 조립 → 2 수동 페이스트 도포 → 3 브레이징 투입 (진공로 4대) → 4 감마 검사', kind: 'factory', builtin: true,
-    glb: new URL('realvirtual-models/example.glb', location.href).href, timeline: new URL('realvirtual-models/example-timeline.json', location.href).href,
-    summary: { objects: 4, cells: 4, layout: { factory: { width: 64, depth: 28 } } } }];
-  let saves = BUILTIN.slice();
+  // factories recorded and sent to the server; the built-in entries are the simulations 예시 공정 A · B (js/sim-saves.js)
+  let saves = [];
   const VARIANT_KO = { tube: '튜브형', plate: '플레이트형' };
   const label = s => { const m = s.summary || {}, d = s.created ? new Date(s.created) : null; return [s.name, VARIANT_KO[m.variant] || m.variant, m.slots ? '지그 ' + m.slots + '개' : '', d ? d.toLocaleDateString('ko-KR') : ''].filter(Boolean).join(' · '); };
   // nothing on screen: no 3D view, no panels, just the hint to pick a save
@@ -369,7 +365,7 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
     $('#pickFirst').hidden = true; $('.app').classList.remove('no-target');
     setTarget({ glb: s.glb, timeline: s.timeline });
     $('#savePick').value = s ? s.id : '';
-    $('#saveDel').hidden = !s || !!s.builtin;
+    $('#saveDel').hidden = !s;
     $('#crumbTarget').textContent = s ? s.name : '기본 스테이션';
     const m = s && s.summary;
     $('#saveInfo').textContent = m && m.cycleTotal ? `C/T ${(m.cycleTotal / m.parts).toFixed(1)} s · OK ${m.ok} / NOK ${m.ng}` : '';
@@ -378,8 +374,9 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
     load();
   }
   /* ---------- simulations saved in ONE BUILDER (this browser) ---------- */
+  const simOf = id => [...window.OneSimSaves.examples, ...window.OneSimSaves.list()].find(x => x.id === id);
   async function chooseSim(id) {
-    const m = window.OneSimSaves.list().find(x => x.id === id); if (!m) return showNone();
+    const m = simOf(id); if (!m) return showNone();
     setTarget(DEFAULT); const no = simNo; simId = id; off.hidden = true; $('#pickFirst').hidden = true;
     const say = (t, bad) => { if (no !== simNo) return; $('#simMsg').hidden = !t; $('#simMsgT').textContent = bad ? '시뮬레이션을 열지 못했습니다 · ' + t : t; };
     $('.app').classList.remove('no-target'); $('.app').classList.add('sim'); $('#tagMode').hidden = false; figures([]); rowsHtml([]); panel.el.hidden = true; simPanel.el.hidden = false;
@@ -429,27 +426,27 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
     SIM.speed = simSpeed; simFar = Math.max(simFar, SIM.t); simHud(); const I = SIM.info();
     simPanel.update({ playing: SIM.playing, title: SIM.seeking != null ? '이동 중' : I?.phase || '', t: SIM.t, total: simTotal(), marks: I?.phases }); }
   requestAnimationFrame(function run(now) { requestAnimationFrame(run); if (SIM) SIM.tick(performance.now()); simTags(); });
-  function renderSims() { const l = window.OneSimSaves.list(); $('#simCount').textContent = l.length ? l.length + '개' : '';
-    $('#simList').innerHTML = l.length ? l.map(m => `<button type="button" data-sim="${esc(m.id)}" class="${m.id === simId ? 'on' : ''}"><b>${esc(m.name)}</b><span>${new Date(m.savedAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button>`).join('') : '<p class="empty">저장한 시뮬레이션이 없습니다</p>';
+  function renderSims() { const l = [...window.OneSimSaves.examples, ...window.OneSimSaves.list()]; $('#simCount').textContent = l.length + '개';
+    $('#simList').innerHTML = l.map(m => `<button type="button" data-sim="${esc(m.id)}" class="${m.id === simId ? 'on' : ''}"><b>${esc(m.name)}</b><span>${m.make ? m.note : `${new Date(m.savedAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개`}</span></button>`).join('');
     $('#simList').querySelectorAll('[data-sim]').forEach(b => b.addEventListener('click', () => chooseSim(b.dataset.sim))); }
   addEventListener('storage', e => { if (e.key === 'one.build.sims') renderSims(); });
   $('#pickOpen').addEventListener('click', () => $('#openTarget').click());
   async function loadSaves() {
     try {
       const r = await fetch('api/saves', { cache: 'no-store' });
-      if (r.ok) saves = BUILTIN.concat((await r.json()).saves || []);
-    } catch (e) { /* no API (local file / not deployed): built-in entries only */ }
+      if (r.ok) saves = (await r.json()).saves || [];
+    } catch (e) { /* no API (local file / not deployed) */ }
     $('#savePick').innerHTML = '<option value="">— 저장본 선택 —</option>' + saves.map(s => `<option value="${s.id}">${label(s).replace(/[<>&"]/g, '')}</option>`).join('');
     renderList();
   }
   const esc = t => String(t).replace(/[<>&"]/g, '');
   function renderList() {
-    renderSims();
+    renderSims(); $('#saveField').hidden = !saves.length;
     const cur = $('#savePick').value, card = (id, name, sub, fixed, note) => `<div class="card"><button type="button" data-id="${id}" class="pick ${id === cur ? 'on' : ''}"><b>${esc(name)}</b>${note ? `<span class="note">${esc(note)}</span>` : ''}<span>${esc(sub)}</span></button>${id && !fixed ? `<button type="button" class="edit" data-edit="${id}" title="이름 · 설명 수정" aria-label="${esc(name)} 수정">✎</button><button type="button" class="del" data-del="${id}" title="삭제 (불러오지 않음)" aria-label="${esc(name)} 삭제">×</button>` : ''}</div>`;
     $('#saveList').innerHTML = (saves.length ? saves.map(s => {
       const m = s.summary || {}, f = m.layout && m.layout.factory, d = s.created ? new Date(s.created).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '';
-      return card(s.id, s.name, [d, s.kind === 'factory' ? '팩토리 · ' + (m.cells ? '원스테이션 셀 ' + m.cells + ' · ' : '') + '객체 ' + m.objects : VARIANT_KO[m.variant] || m.variant, s.kind !== 'factory' && m.slots && '지그 ' + m.slots, m.cycleTotal && 'C/T ' + (m.cycleTotal / m.parts).toFixed(1) + 's', m.ok != null && 'OK ' + m.ok + '/NOK ' + m.ng, s.builtin ? '예시 공정' : '', f && f.width + '×' + f.depth + 'm'].filter(Boolean).join(' · '), s.builtin, s.note);
-    }).join('') : '<p class="empty">서버에 올린 저장본이 아직 없습니다. 저장본마다 ✎(이름·설명 수정)와 ×(삭제) 버튼이 붙습니다. 위의 예시 공정은 기본 항목이라 고치거나 지울 수 없습니다. 지금 ONE BUILDER의 저장은 이 브라우저에만 남고, ONE MONITOR로 보내는 기능은 아직 없습니다.</p>');
+      return card(s.id, s.name, [d, s.kind === 'factory' ? '팩토리 · ' + (m.cells ? '원스테이션 셀 ' + m.cells + ' · ' : '') + '객체 ' + m.objects : VARIANT_KO[m.variant] || m.variant, s.kind !== 'factory' && m.slots && '지그 ' + m.slots, m.cycleTotal && 'C/T ' + (m.cycleTotal / m.parts).toFixed(1) + 's', m.ok != null && 'OK ' + m.ok + '/NOK ' + m.ng, f && f.width + '×' + f.depth + 'm'].filter(Boolean).join(' · '), false, s.note);
+    }).join('') : '');
     $('#saveList').querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => choose(b.dataset.id)));
     $('#saveList').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); delSave(b.dataset.del); }));
     $('#saveList').querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const s = saves.find(x => x.id === b.dataset.edit);
@@ -459,7 +456,7 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
   // delete straight from the list: nothing is loaded; deleting the save on screen leaves the view as it is (pick another one yourself)
   let delPw = '';
   async function delSave(id) {
-    const s = saves.find(x => x.id === id); if (!s || s.builtin) return;
+    const s = saves.find(x => x.id === id); if (!s) return;
     const password = delPw || prompt(`"${s.name}" 저장본을 삭제합니다. 저장 비밀번호를 입력하세요.`); if (!password) return;
     const r = await fetch('api/saves', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.id, password }) });
     if (!r.ok) { delPw = ''; return alert('삭제 실패: ' + ((await r.json().catch(() => ({}))).error || r.status)); }
@@ -716,7 +713,7 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
 
   setTarget(DEFAULT);
   const wanted = new URL(location.href).searchParams.get('save'), wantedSim = new URL(location.href).searchParams.get('sim'); wantedT = +new URL(location.href).searchParams.get('t') || 0;
-  loadSaves().then(() => { renderList(); if (wantedSim && window.OneSimSaves.list().some(s => s.id === wantedSim)) chooseSim(wantedSim); else if (wanted && saves.some(s => s.id === wanted)) choose(wanted); else choose(BUILTIN[0].id); });   // no save asked for: the example process
+  loadSaves().then(() => { renderList(); if (wantedSim && simOf(wantedSim)) chooseSim(wantedSim); else if (wanted && saves.some(s => s.id === wanted)) choose(wanted); else chooseSim(window.OneSimSaves.examples[0].id); });   // nothing asked for: 예시 공정 A
 })();
 </script>
 </body>
