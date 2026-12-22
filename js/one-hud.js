@@ -13,7 +13,7 @@
   const drawMode = () => $$('[data-tags]').forEach(b => { b.classList.toggle('on', b.dataset.tags === mode); b.setAttribute('aria-pressed', b.dataset.tags === mode); });
   app.addEventListener('click', e => { const b = e.target.closest('[data-open],[data-shut],[data-bare],[data-tags]'); if (!b) return;
     if (b.dataset.open) panel(b.dataset.open); else if ('shut' in b.dataset) panel(''); else if (b.dataset.tags) setMode(b.dataset.tags); else bare(!app.classList.contains('bare')); });
-  addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  addEventListener('keydown', e => { if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.code === 'KeyH') bare(!app.classList.contains('bare')); else if (e.key === 'Escape') { if (app.classList.contains('bare')) bare(false); else panel(''); } });
 
   /* list: [{ id, name, note, state: 'busy' | 'idle' | 'blocked', bad, x, y (px), on (in the picture), card: () => ({ rows: [[label, value, warn]], pct }) }] */

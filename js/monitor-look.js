@@ -28,7 +28,9 @@
   const VERT = s => s.replace('#include <common>', '#include <common>\nvarying vec3 vDet; varying vec3 vDetN; varying vec3 vWpos; varying vec4 vMir; uniform mat4 uMirM; uniform vec3 uMirP;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
 vDet = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vDetN = normal; vWpos = (modelMatrix * vec4(position, 1.0)).xyz; vMir = uMirM * vec4((vWpos.x - uMirP.x) / uMirP.z, (uMirP.y - vWpos.z) / uMirP.z, 0., 1.);`);
-  const FRES = '(.13 + .70 * pow(1. - clamp(V.y, 0., 1.), 3.))'; // how much the floor mirrors at the angle it is seen from
+  const FRES = '(.36 + .56 * pow(1. - clamp(V.y, 0., 1.), 2.5))'; // how much the floor mirrors at the angle it is seen from: the machines show in it from above too
+  // the mirror at uv: four taps a hair apart take the glassy edge off, and a little more contrast shows pale machines on the pale floor
+  const MIRC = uv => `max(vec3(.5) + ((texture2D(uMir, ${uv} + vec2(.0011, .0004)).rgb + texture2D(uMir, ${uv} + vec2(-.0004, .0011)).rgb + texture2D(uMir, ${uv} - vec2(.0011, .0004)).rgb + texture2D(uMir, ${uv} + vec2(.0004, -.0011)).rgb) * .25 - vec3(.5)) * 1.25, vec3(0.))`;
   // painted steel: orange-peel grain, hand marks, a little dirt near the floor · bare metal: brush marks. Sized in metres on the object
   // itself, so it stays put on a moving machine; seen along the axis the face points to
   function surface(m, det, U) {
@@ -58,8 +60,8 @@ metalnessFactor *= .22; roughnessFactor = clamp(roughnessFactor + dSm * mix(.26,
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 { vec3 dS = reflectedLight.indirectSpecular; float dG = dot(dS, vec3(.2126, .7152, .0722)); reflectedLight.indirectSpecular = mix(dS, vec3(dG), .75) / (1. + 1.6 * dG); }`)
         // what is painted on the floor (lines, walkways) mirrors like the floor around it
-        .replace('#include <opaque_fragment>', `if (dPaint > .5 && uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); outgoingLight = mix(outgoingLight, texture2D(uMir, vMir.xy / vMir.w).rgb, clamp(${FRES}, 0., .6)); }\n#include <opaque_fragment>`); };
-    m.customProgramCacheKey = () => key + '|one-look-5'; m.needsUpdate = true;
+        .replace('#include <opaque_fragment>', `if (dPaint > .5 && uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); outgoingLight = mix(outgoingLight, ${MIRC('vMir.xy / vMir.w')}, clamp(${FRES}, 0., .7)); }\n#include <opaque_fragment>`); };
+    m.customProgramCacheKey = () => key + '|one-look-6'; m.needsUpdate = true;
   }
 
   // the floor: pale neutral grey as in ONE SIMULATION, polished, the same outside the factory (saw cuts every 6 m, blotches, worn sheen, a mirror that is clearer at a flat
@@ -85,10 +87,10 @@ diffuseColor.rgb = mix(outC, inC, fIn); }`)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(fGr.x, 0., fGr.y, 0.)).xyz * .05);')
         .replace('#include <opaque_fragment>', `
 if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); float F = ${FRES}; float gl = (1. - .25 * fWear) * (1. - .5 * fCut);
-  vec2 mu = vMir.xy / vMir.w + fGr * .003; outgoingLight = mix(outgoingLight, texture2D(uMir, mu).rgb, clamp(F * gl, 0., .6)); }
+  vec2 mu = vMir.xy / vMir.w + fGr * .003; outgoingLight = mix(outgoingLight, ${MIRC('mu')}, clamp(F * gl, 0., .7)); }
 { vec2 q = max(abs(vWpos.xz - uArea.xy) - uArea.zw, 0.); outgoingLight = mix(outgoingLight, uBack, smoothstep(4., 45., length(q))); }
 #include <opaque_fragment>`); };
-    m.customProgramCacheKey = () => 'one-floor-4'; g.material = m; g.receiveShadow = true; g.visible = true; return U;
+    m.customProgramCacheKey = () => 'one-floor-5'; g.material = m; g.receiveShadow = true; g.visible = true; return U;
   }
 
   // the routes' own colours (js/one-scene.js: 1aa7c2, 6fb03f), as they come through the model file
@@ -107,7 +109,7 @@ if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); fl
     v.dirLightEnabled = true; v.dirLightColor = '#ffffff'; v.dirLight.intensity = 1.5; v.scene.environmentIntensity = 0.75;
     v.shadowEnabled = true; v.shadowIntensity = 0.6; v.shadowMapSize = 4096; v.shadowRadius = 5;
     v.aoMode = 'n8ao'; v.ssaoIntensity = 0.9; v.ssaoRadius = 0.035; v.bloomEnabled = true; v.bloomIntensity = 0.08; v.bloomThreshold = 1.2; v.bloomRadius = 0.5;
-    v.reflectionEnabled = true; v.reflectionBlur = 0.5;
+    v.reflectionEnabled = true; v.reflectionBlur = 0;
     if (v.scene.background && v.scene.background.isColor) v.scene.background.set(0xdddddf);
     const A = o.area || (() => { const s = v.groundMesh.scale.x * 200 / 6; return { x: v.groundMesh.position.x, z: v.groundMesh.position.z, width: s, depth: s }; })();
     if (!v.__oneMirU) { const R = v._groundReflector, g = v.groundMesh; v.__oneMirU = { uMir: R ? R.material.uniforms.tDiffuse : { value: null }, uMirM: R ? R.material.uniforms.textureMatrix : { value: g.matrixWorld }, uMirOn: { value: R ? 1 : 0 }, uMirP: { get value() { return [(R || g).position.x, (R || g).position.z, (R || g).scale.x]; } } }; }
@@ -128,13 +130,18 @@ if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); fl
       v.renderer.shadowMap.needsUpdate = true; };
     v._fitShadowToView = fit; v.controls.addEventListener('change', () => { const was = last; fit(); if (was !== last) v.markShadowsDirty(); });
   }
-  // a slow graphics card: the costly parts go one at a time (floor mirror, occlusion, fine resolution) until it runs at 24 frames a second
+  // the floor mirror draws the scene a second time: at a share of its size, and only every nth frame. It is never switched off
+  function mirror(v, size, every) {
+    const R = v._groundReflector; if (!R || !R.getRenderTarget) return; const T = R.getRenderTarget(); if (!v.__oneMir) { v.__oneMir = { w: T.width, h: T.height, every: 1, n: 0 }; const draw = R.onBeforeRender; R.onBeforeRender = function (...a) { if (v.__oneMir.n++ % v.__oneMir.every === 0) draw.apply(this, a); }; }
+    const M = v.__oneMir; M.every = every; T.setSize(Math.round(M.w * size), Math.round(M.h * size)); v.markRenderDirty();
+  }
+  // a slow graphics card: the costly parts are cut one at a time until it runs at 24 frames a second (two slow spells in a row: loading alone does not count)
   function easeOff(v) {
-    if (v.__oneEase) return; v.__oneEase = true; const steps = [() => { v.reflectionEnabled = false; v.__oneMirU.uMirOn.value = 0; }, () => { v.aoMode = 'off'; }, () => { v.shadowMapSize = 2048; v.maxDpr = 1; }];
-    let n = 0, t0 = 0; const w = v.renderer.domElement.ownerDocument.defaultView;
+    if (v.__oneEase) return; v.__oneEase = true; const steps = [() => { mirror(v, 0.5, 1); }, () => { v.aoMode = 'off'; }, () => { v.shadowMapSize = 2048; v.maxDpr = 1; }, () => { mirror(v, 0.5, 3); }];
+    let n = 0, t0 = 0, slow = 0; const w = v.renderer.domElement.ownerDocument.defaultView;
     const tick = now => { if (!steps.length || !MonitorLook.auto || !v.renderer.domElement.isConnected) return; w.requestAnimationFrame(tick);
       if (document.hidden) { t0 = 0; return; } if (!t0) { t0 = now; n = 0; return; } n++; if (now - t0 < 2500) return;
-      if (n / (now - t0) * 1000 < 24) { steps.shift()(); v.markRenderDirty(); v.markShadowsDirty(); } t0 = 0; };
+      slow = n / (now - t0) * 1000 < 24 ? slow + 1 : 0; if (slow > 1) { slow = 0; steps.shift()(); v.markRenderDirty(); v.markShadowsDirty(); } t0 = 0; };
     setTimeout(() => w.requestAnimationFrame(tick), 4000);
   }
   const MonitorLook = window.MonitorLook = { apply, auto: true };

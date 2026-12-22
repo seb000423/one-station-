@@ -462,7 +462,7 @@
         output.uniforms.exposure.value = 0.88;
         Object.assign(bloom, { strength: 0.1, radius: 0.3, threshold: 2.8 });
         aoMat.uniforms.uRadius.value = 0.75; aoMat.uniforms.uIntensity.value = 1.4;
-        gridMat.uniforms.uFaint.value = 0;
+        if (opt.grid) { gridMat.uniforms.uLine.value.set(0x26303c); gridMat.uniforms.uFaint.value = 1.5; } else gridMat.uniforms.uFaint.value = 0; // a page that places things keeps a faint grid
       }
       tune(world); };
 

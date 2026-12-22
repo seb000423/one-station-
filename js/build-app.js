@@ -16,10 +16,25 @@
   const KEY = { factory: 'one.build.factory', machine: 'one.build.machine', lib: 'one.build.machines', tab: 'one.build.tab' };
 
   /* ------------------------------------------------------------------ stage */
-  const stage = window.OneStage.create($('c'));
+  const stage = window.OneStage.create($('c'), { look: 'showroom', grid: true });
   const { renderer, scene, camera, controls } = stage;
-  scene.environment = new T.PMREMGenerator(renderer).fromScene(new T.RoomEnvironment(), 0.04).texture;
+  stage.real();
   const root = new T.Group(); stage.world.add(root);
+  L.onModel(g => stage.tune(g));
+  const HUD = window.OneHud, app = $('app'), ACC = 0x1f6fd6; // the one accent in the 3D view: selection, guides, ports
+  /* the look of ONE SIMULATION (js/sim-build.js): pale lines and routes, walls cut to 0.35 m. Only the picture changes: the
+     document keeps the wall's own height. */
+  const linear = c => new T.Color(c).convertSRGBToLinear(), LOW = 0.35;
+  const wallMat = new T.MeshStandardMaterial({ color: linear(0xd3d7dc), roughness: 0.8, envMapIntensity: 0.65 }); wallMat.userData.noStudio = true;
+  L.mat('walkg').color.copy(linear(0xb3bfbc)); for (const role of ['mark', 'markw']) L.mat(role).color.copy(linear(0xdfe2e6));
+  function dress(o, path) {
+    if (path === 'building.walls' || path === 'building.openings') {
+      const b = new T.Box3().setFromObject(o), h = b.max.y - b.min.y; if (h > LOW) o.scale.y *= LOW / h;
+      if (path === 'building.walls') o.traverse(x => { if (x.isMesh) x.material = wallMat; });
+    } else if (path === 'nav.paths') routeLook(o); }
+  function routeLook(o) { const c = linear(0x7f9fc6); o.traverse(x => { if (!x.isMesh && !x.isLine) return;
+    if (x.geometry.type === 'CircleGeometry') { x.userData.off = true; x.visible = false; return; } // the round joints show through a see-through band
+    x.material.color.copy(c); Object.assign(x.material, { transparent: true, opacity: 0.45, depthWrite: false }); }); }
   const ov = stage.overlay; // selection marker, machine envelope: not mirrored
   const toS = p => new T.Vector3(...S.storedToScene([p[0], p[1], p[2] ?? 0]));
   const fromS = v => S.sceneToStored([v.x, v.y, v.z]);
@@ -98,10 +113,10 @@
   //  설비 이름표 = the tags above the machines (M01 1. …); 객체 이름표 = the tags of single objects (params.ticket);
   //  흐름 = the arcs from machine to machine with their carrier tags (AMR …).
   //  A selected or pointed-at object always shows its tag.
-  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, flows: true }, LS.get('one.build.show', {}), { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js)
+  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: false, flows: true }, LS.get('one.build.show', {}), { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js)
   function applyLayers() { const f = tab === 'factory';
     // every mesh of a hidden line is hidden itself: picking looks at the mesh's own flag
-    const set = (o, on) => o.traverse(x => { x.visible = on; });
+    const set = (o, on) => o.traverse(x => { x.visible = on && !x.userData.off; });
     for (const { obj } of objs.values()) { if (obj.userData.zoneLine) set(obj, !f || SHOW.zones); if (obj.userData.walkLine) set(obj, !f || SHOW.walks); if (obj.userData.routeLine) set(obj, !f || SHOW.routes); obj.traverse(o => { if (o.userData.cell) set(o, !f || SHOW.cells); }); }
     for (const [k, id] of [['zones', 'zoneChip'], ['walks', 'walkChip'], ['routes', 'routeChip'], ['cells', 'cellChip'], ['mtags', 'mtagChip'], ['otags', 'otagChip'], ['flows', 'flowChip']]) { const b = $(id); if (b) { b.hidden = !f; b.classList.toggle('on', SHOW[k]); } } }
   const DOOR = new Map(); // 문 열기 · 닫기 in Factory Builder (stepDoors)
@@ -116,6 +131,7 @@
       if (prev && prev.data === w.data) { keep.set(w.id, prev); objs.delete(w.id); continue; }
       if (prev) { root.remove(prev.obj); objs.delete(w.id); }
       const obj = tab === 'factory' ? buildFactoryObj(w.it, doc) : buildMachineObj(w.n);
+      if (w.it) dress(obj, w.it.path);
       obj.userData.id = w.id; obj.traverse(o => { o.userData.pick = w.id; });
       if (w.it && w.it.path === 'markings' && w.it.item.kind === 'zone') obj.userData.zoneLine = true;
       if (w.it && w.it.path === 'markings' && w.it.item.kind === 'aisle') obj.userData.walkLine = true;
@@ -123,14 +139,14 @@
       root.add(obj); keep.set(w.id, { obj, data: w.data });
     }
     for (const v of objs.values()) root.remove(v.obj);
-    objs = keep;
+    objs = keep; stage.tune(root);
     drawFloor(); applyLayers(); for (const x of [...multi]) if (!objs.has(x)) multi.delete(x); if (sel && !objs.has(sel)) sel = multi.size ? [...multi][0] : null; if (xray) stage.addTwin(root, o => !!(o.userData.node && nodeDef(o.userData.node)?.work));
   }
   function buildMachineObj(n) { const o = L.buildBlock(n.blockType, n.params); placeObj(o, n.transform.position, n.transform.rotation[2]); o.userData.node = n; return o; }
 
-  const floorMat = new T.MeshBasicMaterial({ color: 0x2a2b31, transparent: true, opacity: 0.3, depthWrite: false }); // unlit: the room environment turned a lit slab pale grey
-  const edgeMat = new T.LineBasicMaterial({ color: 0xe9e3d5, transparent: true, opacity: 0.55 });
-  const dashMat = new T.LineDashedMaterial({ color: 0xe9e3d5, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.55 });
+  const floorMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false }); // unlit: the room environment turned a lit slab pale grey
+  const edgeMat = new T.LineBasicMaterial({ color: 0x8d97a3, transparent: true, opacity: 0.9 });
+  const dashMat = new T.LineDashedMaterial({ color: 0x8d97a3, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.9 });
   let floorKey = '';
   function drawFloor() {
     const doc = ed().doc;
@@ -148,7 +164,7 @@
     } else {
       const [W, D, H] = doc.meta.bbox.map(v => v / 1000); stage.mirrorPass.mirror = true;
       envelope = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), dashMat); envelope.computeLineDistances(); ov.add(envelope); updateEnvelope();
-      originMark = new T.Group(); const ax = new T.ArrowHelper(new T.Vector3(1, 0, 0), new T.Vector3(0, 0.003, 0), Math.max(0.4, W * 0.18), 0xffae42, 0.08, 0.05); originMark.add(ax);
+      originMark = new T.Group(); const ax = new T.ArrowHelper(new T.Vector3(1, 0, 0), new T.Vector3(0, 0.003, 0), Math.max(0.4, W * 0.18), ACC, 0.08, 0.05); originMark.add(ax);
       const dot = new T.Mesh(new T.RingGeometry(0.03, 0.045, 24).rotateX(-Math.PI / 2), L.mat('glowA')); dot.position.y = 0.004; originMark.add(dot); originMark.visible = showOrigin; ov.add(originMark);
       const R = Math.max(12, Math.max(W, D) * 2); controls.minZoom = 1 / (R * 0.75); stage.setBounds(new T.Box3(new T.Vector3(-R, 0, -R), new T.Vector3(R, H, R))); stage.setGrid(0.1, 0.5);
     }
@@ -162,8 +178,8 @@
   function contentSize() { const b = contentBox(); if (b.isEmpty()) return null; const a = fromS(b.min), c = fromS(b.max);
     const up = v => Math.max(50, Math.ceil(Math.abs(v) / 50) * 50); return [up(c[0] - a[0]), up(a[1] - c[1]), up(c[2] - a[2])]; }
   // the work cell (작업 칸): fixed = the size the user set, centred on the machine origin (floor centre); auto = around the blocks
-  const cellMat = new T.LineDashedMaterial({ color: 0xffae42, dashSize: 0.1, gapSize: 0.06, transparent: true, opacity: 0.9 }), cellBad = new T.LineDashedMaterial({ color: 0xff5a4f, dashSize: 0.1, gapSize: 0.06 });
-  const cellPlate = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.05, depthWrite: false })); cellPlate.position.y = 0.002; cellPlate.raycast = () => {}; ov.add(cellPlate);
+  const cellMat = new T.LineDashedMaterial({ color: ACC, dashSize: 0.1, gapSize: 0.06, transparent: true, opacity: 0.9 }), cellBad = new T.LineDashedMaterial({ color: 0xff5a4f, dashSize: 0.1, gapSize: 0.06 });
+  const cellPlate = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0.05, depthWrite: false })); cellPlate.position.y = 0.002; cellPlate.raycast = () => {}; ov.add(cellPlate);
   const cellOf = () => { const m = ED.machine.doc.meta; return tab === 'machine' && m.cellFixed ? m.bbox : null; };
   function outOfCell() { const c = cellOf(); if (!c) return false; const b = contentBox(); if (b.isEmpty()) return false; const [W, D, H] = c.map(v => v / 1000), e = 0.002;
     return b.min.x < -W / 2 - e || b.max.x > W / 2 + e || b.min.z < -D / 2 - e || b.max.z > D / 2 + e || b.max.y > H + e; }
@@ -182,9 +198,9 @@
     const sz2 = contentSize(); if (sz2 && tab === 'machine' && !cellOf()) { [$('sW').value, $('sD').value, $('sH').value] = sz2; }
   }
 
-  /* selection marker: an amber footprint on the floor (blooms), no outlines */
-  const selMark = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new T.LineBasicMaterial({ color: 0xffae42 }));
-  const selFill = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.08, depthWrite: false }));
+  /* selection marker: a blue footprint on the floor, no outlines */
+  const selMark = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new T.LineBasicMaterial({ color: ACC }));
+  const selFill = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0.08, depthWrite: false }));
   const selGrp = new T.Group(); selGrp.add(selFill, selMark); ov.add(selGrp); selGrp.visible = false;
   const tmpBox = new T.Box3(), multiMarks = [];
   // everything selected: the primary first, then the Shift-added ones
@@ -194,7 +210,7 @@
     const picked = selIds().filter(id => ok(doc.nodes.find(n => n.id === id))); if (!picked.length) return [];
     return [...joinedConveyors(doc, picked)].filter(id => { const d = nodeDef(doc.nodes.find(n => n.id === id)); return !d.corner && !d.lift; }); };
   const isSlab = id => tab === 'factory' && ED.factory.doc.building.slabs.some(s => s.id === id);
-  function updateSelMark() {
+  function updateSelMark() { drawFrame();
     const extra = selIds().slice(1);
     while (multiMarks.length < extra.length) { const g = selGrp.clone(); ov.add(g); multiMarks.push(g); }
     multiMarks.forEach((g, i) => { const o = extra[i] && objs.get(extra[i])?.obj; g.visible = !!o; if (!o) return; tmpBox.setFromObject(o); if (tmpBox.isEmpty()) { g.visible = false; return; }
@@ -246,7 +262,9 @@
     return sc; }
   const markHit = (name, toks) => { const t = toks.find(x => !/^[ㄱ-ㅎ]+$/.test(x)); if (!t) return esc(name); const i = name.toLowerCase().replace(/\s+/g, ' ').indexOf(t); if (i < 0) return esc(name); return esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + t.length)) + '</mark>' + esc(name.slice(i + t.length)); };
   let palSel = 0, palHits = [];
-  const itemHtml = (i, extra = '', toks = null) => `<button class="item${extra}" draggable="true" data-add="${esc(i.key)}" title="${esc(i.why || i.name)}"><span class="code">${esc(i.code || '')}${i.grade ? `<i>${i.grade}차</i>` : ''}${i.mine ? `<i class="mine-ed" data-mine="${esc(i.mine)}" title="이름 바꾸기 · 열기 · 복제 · 삭제">⋯</i>` : ''}</span><b>${toks ? markHit(i.name, toks) : esc(i.name)}</b>${toks ? `<small class="incat">${esc(i.cat)}</small>` : ''}</button>`;
+  // pictures of the 설비 예시 (assets/build/<id>.jpg); anything else shows its name only
+  const THUMB = new Set(['plant-assembly', 'plant-paste', 'plant-autopaste', 'plant-brazing', 'plant-inspection', 'plant-egrline']);
+  const itemHtml = (i, extra = '', toks = null) => `<button class="item${extra}" draggable="true" data-add="${esc(i.key)}" title="${esc(i.why || i.name)}">${THUMB.has(i.mine) ? `<img class="thumb" src="assets/build/${i.mine}.jpg" alt="" draggable="false">` : ''}<span class="code">${esc(i.code || '')}${i.grade ? `<i>${i.grade}차</i>` : ''}${i.mine ? `<i class="mine-ed" data-mine="${esc(i.mine)}" title="이름 바꾸기 · 열기 · 복제 · 삭제">⋯</i>` : ''}</span><b>${toks ? markHit(i.name, toks) : esc(i.name)}</b>${toks ? `<small class="incat">${esc(i.cat)}</small>` : ''}</button>`;
   function drawPalette() {
     const q = $('search').value.trim(), box = $('pal'); let html = ''; const all = [];
     const sec = (id, name, items) => {
@@ -256,7 +274,6 @@
         + items.map(i => itemHtml(i)).join('') + '</div></div>';
     };
     if (tab === 'factory') {
-      $('palTitle').innerHTML = '객체 팔레트'; $('lFoldLab').textContent = '객체 팔레트'; $('rFoldLab').textContent = '속성 (공장)';
       // palette (user 2026-12-20) = what 예시 공정 A and B are made of: the 설비 예시 and the factory assets placed in them (walls, doors,
       // floor lines, AMR …). Every other factory asset stays defined, so saved factories still load, but is not offered.
       for (const g of L.FACTORY_GROUPS) sec(g.id, g.name, Object.values(L.FACTORY).filter(d => d.group === g.id && !d.retired && exampleDefs().has(d.id)).map(d => ({ key: 'f:' + d.id, name: d.name, code: d.process ? d.process.split(' ')[0] : '', grade: d.grade, why: d.why })));
@@ -264,7 +281,6 @@
       sec('examples', '설비 예시', mine.filter(i => i.builtin));
       sec('saved', '저장한 설비', mine.filter(i => !i.builtin));
     } else {
-      $('palTitle').innerHTML = '객체 팔레트'; $('lFoldLab').textContent = '객체 팔레트'; $('rFoldLab').textContent = '속성 (설비)';
       // palette = 설비 예시 1~4 only: press one to open it and edit it (blocks stay defined so the examples keep working)
       const mineM = Object.entries(lib()).map(([id, m]) => ({ key: 'o:' + id, mine: id, builtin: m.builtin, name: m.name, code: 'v' + Math.max(...Object.keys(m.versions).map(Number)), why: '눌러서 불러오기 · ⋯ = 버전 고르기·이름·복제·삭제' }));
       sec('examples', '설비 예시', mineM.filter(i => i.builtin));
@@ -278,12 +294,13 @@
         : `<p class="why">'${esc(q)}'에 맞는 객체가 없습니다. 이름 일부, ${tab === 'factory' ? '영문(예: amr), 초성(예: ㅈㄱㅊ)' : '코드(예: CV), 초성(예: ㅂㅌ)'}으로도 찾을 수 있습니다.</p>`;
       // already placed: a separate list (picking one selects it in the view)
       const placed = objRows().filter(r => toks.every(t => nrm(`${r.code} ${r.name}`).includes(t) || (/^[ㄱ-ㅎ]+$/.test(t) && cho(r.name).includes(t)))).slice(0, 12);
-      if (placed.length) html += `<div class="sres placed"><h4>이미 놓인 객체 ${placed.length}개 <small>누르면 골라 줍니다 · 전체는 3D 위 '객체 목록'</small></h4>${placed.map(r => `<button class="orow" data-oid="${r.id}"><b>${esc(r.code)}</b>${esc(r.name)}</button>`).join('')}</div>`;
+      if (placed.length) html += `<div class="sres placed"><h4>이미 놓인 객체 ${placed.length}개</h4>${placed.map(r => `<button class="orow" data-oid="${r.id}"><b>${esc(r.code)}</b>${esc(r.name)}</button>`).join('')}</div>`;
     } else palHits = [];
     box.innerHTML = html;
   }
   const palPick = () => { const b = $('pal').querySelector('.sres .item.sel') || $('pal').querySelector('.sres .item'); if (b) b.click(); };
-  function openSearch() { if (document.querySelector('main').classList.contains('lfold')) $('lFold').click(); const el = $('search'); el.scrollIntoView({ block: 'nearest' }); el.focus(); el.select(); }
+  const panelOpen = k => app.dataset.p === k, openPanel = k => { if (!panelOpen(k)) HUD.panel(k); };
+  function openSearch() { HUD.bare(false); openPanel('add'); $('search').focus(); $('search').select(); }
   $('pal').addEventListener('click', e => {
     const c = e.target.closest('.cat>button'); if (c) { const id = c.parentElement.dataset.cat; openCats[id] = !c.parentElement.classList.contains('open'); LS.set('one.build.cats', openCats); c.parentElement.classList.toggle('open'); return; }
     const me = e.target.closest('[data-mine]'); if (me) { e.stopPropagation(); mineMenu(me.dataset.mine, me); return; }
@@ -305,8 +322,7 @@
     else if (e.key === 'Escape') { e.preventDefault(); if ($('search').value) { $('search').value = ''; palSel = 0; drawPalette(); } else $('search').blur(); }
     e.stopPropagation();
   });
-  $('lSearch').addEventListener('click', e => { e.stopPropagation(); openSearch(); });
-  // / or Ctrl+F (outside a text field) jumps to the palette search, opening the palette if it is folded
+  // / or Ctrl+F (outside a text field) opens 추가 and jumps to its search
   window.addEventListener('keydown', e => { if (e.target.closest?.('input, textarea, select') || e.isComposing) return;
     if ((e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyF')) { e.preventDefault(); e.stopPropagation(); openSearch(); } }, true);
 
@@ -417,7 +433,7 @@
           : d.kind.cmd === 'add_marking' ? L.special.marking(p.variant, p) : L.buildFactory(id, JSON.parse(JSON.stringify(p))); } } catch (err) { o = null; }
     const g = new T.Group(); if (o) g.add(o); else g.add(new T.Mesh(new T.BoxGeometry(0.8, 0.8, 0.8).translate(0, 0.4, 0)));
     g.traverse(m => { if (!m.isMesh) return; m.castShadow = false; m.material = (Array.isArray(m.material) ? m.material[0] : m.material).clone(); Object.assign(m.material, { transparent: true, opacity: 0.55, depthWrite: false }); m.raycast = () => {}; });
-    const ring = new T.Mesh(new T.RingGeometry(0.0, 1, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.18, depthWrite: false }));
+    const ring = new T.Mesh(new T.RingGeometry(0.0, 1, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0.18, depthWrite: false }));
     tmpBox.setFromObject(g); const sz = tmpBox.getSize(new T.Vector3()); ring.scale.setScalar(Math.max(0.3, Math.hypot(sz.x, sz.z) / 2 + 0.1)); ring.position.y = 0.004; ring.raycast = () => {}; g.add(ring);
     return g; }
   function startPlace(k, id) { endPlace(); if (mode === 'run') setMode('edit'); if (xray) setXray(false);
@@ -481,7 +497,7 @@
   function routePoint(e) { setNdc(e); plane.constant = 0; if (!ray.ray.intersectPlane(plane, hit)) return null; let p = fromS(hit), st = e.altKey ? 10 : 100;
     let best = null, bd = 800; for (const r of ED.factory.doc.nav.paths) if (r.kind === routeDraw.kind) for (const q of r.points) { const dd = Math.hypot(q[0] - p[0], q[1] - p[1]); if (dd < bd) { bd = dd; best = q; } }
     if (best) return [best[0], best[1]]; const r = slabRect(ED.factory.doc); return [Math.min(r.x1, Math.max(r.x0, S.snap(p[0], st))), Math.min(r.y1, Math.max(r.y0, S.snap(p[1], st)))]; }
-  function drawRoutePreview() { const R = routeDraw; if (R.g) ov.remove(R.g); const pts = R.cur ? [...R.pts, R.cur] : R.pts; R.g = pts.length ? SCN.routeObj(pts.length > 1 ? pts : [pts[0], pts[0]], 0xffae42, false) : null; if (R.g) ov.add(R.g); }
+  function drawRoutePreview() { const R = routeDraw; if (R.g) ov.remove(R.g); const pts = R.cur ? [...R.pts, R.cur] : R.pts; R.g = pts.length ? SCN.routeObj(pts.length > 1 ? pts : [pts[0], pts[0]], ACC, false) : null; if (R.g) ov.add(R.g); }
   function finishRoute() { const R = routeDraw; if (!R) return; const pts = R.pts.filter((q, i) => !i || q[0] !== R.pts[i - 1][0] || q[1] !== R.pts[i - 1][1]); endRoute();
     if (pts.length < 2) { toast('경로에는 점이 2개 이상 필요합니다 · 그리기를 취소했습니다', true); return; }
     const nid = exec('add_path', { kind: R.kind, points: pts, name: nextName(ED.factory.doc, 'AMR 경로') }); if (nid) { select(nid); toast(`AMR 경로 ${(routeLen(pts) / 1000).toFixed(1)} m · 점 ${pts.length}개 · 오른쪽에서 한 방향을 켤 수 있습니다`); } }
@@ -513,7 +529,7 @@
       const walk = (id, depth) => { for (const x of kids(id)) { n++; html += `<div data-id="${x.id}" class="${selIds().includes(x.id) ? 'on' : ''}" style="padding-left:${6 + depth * 14}px"><code>${esc(nodeCode(x))}</code><span>${esc(x.name || x.blockType)}</span></div>`; walk(x.id, depth + 1); } };
       walk(null, 1);
     }
-    box.innerHTML = html; $('treeN').textContent = n;
+    box.innerHTML = html; $('treeN').textContent = n; drawObjList();
   }
   $('tree').addEventListener('click', e => { const d = e.target.closest('[data-id]'); if (!d) return; if ((e.shiftKey || e.ctrlKey || e.metaKey) && d.dataset.id) toggleSel(d.dataset.id); else select(d.dataset.id || null, true); });
 
@@ -524,8 +540,8 @@
   };
   const slabDefSec = () => { const [w, d] = slabDef();
     return `<div class="sec"><h2>기본 바닥 크기 <small>새 공장</small></h2><p class="why">새 공장을 만들면 바닥 슬래브가 이 크기로 시작합니다. 이 브라우저에 기억됩니다.</p><div class="props">${field(num('w', '가로', 'm', 1), w, 'def.w')}${field(num('d', '세로', 'm', 1), d, 'def.d')}</div><div class="acts"><button class="btn" data-act="slabDef">지금 공장 바닥을 ${w} × ${d} m로</button></div></div>`; };
-  const howtoFactory = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 객체를 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>저장한 설비</b>에서 공장에 놓을 수 있습니다.</li><li><b>▶ 시뮬레이션 저장</b>으로 지금 공장을 이름 붙여 저장해 두고, <b>시뮬레이션 목록</b>(ONE SIMULATION)에서 골라 재생합니다.</li></ol>`;
-  const howtoMachine = `<ol class="howto"><li><b>왼쪽 팔레트</b>에서 객체를 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요. 스토퍼·워크는 컨베이어 위에 대면 그 위에 올라가고, 센서는 컨베이어 옆면(레일)에 붙습니다.</li><li>객체를 고르면 오른쪽에 길이·속도 같은 값과 <b>조작 패드</b>(이동·회전·높이)가 나옵니다. 방향키도 됩니다.</li><li>로봇·램프 같은 객체를 프레임·단상 위로 옮기면 윗면에, 센서는 옆면에 붙습니다. 받침 높이를 바꾸면 같이 움직입니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>위의 <b>동작 시험</b>을 누르면 아래에 Control Panel이 열립니다. 객체마다 ON / OFF를 누르면 설비가 움직이고, 센서·끝 위치 같은 상태는 자동으로 바뀝니다.</li><li>아래 <b>동작 순서</b>의 <b>객체로 만들기</b>는 놓인 컨베이어·스토퍼·센서·공정·리프트를 보고 순서를 새로 만듭니다(지금 순서는 지워지고 실행 취소로 되돌림). <b>워크 다시 투입</b>은 워크를 처음 놓은 자리로 다시 올려 같은 시험을 반복합니다.</li><li>바닥의 <b>원 + 화살표</b>는 설비 원점과 X 방향(투입 → 배출)을 나타내는 기준 표시입니다. 객체가 아니라 지워지지 않습니다.</li><li>위 막대의 <b>객체 선택</b> 목록으로 이름을 골라 선택하고, <b>전체 지우기</b>로 지금 탭의 객체를 한 번에 지웁니다(Ctrl+Z로 복구).</li><li><b>저장</b>하면 설비 카드가 만들어지고 Factory Builder의 <b>저장한 설비</b>에 나옵니다.</li></ol>`;
+  const howtoFactory = `<ol class="howto"><li>왼쪽 <b>추가</b>에서 객체를 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요 (끌어다 놓아도 됩니다, Esc 취소).</li><li>놓은 것을 고르면 오른쪽에 <b>조작 패드</b>가 나옵니다: 화살표로 옮기고, 회전 버튼으로 돌립니다. 방향키도 됩니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>3D에서 직접 <b>끌어도</b> 옮겨집니다 (500 mm 단위, Alt = 10 mm). 빈 곳을 끌면 화면이 돌고, 휠은 확대입니다.</li><li><b>Machine Builder</b>에서 만든 설비를 저장하면 <b>저장한 설비</b>에서 공장에 놓을 수 있습니다.</li><li>⋯의 <b>시뮬레이션으로 저장</b>으로 지금 공장을 이름 붙여 저장해 두고, <b>시뮬레이션 목록</b>(ONE SIMULATION)에서 골라 재생합니다.</li></ol>`;
+  const howtoMachine = `<ol class="howto"><li>왼쪽 <b>추가</b>에서 객체를 고르면 커서를 따라다닙니다. 놓을 곳을 누르세요. 스토퍼·워크는 컨베이어 위에 대면 그 위에 올라가고, 센서는 컨베이어 옆면(레일)에 붙습니다.</li><li>객체를 고르면 오른쪽에 길이·속도 같은 값과 <b>조작 패드</b>(이동·회전·높이)가 나옵니다. 방향키도 됩니다.</li><li>로봇·램프 같은 객체를 프레임·단상 위로 옮기면 윗면에, 센서는 옆면에 붙습니다. 받침 높이를 바꾸면 같이 움직입니다.</li><li><b>Shift+클릭</b>, 빈 곳 <b>Shift+드래그</b>, <b>Ctrl+A</b>로 여러 개를 골라 한꺼번에 다룹니다.</li><li>위의 <b>동작 시험</b>을 누르면 아래에 신호 막대가 열립니다. 객체마다 ON / OFF를 누르면 설비가 움직이고, 센서·끝 위치 같은 상태는 자동으로 바뀝니다.</li><li>아래 <b>동작 순서</b>의 <b>객체로 만들기</b>는 놓인 컨베이어·스토퍼·센서·공정·리프트를 보고 순서를 새로 만듭니다(지금 순서는 지워지고 실행 취소로 되돌림). <b>워크 다시 투입</b>은 워크를 처음 놓은 자리로 다시 올려 같은 시험을 반복합니다.</li><li>바닥의 <b>원 + 화살표</b>는 설비 원점과 X 방향(투입 → 배출)을 나타내는 기준 표시입니다. 객체가 아니라 지워지지 않습니다.</li><li>왼쪽 <b>목록</b>(L)에서 이름으로 골라 선택하고, ⋯의 <b>전체 지우기</b>로 지금 탭의 객체를 한 번에 지웁니다(Ctrl+Z로 복구).</li><li><b>저장</b>하면 설비 카드가 만들어지고 Factory Builder의 <b>저장한 설비</b>에 나옵니다.</li></ol>`;
   function drawProps() {
     const doc = ed().doc, box = $('props'); let html = '';
     const many = selIds(), cp = cellParts(sel), wholeCell = cp.length && many.every(id => id === sel || cp.includes(id)); // a split cell picked as a whole shows the cell
@@ -568,16 +584,16 @@
              there are: 단품 = cycle + how many side by side, 수작업 = time a person + people at once, 배치 = parts a charge +
              time of a charge + how many units (a furnace). Kept on the instance (set_card), so two of the same machine can differ. */
           const c = SCN.condOf(it), M = { piece: ['사이클', '동시 처리 수', '대'], manual: ['1인 작업 시간', '동시 작업 인원', '명'], batch: ['', '대수', '기'] }[c.mode];
-          html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">공정 조건 · 시뮬레이션으로 넘어가는 값</span>` + field({ key: 'mode', label: '처리 방식', type: 'select', options: [['piece', '단품 처리 (1개씩)'], ['manual', '수작업 (사람이 1개씩)'], ['batch', '배치 처리 (모아서 한꺼번에)']] }, c.mode, 'cond.mode');
+          html += `<span class="k sect" data-sec="공정 조건">공정 조건</span>` + field({ key: 'mode', label: '처리 방식', type: 'select', options: [['piece', '단품 처리 (1개씩)'], ['manual', '수작업 (사람이 1개씩)'], ['batch', '배치 처리 (모아서 한꺼번에)']] }, c.mode, 'cond.mode');
           if (c.mode === 'batch') html += field(num('batch_size', '1회 수용량', '개', 1, 1), c.batch_size, 'cond.batch_size') + field(num('batch_h', '1회 가동 시간', '시간', 0.5, 0.1), c.batch_time ? +(c.batch_time / 3600).toFixed(2) : '', 'cond.batch_h')
             + field({ key: 'batch_full', label: '가득 차야 시작', type: 'select', options: [['1', '예'], ['0', '아니오 (있는 만큼)']] }, c.batch_full ? '1' : '0', 'cond.batch_full');
           else html += field(num('cycle_time', M[0], '초', 0.5, 0.1), c.cycle_time, 'cond.cycle_time');
           html += field(num('parallel', M[1], M[2], 1, 1), c.parallel, 'cond.parallel') + field(num('ok', '양품률', '%', 0.5, 0), +(c.ok_rate * 100).toFixed(2), 'cond.ok') + field(num('cartLoad', '대차 적재 수량', '개', 1, 0), x.params?.cartLoad ?? '', 'p.cartLoad')
             + (() => { const P = portsF(it), pr = x.params || {}; if (!P) return ''; const cell = (w, i, auto) => `<input type="number" step="100" data-k="port.${w}.${i}" value="${Array.isArray(pr[w + 'At']) ? pr[w + 'At'][i] : ''}" placeholder="${Math.round(auto[i])}">`;
-              return `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">투입 · 배출 위치 · 공장 좌표, 비우면 자동</span><span class="k">투입 X · Y</span><span class="unit">${cell('in', 0, P.inA)}${cell('in', 1, P.inA)}<small>mm</small></span><span class="k">배출 X · Y</span><span class="unit">${cell('out', 0, P.outA)}${cell('out', 1, P.outA)}<small>mm</small></span>`; })()
+              return `<span class="k sect" data-sec="투입 · 배출 위치">투입 · 배출 위치</span><span class="k">투입 X · Y</span><span class="unit">${cell('in', 0, P.inA)}${cell('in', 1, P.inA)}<small>mm</small></span><span class="k">배출 X · Y</span><span class="unit">${cell('out', 0, P.outA)}${cell('out', 1, P.outA)}<small>mm</small></span>`; })()
             + `<span class="k">하루 능력</span><span class="v">${c.perDay ? Math.round(c.perDay).toLocaleString('ko-KR') + '개 (24시간, 이 설비 혼자)' : '값을 넣으면 계산됩니다'}</span>`; }
         const ldoc = it.local && SCN.localDoc(it.local), split = !!x.params?.exploded;
-        if (split) { const A = SCN.cellArea(ldoc, x.params); html += `<span class="k" style="grid-column:1/-1;margin-top:6px;color:var(--amber)">설비 영역 · 투입은 −X 변, 배출은 +X 변</span>`;
+        if (split) { const A = SCN.cellArea(ldoc, x.params); html += `<span class="k sect" data-sec="설비 영역">설비 영역</span>`;
           for (const [k, lb, v] of [['area_w', '영역 가로', A.w], ['area_d', '영역 세로', A.d], ['area_x', '중심 이동 X', A.x], ['area_y', '중심 이동 Y', A.y]]) html += field(num(k, lb, 'mm', 100), v, 'p.' + k); }
         const cell = it.path === 'blocks' && blockCell(x) && doc.machines.find(m => m.id === blockCell(x));
         if (cell) html += `<span class="k">설비</span><span class="v" style="font-family:var(--sans)">${esc(cell.tagPrefix.split('.').pop())} ${esc(cell.name)}</span><span class="k">동작</span><span class="v" style="font-family:var(--sans)">${x.params.kind === 'robot' ? '로봇 팔' : x.params.kind === 'rotary' ? '인덱스 회전 (사이클마다 90°)' : x.params.door ? '문 여닫이' : '고정 객체'}</span>`;
@@ -609,11 +625,15 @@
           ${doorRows(doorsOf(null), (i, d) => nodeCode(doc.nodes.find(n => n.id === d)))}</div></div>`;
       }
     }
-    box.innerHTML = html;
+    box.innerHTML = html; foldSects();
   }
   // the "teleop" pad: nudge, turn, raise, copy and delete the selected object without dragging
   // how far one press moves / turns: typed in, with sensible defaults per builder (factory 500 mm · 90°, machine 50 mm · 90°)
   const TELE = { factory: { step: 500, ang: 90, presets: [100, 500, 1000] }, machine: { step: 50, ang: 90, presets: [5, 50, 100] } };
+  const SHUT = new Set(LS.get('one.build.shut', ['투입 · 배출 위치', '설비 영역'])); // folded sections of the properties
+  function foldSects() { for (const k of $('props').querySelectorAll('.sect')) { const on = SHUT.has(k.dataset.sec); k.classList.toggle('shut', on);
+    for (let e = k.nextElementSibling; e && !e.classList.contains('sect'); e = e.nextElementSibling) e.hidden = on; } }
+  $('props').addEventListener('click', e => { const k = e.target.closest('.sect'); if (!k) return; const s = k.dataset.sec; if (!SHUT.delete(s)) SHUT.add(s); LS.set('one.build.shut', [...SHUT]); foldSects(); });
   const teleop = canDup => { const t = TELE[tab];
     return `<div class="sec tele"><h2>조작 <small>방향키로도 움직입니다 · Shift = 5배</small></h2>
       <div class="tgrid"><div class="dpad"><span></span><button data-mv="up" title="화면 위쪽으로">▲</button><span></span><button data-mv="left" title="화면 왼쪽으로">◀</button><b>${t.step}<small>mm</small></b><button data-mv="right" title="화면 오른쪽으로">▶</button><span></span><button data-mv="down" title="화면 아래쪽으로">▼</button><span></span></div>
@@ -660,7 +680,7 @@
         cands.push([ai[0] + dA[0] * LA / 2, ai[1] + dA[1] * LA / 2, ai], [ao[0] - dA[0] * LA / 2, ao[1] - dA[1] * LA / 2, ao]); }
       for (const [x, y, pt] of cands) { const dist = Math.hypot(x - c[0], y - c[1]); if (dist < 400 && (!best || dist < best.dist)) best = { dist, pos: [Math.round(x), Math.round(y)], h: +pb.h, other: b, pt }; } }
     return best; }
-  const snapMark = new T.Mesh(new T.RingGeometry(0.1, 0.16, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.9, depthWrite: false })); snapMark.visible = false; ov.add(snapMark);
+  const snapMark = new T.Mesh(new T.RingGeometry(0.1, 0.16, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0.9, depthWrite: false })); snapMark.visible = false; ov.add(snapMark);
   function showSnap(sn) { snapMark.visible = !!sn; if (sn) { const p = toS([sn.pt[0], sn.pt[1], sn.h]); snapMark.position.set(p.x, p.y + 0.01, p.z); } }
   // move every selected object by the same amount, as one undo step (children ride along with their parent)
   function moveSelBy(by) { const ids = selIds().filter(x => !isSlab(x)); if (!ids.length) return;
@@ -799,19 +819,17 @@
     for (const b of doc.blocks) { const c = byId.get(b.parent || (b.params && b.params.cell)); if (!c) continue; const r = -(c.yaw || 0) * Math.PI / 180, dx = b.transform.position[0] - c.c[0], dy = b.transform.position[1] - c.c[1];
       const lx = dx * Math.cos(r) - dy * Math.sin(r), ly = dx * Math.sin(r) + dy * Math.cos(r), o = Math.max(Math.abs(lx) - c.size[0] / 2, Math.abs(ly) - c.size[1] / 2);
       if (o > 100 && (!far.has(c.id) || far.get(c.id).o < o)) far.set(c.id, { b, o }); }
-    for (const [cid, { b, o }] of far) { const c = byId.get(cid); out.push({ rule: 'F1', lv: 'warn', ids: [b.id, cid], at: [b.transform.position[0], b.transform.position[1], 0], txt: `${b.name || '객체'}이(가) ${c.name} 설비 영역 밖으로 ${Math.round(o)} mm 나가 있습니다 · 설비 전체 이동으로 옮기거나 설비 영역을 넓히세요` }); }
+    for (const [cid, { b, o }] of far) { const c = byId.get(cid); out.push({ rule: 'F1', lv: 'warn', ids: [b.id, cid], at: [b.transform.position[0], b.transform.position[1], 0], txt: `${b.name || '객체'}이(가) ${c.name} 설비 영역 밖으로 ${Math.round(o)} mm 나가 있습니다 · 설비 이동으로 옮기거나 설비 영역을 넓히세요` }); }
     return out; }
   const chkG = new T.Group(); ov.add(chkG); let issues = [];
   const chkMat = { err: new T.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }), warn: new T.MeshBasicMaterial({ color: 0xffc107, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }) }, chkGeo = new T.RingGeometry(0.07, 0.11, 28).rotateX(-Math.PI / 2);
   function updateCheck() { const on = mode !== 'run'; issues = !on ? [] : tab === 'machine' ? designIssues(ED.machine.doc) : factoryIssues(ED.factory.doc); chkG.clear();
-    chkG.visible = !$('chkList').hidden; // the rings on the floor mark the list's items: shown only while the list is open (user 2026-12-20: a ring with no list beside it meant nothing)
+    chkG.visible = panelOpen('chk'); // the rings on the floor mark the list's items: shown only while the list is open (user 2026-12-20: a ring with no list beside it meant nothing)
     for (const it of issues) { const m = new T.Mesh(chkGeo, chkMat[it.lv]), p = toS(it.at); m.position.set(p.x, p.y + 0.015, p.z); m.renderOrder = 10; chkG.add(m); }
-    if (!on) $('chkList').hidden = true; // the list closes in 동작 시험
-    $('chkTitle').textContent = tab === 'machine' ? '설계 검사 · 실제 라인에서 안 되는 것' : '배치 검사 · 공장에서 안 되는 것 (F1 겹침 · F2 간격 600 mm · F3 통로 · F4 바닥 · F5 흐름 방향 · F6 흐름 경로)';
-    const b = $('chkChip'), ne = issues.filter(i => i.lv === 'err').length; b.hidden = !on; const nm = tab === 'machine' ? '설계 검사' : '배치 검사'; b.textContent = issues.length ? `${nm} ⚠ ${issues.length}` : `${nm} ✓`; b.title = tab === 'machine' ? '이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침과 설계 구조 규칙 R1~R10을 검사합니다' : '설비 겹침 · 간격 600 mm · 통로 · 바닥 · 흐름 방향·길이·경로 (F1~F6)를 검사합니다'; b.classList.toggle('bad', ne > 0); b.classList.toggle('warn', !ne && issues.length > 0);
-    if (!$('chkList').hidden) drawCheck(); }
-  function drawCheck() { $('chkRows').innerHTML = issues.length ? issues.map((it, i) => `<div class="chkrow ${it.lv}" data-ci="${i}"><span>${it.lv === 'err' ? '●' : '▲'}</span><p>${esc(it.txt)}</p>${it.fix ? `<button data-cf="${i}">${esc(it.fix.label)}</button>` : ''}</div>`).join('') : (tab === 'machine' ? '<p class="ok">문제가 없습니다 · 이음 폭·높이·틈, 워크 크기, 커브 통과, 워크 겹침과 설계 구조 규칙 R1~R10 (받침·올리기·결합·겹침·로봇 반경·작업자 자리·짝 설비·통로·경광등·작업 칸)을 봤습니다</p>' : '<p class="ok">문제가 없습니다 · 설비 겹침, 설비 사이 600 mm, 통로 침범, 바닥 밖, 흐름 방향·길이, 흐름이 다른 설비를 가로지르는지 봤습니다</p>'); }
-  $('chkChip').onclick = () => { const on = $('chkList').hidden; $('chkList').hidden = !on; if (on) { $('objList').hidden = true; drawCheck(); } chkG.visible = on; };
+    if (!on && panelOpen('chk')) HUD.panel(''); // the list closes in 동작 시험
+    const b = $('chkN'); b.textContent = issues.length; b.hidden = !issues.length; b.classList.toggle('err', issues.some(i => i.lv === 'err'));
+    if (panelOpen('chk')) drawCheck(); }
+  function drawCheck() { $('chkRows').innerHTML = issues.length ? issues.map((it, i) => `<div class="chkrow ${it.lv}" data-ci="${i}"><span>${it.lv === 'err' ? '●' : '▲'}</span><p>${esc(it.txt)}</p>${it.fix ? `<button data-cf="${i}">${esc(it.fix.label)}</button>` : ''}</div>`).join('') : '<p class="ok">문제가 없습니다</p>'; }
   $('chkRows').onclick = e => { const f = e.target.closest('[data-cf]'); if (f) { const it = issues[+f.dataset.cf]; if (it?.fix) { ed().batch('design fix', () => it.fix.run()); refresh(); toast(`고쳤습니다 · ${it.fix.label}`); } return; }
     const r = e.target.closest('[data-ci]'); if (!r) return; const it = issues[+r.dataset.ci]; if (!it) return; select(it.ids[0], true); if (it.ids.length > 1) { multi = new Set(it.ids); drawTree(); updateSelMark(); } };
   function raiseSel(dz) { if (!sel || mode === 'run' || xray || tab !== 'machine') return; const doc = ED.machine.doc, picked = selIds(), ids = [...joinedConveyors(doc, picked.filter(id => { const d = nodeDef(doc.nodes.find(n => n.id === id)); return d?.conveyor || d?.corner || d?.curve; }))].filter(id => !picked.includes(id)).concat(picked), set = new Set(ids); let msg = '';
@@ -1057,7 +1075,7 @@
   const stateTxt = r => r.on ? (r.pause ? `⏸ ${r.line + 1}줄 끝 · ▷ 한 줄로 다음` : r.seg?.kind === 'W' ? `⏳ ${r.line + 1}줄: ${r.seg.tag} 신호 기다림 (자동 운전에서 켜짐 · 줄 번호를 눌러 다른 줄부터 실행)` : `▶ ${r.line + 1}줄 실행 중`) : r.grip ? '워크 쥠' : '대기';
   const linesFromPoints = p => p.points.map(q => ({ op: 'MOVJ', point: q.id, speed: 50 }));
   function drawPend(light) { const box = $('pend'), col = $('pendb'); if (!box || !col) return; const rs = [...robotNodes(), ...workerNodes()], show = mode === 'run' && rs.length > 0;
-    const mn = document.querySelector('main'); if (mn.classList.contains('teach') !== show) { mn.classList.toggle('teach', show); setTimeout(stage.resize, 0); } col.hidden = !show; tcpBall.visible = show && !!ROB.sel && !!rigFor(ROB.sel); if (!show) { pathGrp.visible = false; if (ROB.pick) setPick(false); return; }
+    if (app.classList.contains('teach') !== show) { app.classList.toggle('teach', show); aim(); } col.hidden = !show; tcpBall.visible = show && !!ROB.sel && !!rigFor(ROB.sel); if (!show) { pathGrp.visible = false; if (ROB.pick) setPick(false); return; }
     if (!ROB.sel || !rs.some(n => n.id === ROB.sel)) { ROB.sel = rs[0].id; tcpBall.visible = !!rigFor(ROB.sel); } if (!rigFor(ROB.sel)) { drawWorkPend(box, rs, light); return; } if (![10, 50, 200].includes(ROB.mm)) ROB.mm = 50; const id = ROB.sel, n = rs.find(x => x.id === id), r = robState(id), rig = rigFor(id), p = prog(id), t = tcpOf(id) || [0, 0, 0], lim = limOf(rig);
     placeTcpBall();
     if (light) { for (let i = 0; i < rig.length; i++) { const e = box.querySelector(`[data-jv="${i}"]`); if (e) e.textContent = `${(r.deg[i] || 0).toFixed(1)}${L.unitOf(rig, i)}`; const sl = box.querySelector(`[data-js="${i}"]`); if (sl && document.activeElement !== sl) sl.value = r.deg[i] || 0; const lm = lim[i]; if (e) e.classList.toggle('lim', !!lm && ((r.deg[i] || 0) <= lm[0] + 0.5 || (r.deg[i] || 0) >= lm[1] - 0.5)); }
@@ -1077,24 +1095,23 @@
     const tagsOut = io.filter(x => x.dir === 'out'), tagsAny = io;
     const jrow = (i) => { const u = L.unitOf(rig, i); return `<div class="jrow" title="범위 ${lim[i]?.[0] ?? -180}${u} ~ ${lim[i]?.[1] ?? 180}${u}${rig[i].lin ? ' · 아래로 내려가는 직선 축' : ''}"><span>J${i + 1}</span><button data-jog="${i}:-1">−</button><input type="range" data-js="${i}" min="${lim[i]?.[0] ?? -180}" max="${lim[i]?.[1] ?? 180}" step="0.5" value="${r.deg[i] || 0}"><button data-jog="${i}:1">+</button><b data-jv="${i}">${(r.deg[i] || 0).toFixed(1)}${u}</b></div>`; };
     const trow = (k, i) => `<div class="jrow"><span>${k}</span><button data-xyz="${i}:-1">−</button><b class="tv" data-tv="${i}">${t[i]}</b><button data-xyz="${i}:1">+</button><small>mm</small></div>`;
-    box.innerHTML = `<div class="bhead"><h3>티칭 패널</h3><select id="pRobot">${rs.map(x => `<option value="${x.id}"${x.id === id ? ' selected' : ''}>${esc(nodeCode(x))} ${esc(x.name)}</option>`).join('')}</select><small id="pState">${stateTxt(r)}</small>
+    box.innerHTML = `<div class="bhead"><h3>티칭</h3><select id="pRobot">${rs.map(x => `<option value="${x.id}"${x.id === id ? ' selected' : ''}>${esc(nodeCode(x))} ${esc(x.name)}</option>`).join('')}</select><small id="pState">${stateTxt(r)}</small>
         <div class="pbtns"><button class="btn pri" id="pRec" title="지금 자세를 점으로 기록 (P1, P2 …)">● 점 기록</button><button class="btn${ROB.pick ? ' pri' : ''}" id="pPick" title="3D에서 물체(제품·트레이·지그 윗면 등)를 누르면 손끝이 그 자리로 가고 점으로 기록됩니다 · 작은 물체(800 mm 이하)는 윗면 가운데에 맞추고, Alt+클릭은 누른 그 자리 · Esc로 끝">◎ 3D에서 찍기</button><button class="btn${r.on ? ' pri' : ''}" id="pRun" title="프로그램 실행 · 줄이 없으면 기록한 점을 순서대로 잇습니다">${r.on ? '■ 정지' : '▶ 실행'}</button><button class="btn" id="pNext" title="한 줄만 실행하고 멈춥니다 (누를 때마다 다음 줄)">▷ 한 줄</button><label class="povr" title="움직임 속도 배율 (관절·직선 이동에만)">속도 <select id="pOvr">${[10, 25, 50, 100].map(v => `<option value="${v}"${ROB.ovr === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label><button class="btn" id="pGen" title="도달 거리 안의 제품·트레이에서 집어 지그·회전 테이블에 놓는 프로그램을 만듭니다 (지금 프로그램은 바뀜, 실행 취소 가능)">픽 앤 플레이스</button><button class="btn" id="pView" title="고른 로봇과 그 로봇의 티칭 점(파란 구슬)이 한 화면에 보이게 카메라를 옮깁니다">◎ 점 보기</button></div></div>
       <div class="pbody">
         <div class="pjog">
           <h5 class="pjh"><button id="pHome" title="모든 관절 0° (처음 자세)로 · 꼬인 자세를 풀 때">⌂ 홈 자세</button><label title="시험용: 관절 한계(기계적 끝)를 풀어 줍니다. 실제 로봇에서는 갈 수 없는 자세가 나올 수 있습니다"><input type="checkbox" id="pFree"${ROB.free ? ' checked' : ''}> 관절 한계 해제</label></h5>
-          <h5>관절 조그 <select id="pStepJ">${[1, 5, 15].map(v => `<option${ROB.deg === v ? ' selected' : ''}>${v}</option>`).join('')}</select>° <em>슬라이더를 끌거나 −/+를 누르고 있으면 계속 움직입니다</em></h5>
+          <h5>관절 조그 <select id="pStepJ">${[1, 5, 15].map(v => `<option${ROB.deg === v ? ' selected' : ''}>${v}</option>`).join('')}</select>°</h5>
           ${rig.map((_, i) => jrow(i)).join('')}
           ${railOf(id) ? (() => { const R = railOf(id); return `<div class="jrow" title="레일 주행 (7번째 축) ${R.min} ~ ${R.max} mm"><span>레일</span><button data-railj="-1">−</button><input type="range" data-rs="1" min="${R.min}" max="${R.max}" step="10" value="${Math.round(r.rail || 0)}"><button data-railj="1">+</button><b data-rv="1">${Math.round(r.rail || 0)}</b></div>`; })() : ''}
-          <h5>TCP 조그 <select id="pStepM">${[10, 50, 200].map(v => `<option${ROB.mm === v ? ' selected' : ''}>${v}</option>`).join('')}</select> mm <em>설비 원점 기준</em></h5>
+          <h5>TCP 조그 <select id="pStepM">${[10, 50, 200].map(v => `<option${ROB.mm === v ? ' selected' : ''}>${v}</option>`).join('')}</select> mm</h5>
           ${['X', 'Y', 'Z'].map(trow).join('')}
           ${rig.length >= 6 ? `<div class="jrow" title="끝단(그리퍼)을 위아래로 기울입니다 · 손끝 위치는 그대로 · 0° = 수직 아래, + = 로봇 바깥쪽, − = 로봇 쪽"><span style="width:auto">기울기</span><button data-tool="p:-1">−</button><b class="tv" data-tl="p">${toolAngle(id)?.tilt ?? 0}°</b><button data-tool="p:1">+</button></div>
           <div class="jrow" title="끝단(플랜지, J6)을 돌립니다"><span style="width:auto">회전</span><button data-tool="r:-1">−</button><b class="tv" data-tl="r">${toolAngle(id)?.roll ?? 0}°</b><button data-tool="r:1">+</button></div>` : ''}
-          <p class="tcp">TELEOP · 3D의 주황 구슬(손끝)을 끌면 로봇이 따라옵니다 (Ctrl 누른 채 끌면 위아래) · 방향키 X·Y, PgUp/PgDn Z</p>
         </div>
         <div class="pprog">
           <h5>점 <em>${p.points.length}</em></h5>
           <div class="ppts">${p.points.map(q => `<div class="ppt" data-pt="${q.id}"><b>${q.id}</b><input data-f="pname" value="${esc(q.name || '')}" placeholder="이름"><small>${(q.tcp || []).join(', ')}</small><button data-pa="go" title="이 자세로">↷</button><button data-pa="re" title="지금 자세로 다시 기록">●</button><button data-pa="del" title="지우기">×</button></div>`).join('') || '<p class="why keep">● 점 기록을 누르면 지금 자세가 P1부터 쌓이고 그 점으로 가는 줄도 하나 생깁니다</p>'}</div>
-          <h5>프로그램 <em>${p.lines.length}줄 · 끝나면 ${esc(nodeCode(n))}_DONE 자동 켜짐</em></h5>
+          <h5>프로그램 <em>${p.lines.length}</em></h5>
           <div class="padd"><button data-grip="1" title="지금 손끝 자리에서 집는 4줄: 150 mm 위 → 내려가 → 그리퍼 닫기 → 위로">＋ 집기</button><button data-grip="0" title="지금 손끝 자리에 놓는 4줄: 150 mm 위 → 내려가 → 그리퍼 열기 → 위로">＋ 놓기</button>${p.points.length ? '<button data-chain="1" title="기록한 점을 P1부터 차례로 관절 이동으로 잇습니다 (지금 줄은 지움)">점 순서대로 잇기</button>' : ''}<span class="sep">한 줄</span><button data-add="MOVJ">관절 이동</button><button data-add="MOVL">직선 이동</button><button data-add="GRIP">그리퍼</button><button data-add="ARC">아크</button><button data-add="WAIT">신호 대기</button><button data-add="SET">신호 출력</button><button data-add="DELAY">기다림</button></div>
           <div class="plines">${p.lines.map(line).join('') || '<p class="why keep">줄을 더하거나 점 순서대로 잇기 · 픽 앤 플레이스를 누르세요. ▶ 실행이나 RB_START 신호로 돕니다</p>'}</div></div></div>`;
     drawPath();
@@ -1154,15 +1171,14 @@
       else if (l.op === 'DELAY') body = `<input data-f="s" type="number" min="0" step="0.1" value="${l.s ?? 1}"> s`;
       return `<div class="pline${w.on && w.line === i ? ' on' : ''}${curLine(id) === i ? ' sel' : ''}" data-li="${i}"><b data-lsel="${i}" title="이 줄 선택 · 새 줄은 이 줄 다음에 · ▶ 실행은 이 줄부터">${i + 1}</b><span class="op">${WOPK[l.op] || l.op}</span>${body}<span class="sp"></span><button data-px="up" title="위로">↑</button><button data-px="del" title="지우기">×</button></div>`; };
     const xy = (k, i) => `<div class="jrow"><span>${k}</span><button data-wxy="${i}:-1">−</button><b class="tv">${Math.round(w.pos[i])}</b><button data-wxy="${i}:1">+</button><small>mm</small></div>`;
-    box.innerHTML = `<div class="bhead"><h3>티칭 패널</h3><select id="pRobot">${rs.map(x => `<option value="${x.id}"${x.id === id ? ' selected' : ''}>${esc(nodeCode(x))} ${esc(x.name)}</option>`).join('')}</select><small id="pState">${wkStateTxt(w)}</small>
+    box.innerHTML = `<div class="bhead"><h3>티칭</h3><select id="pRobot">${rs.map(x => `<option value="${x.id}"${x.id === id ? ' selected' : ''}>${esc(nodeCode(x))} ${esc(x.name)}</option>`).join('')}</select><small id="pState">${wkStateTxt(w)}</small>
         <div class="pbtns"><button class="btn pri" id="pRec" title="작업자가 지금 서 있는 자리를 걷기 점으로 기록">● 지금 자리 기록</button><button class="btn${ROB.pick ? ' pri' : ''}" id="pPick" title="3D에서 바닥을 누르면 걷기 점, 물체를 누르면 그 위로 손 뻗는 점이 기록됩니다 · Esc로 끝">◎ 3D에서 찍기</button><button class="btn${w.on ? ' pri' : ''}" id="pRun" title="프로그램 실행 (선택한 줄부터) · 신호 대기 줄은 건너뜁니다 · 자동 운전에서는 ${P}_START 신호로 시작">${w.on ? '■ 정지' : '▶ 실행'}</button><button class="btn" id="pHome" title="작업을 멈추고 처음 서 있던 자리로">⌂ 처음 자리</button></div></div>
       <div class="pbody">
-        <div class="pjog"><h5>서 있는 자리 <select id="pStepM">${[100, 250, 500].map(v => `<option${ROB.mm === v ? ' selected' : ''}>${v}</option>`).join('')}</select> mm <em>설비 원점 기준</em></h5>${['X', 'Y'].map(xy).join('')}
-          <p class="tcp">작업자 프로그램: 걷기 = 그 점까지 걸어감 · 손 뻗기 = 그 점으로 손을 뻗음 (1 m 안) · 집기 = 손 가까이(450 mm)의 워크를 듦 · 놓기 = 손 아래 면에 내려놓음. 자리를 옮기고 ● 지금 자리 기록, 또는 ◎ 3D에서 찍기로 점을 만드세요.</p></div>
+        <div class="pjog"><h5>서 있는 자리 <select id="pStepM">${[100, 250, 500].map(v => `<option${ROB.mm === v ? ' selected' : ''}>${v}</option>`).join('')}</select> mm</h5>${['X', 'Y'].map(xy).join('')}</div>
         <div class="pprog">
           <h5>점 <em>${p.points.length}</em></h5>
           <div class="ppts">${p.points.map(q => `<div class="ppt" data-pt="${q.id}"><b>${q.id}</b><input data-f="pname" value="${esc(q.name || '')}" placeholder="이름"><small>${(q.tcp || []).join(', ')}</small><button data-pa="go" title="이 자리로 (손 뻗는 점이면 그 앞에 섬)">↷</button><button data-pa="del" title="지우기">×</button></div>`).join('') || '<p class="why keep">● 지금 자리 기록이나 ◎ 3D에서 찍기로 점을 만드세요</p>'}</div>
-          <h5>프로그램 <em>${p.lines.length}줄 · 끝나면 ${esc(P)}_DONE 자동 켜짐</em></h5>
+          <h5>프로그램 <em>${p.lines.length}</em></h5>
           <div class="padd"><button data-wadd="MOVJ">걷기</button><button data-wadd="MOVL">손 뻗기</button><button data-wadd="GRIP1">집기</button><button data-wadd="GRIP0">놓기</button><button data-wadd="WAIT">신호 대기</button><button data-wadd="SET">신호 출력</button><button data-wadd="DELAY">기다림</button></div>
           <div class="plines">${p.lines.map(line).join('') || '<p class="why keep">점을 만든 뒤 줄을 더하고 ▶ 실행을 누르세요</p>'}</div></div></div>`;
     drawPath();
@@ -1187,7 +1203,7 @@
       l[f] = v; saveProg(q, ['s', 'point', 'on'].includes(f)); }; }
   // TELEOP: the TCP ball of the selected robot; dragging it moves the TCP on the plane at its height (Shift: a vertical plane facing the camera)
   const tcpBall = new T.Mesh(new T.SphereGeometry(0.045, 20, 14), new T.MeshBasicMaterial({ color: 0xff9a1f, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false })); tcpBall.visible = false; tcpBall.renderOrder = 20; ov.add(tcpBall);
-  { const dot = new T.Mesh(new T.SphereGeometry(0.009, 12, 8), new T.MeshBasicMaterial({ color: 0xffae42, depthTest: false })); dot.renderOrder = 22; dot.raycast = () => {}; tcpBall.add(dot); } // the exact TCP
+  { const dot = new T.Mesh(new T.SphereGeometry(0.009, 12, 8), new T.MeshBasicMaterial({ color: ACC, depthTest: false })); dot.renderOrder = 22; dot.raycast = () => {}; tcpBall.add(dot); } // the exact TCP
   function placeTcpBall() { if (!tcpBall.visible || !ROB.sel) return; const o = robObj(ROB.sel), rig = rigFor(ROB.sel); if (!o || !rig) { tcpBall.visible = false; return; } tcpBall.position.copy(L.rigTcp(rig, o)); }
   /* the program in 3D: a blue bead per taught point (with its name), a line along the moves in program order (solid =
      직선 이동, dashed = 관절 이동, the real joint path curves). Drag a bead to move that point (the robot follows; on release the
@@ -1311,51 +1327,33 @@
   $('bWorkBack').onclick = () => { const doc = ED.machine.doc; let k = 0; for (const n of doc.nodes) if (nodeDef(n)?.work) { RUN.works[n.id] = { p: [n.transform.position[0], n.transform.position[1]], z: n.transform.position[2], stage: n.params.stage0 ?? 6 }; k++; }
     if (!k) { toast('워크 객체가 없습니다. 팔레트의 워크를 컨베이어 위에 놓으세요', true); return; }
     AUTO.i = 0; AUTO.phase = 'wait'; AUTO.t = 0; AUTO.waited = 0; log(`워크 ${k}개를 처음 놓은 자리로 다시 투입${AUTO.on ? ' · 자동 운전은 1단계부터' : ''}`); drawSeq(); };
-  // the side panels: « » folds a panel to a thin strip (press the strip to open it again); the bars between the panels and
-  // the 3D view drag their width (double-click = fold / unfold). Widths and folds are remembered in this browser.
-  (() => { const mn = document.querySelector('main'), P = Object.assign({ lw: null, rw: null, rwt: null, lf: false, rf: false }, LS.get('one.build.panels', {}));
-    const save = () => LS.set('one.build.panels', P);
-    const css = () => { for (const k of ['lw', 'rw', 'rwt']) if (P[k]) mn.style.setProperty('--' + k, P[k] + 'px'); else mn.style.removeProperty('--' + k);
-      mn.classList.toggle('lfold', !!P.lf); mn.classList.toggle('rfold', !!P.rf);
-      $('lFold').textContent = P.lf ? '»' : '«'; $('rFold').textContent = P.rf ? '«' : '»';
-      $('lFold').title = P.lf ? '팔레트 펼치기' : '팔레트 접기'; $('rFold').title = P.rf ? '속성 패널 펼치기' : '속성 패널 접기'; stage.resize(); };
-    const fold = (side, v) => { P[side + 'f'] = v === undefined ? !P[side + 'f'] : v; save(); css(); };
-    $('lFold').addEventListener('click', e => { e.stopPropagation(); fold('l'); });
-    $('rFold').addEventListener('click', e => { e.stopPropagation(); fold('r'); });
-    // the folded strip itself opens the panel
-    for (const side of ['l', 'r']) document.querySelector(`aside.${side}>.phead`).addEventListener('click', () => { if (P[side + 'f']) fold(side, false); });
-    const view = document.querySelector('.view');
-    for (const side of ['l', 'r']) { const bar = $(side === 'l' ? 'splitL' : 'splitR'); let drag = null;
-      bar.addEventListener('pointerdown', e => { if (e.button !== 0) return; const as = document.querySelector('aside.' + side);
-        if (P[side + 'f']) fold(side, false);
-        drag = { x: e.clientX, w: as.getBoundingClientRect().width, key: side === 'l' ? 'lw' : mn.classList.contains('teach') ? 'rwt' : 'rw' };
-        bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); document.body.classList.add('splitting'); e.preventDefault(); });
-      bar.addEventListener('pointermove', e => { if (!drag) return; if (!(e.buttons & 1)) { end(); return; } // the button came up without a pointerup reaching us
-        const dx = e.clientX - drag.x, total = mn.getBoundingClientRect().width;
-        // keep the 3D view at least 240 px wide and each panel between 140 px and 75 % of the window
-        const other = document.querySelector('aside.' + (side === 'l' ? 'r' : 'l')).getBoundingClientRect().width;
-        const max = Math.max(140, Math.min(total * 0.75, total - other - 240 - 24));
-        P[drag.key] = Math.round(Math.max(140, Math.min(max, drag.w + (side === 'l' ? dx : -dx)))); css(); });
-      function end(e) { if (!drag) return; drag = null; bar.classList.remove('drag'); document.body.classList.remove('splitting'); if (e && e.pointerId != null && bar.hasPointerCapture?.(e.pointerId)) bar.releasePointerCapture(e.pointerId); save(); }
-      // a drag always ends: on the bar, anywhere in the window, when the capture is lost or the window loses focus
-      bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end); bar.addEventListener('lostpointercapture', end);
-      addEventListener('pointerup', end, true); addEventListener('mouseup', end, true); addEventListener('blur', end);
-      bar.addEventListener('dblclick', () => fold(side)); }
-    css();
-    // the canvas follows its box whatever changed it (panel drag, fold, bottom panel, window)
-    if (window.ResizeObserver) { let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => stage.resize()); }).observe(view); }
-  })();
-  // the panel under the view: drag its top edge to make it taller or shorter; the 3D view takes the rest
+  /* the frame around the 3D view (css/one-hud.css, js/one-hud.js): the properties show when something is picked, when 크기 is
+     open, or while the document is still empty; 검사 draws its rings on the floor only while it is open */
+  function drawFrame() { const mac = tab === 'machine', empty = mac ? !ED.machine.doc.nodes.length : !factoryItems(ED.factory.doc).length;
+    app.classList.toggle('sel', !!sel || multi.size > 0 || panelOpen('set') || empty); app.classList.toggle('run', mac && mode === 'run');
+    $('who').textContent = mac ? 'MACHINE BUILDER' : 'FACTORY BUILDER'; $('mvSeg').hidden = mode === 'run'; }
+  let lastP = ''; new MutationObserver(() => { const p = app.dataset.p; if (p === lastP) return; const was = lastP; lastP = p;
+    if (p === 'chk') drawCheck(); chkG.visible = p === 'chk'; if (p === 'set' && mode !== 'run') select(null); else if (was === 'set' || p === 'set') drawFrame(); }).observe(app, { attributes: true, attributeFilter: ['data-p'] });
+  // Esc belongs to what is in hand first (placing, a route, a pick, the selection, the menu); the open panel closes on the next one
+  addEventListener('keydown', e => { if (e.key !== 'Escape' || e.target.matches?.('input, textarea, select')) return; if (ROB.pick || placing || routeDraw || sel || !$('menu').hidden) e.preventDefault(); menu(false); }, true);
+  // the ⋯ menu closes on any press outside it, on a choice and on Esc
+  const menu = on => { $('menu').hidden = !on; $('bMore').setAttribute('aria-expanded', on); };
+  $('bMore').onclick = () => menu($('menu').hidden); $('menu').addEventListener('click', () => menu(false));
+  addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #bMore')) menu(false); }, true);
+  // while the teaching panel is open the machine stands in the middle of what is left of the window
+  const aim = () => { const r = app.classList.contains('teach') && innerWidth > 1000 ? $('pendb').parentElement.offsetWidth / 2 : 0, w = $('c').clientWidth, h = $('c').clientHeight;
+    if (r) camera.setViewOffset(w, h, r, 0, w, h); else camera.clearViewOffset(); };
+  addEventListener('resize', aim);
+  // the panel under the view: drag its top edge to make it taller or shorter
   (() => { const b = $('bottom'), g = $('bGrip'); let h0 = LS.get('one.build.bottomH', 300), drag = null;
-    const apply = h => { h0 = Math.max(120, Math.min(innerHeight * 0.7, h)); b.style.height = h0 + 'px'; stage.resize(); };
-    b.style.height = h0 + 'px';
+    const apply = h => { h0 = Math.max(120, Math.min(innerHeight * 0.7, h)); b.style.height = h0 + 'px'; };
     g.addEventListener('pointerdown', e => { if (b.classList.contains('fold')) { $('bFold').click(); return; } drag = { y: e.clientY, h: b.getBoundingClientRect().height }; g.setPointerCapture(e.pointerId); e.preventDefault(); });
     const endB = () => { if (drag) { drag = null; LS.set('one.build.bottomH', h0); } };
     g.addEventListener('pointermove', e => { if (!drag) return; if (!(e.buttons & 1)) { endB(); return; } apply(drag.h - (e.clientY - drag.y)); });
     g.addEventListener('pointerup', endB); g.addEventListener('pointercancel', endB); g.addEventListener('lostpointercapture', endB);
     addEventListener('pointerup', endB, true); addEventListener('mouseup', endB, true); addEventListener('blur', endB);
     g.addEventListener('dblclick', () => $('bFold').click()); })();
-  $('bFold').onclick = () => { const b = $('bottom'); b.classList.toggle('fold'); b.style.height = b.classList.contains('fold') ? '' : LS.get('one.build.bottomH', 300) + 'px'; $('bFold').textContent = b.classList.contains('fold') ? '▴ 펼치기' : '▾ 접기'; setTimeout(stage.resize, 0); };
+  $('bFold').onclick = () => { const b = $('bottom'); b.classList.toggle('fold'); b.style.height = b.classList.contains('fold') ? '' : LS.get('one.build.bottomH', 300) + 'px'; $('bFold').textContent = b.classList.contains('fold') ? '펼치기' : '접기'; };
   // each part of the bottom panel folds on its own (객체별 ON / OFF, 신호 목록, 동작 순서); remembered per browser
   const FOLD = LS.get('one.build.fold', {}); const applyFold = () => { for (const id of ['subSw', 'subTbl']) $(id).classList.toggle('shut', !!FOLD[id]); }; FOLD.seq = false;
   // the bottom panel shows one tab at a time over its full width (remembered); 자동 운전 / 접기 stay on the tab strip
@@ -1367,12 +1365,12 @@
   // OP 조작반: START = 자동 운전 시작, STOP = 자동 운전 정지, 비상정지 = 자동 운전 정지 + 모든 동작 멈춤 (풀면 이어서)
   function setMode(m) { setTimeout(drawPend, 0); setTimeout(() => { for (const n of ED.machine.doc.nodes) if (nodeDef(n)?.work) { const o = objs.get(n.id)?.obj; if (o) { o.userData.stage = null; stageFx(o, n.params.stage0 ?? 6); } } }, 0);
     if (tab !== 'machine') m = 'edit'; mode = m; if (AUTO.on) setAuto(false); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
-    if (m === 'run') { resetRun(); log('동작 시험 시작 · Control Panel의 ON / OFF로 켜고 끄거나 ▶ 자동 운전을 누릅니다');
+    if (m === 'run') { resetRun(); log('동작 시험 시작 · 신호의 ON / OFF로 켜고 끄거나 ▶ 자동 운전을 누릅니다');
       // tall blocks that never move (cabinets, panels, guards) turn see-through so the work and stoppers stay in view
       for (const n of ED.machine.doc.nodes) { const d = nodeDef(n), o = objs.get(n.id)?.obj; if (!d || !o || runState(n) || d.cat !== 'structure') continue;
         o.traverse(x => { if (x.isMesh) { x.material = x.material.clone(); x.material.transparent = true; x.material.opacity = 0.18; x.material.depthWrite = false; } }); } }
     else { for (const v of objs.values()) root.remove(v.obj); objs = new Map(); syncScene(); }
-    portGrp.visible = m !== 'run'; $('bottom').hidden = !(tab === 'machine' && m === 'run'); setTimeout(stage.resize, 0); drawIo(); drawSeq(); updateHint(); updateCheck(); if (m === 'run') $('chkList').hidden = true;
+    portGrp.visible = m !== 'run'; $('bottom').hidden = !(tab === 'machine' && m === 'run'); drawFrame(); drawIo(); drawSeq(); updateHint(); updateCheck();
   }
   $('mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 
@@ -1432,24 +1430,16 @@
       for (const it of factoryItems(ED.factory.doc)) rows.push({ id: it.id, code: itemCode(it) || '', name: itemName(it), d: 0, g: G[it.path] || '기타' });
       rows.sort((a, b) => a.g.localeCompare(b.g)); }
     return rows; }
-  function drawObjList() { const q = ($('olQ').value || '').trim().toLowerCase(), rows = objRows();
-    const hit = rows.filter(r => !q || `${r.code} ${r.name}`.toLowerCase().includes(q)), sels = new Set(selIds()); let g0 = null, html = '';
+  /* 목록: the tree, or while something is typed in its search the objects that match (L opens it) */
+  function drawObjList() { const q = $('olQ').value.trim().toLowerCase(); $('tree').hidden = !!q; $('olList').hidden = !q; if (!q) return;
+    const hit = objRows().filter(r => `${r.code} ${r.name}`.toLowerCase().includes(q)), sels = new Set(selIds()); let g0 = null, html = '';
     for (const r of hit) { if (r.g && r.g !== g0) { html += `<h4>${esc(r.g)}</h4>`; g0 = r.g; }
-      html += `<button data-oid="${r.id}" class="${sels.has(r.id) ? 'on' : ''}" style="padding-left:${10 + r.d * 14}px"><b>${esc(r.code)}</b>${esc(r.name)}</button>`; }
+      html += `<button data-oid="${r.id}" class="${sels.has(r.id) ? 'on' : ''}"><b>${esc(r.code)}</b>${esc(r.name)}</button>`; }
     $('olList').innerHTML = html || '<p>찾는 객체가 없습니다</p>'; }
-  function toggleObjList(on = $('objList').hidden) { $('objList').hidden = !on; if (on) { $('olQ').value = ''; drawObjList(); setTimeout(() => $('olQ').focus(), 0); } }
-  $('olBtn').onclick = () => { $('chkList').hidden = true; chkG.visible = false; toggleObjList(); };
-  // the list is a dropdown (user 2026-12-20): a press anywhere outside it closes it, and the press still does its own work
-  addEventListener('pointerdown', e => { if (!$('objList').hidden && !e.target.closest('#objList, #olBtn')) toggleObjList(false); }, true);
+  function openList() { HUD.bare(false); openPanel('list'); $('olQ').focus(); $('olQ').select(); }
   // 설비 원점 (machine origin, floor centre, X = 투입 → 배출): the point the machine is placed by in the factory; hidden unless asked for
   const originChip = () => { $('originChip').classList.toggle('on', showOrigin); $('originChip').hidden = tab !== 'machine'; };
   $('originChip').onclick = () => { showOrigin = !showOrigin; LS.set('one.build.origin', showOrigin); if (originMark) originMark.visible = showOrigin; originChip(); };
-  // dropdown in the bar: every object of this tab by group, the selected one shown; picking one selects and frames it
-  function drawObjSel() { const rows = objRows(), cur = selIds(); let g0 = null, html = `<option value="">객체 선택 (${rows.length}개)</option>`;
-    for (const r of rows) { if (r.g !== g0) { if (g0 !== null) html += '</optgroup>'; html += `<optgroup label="${esc(r.g || (tab === 'machine' ? '객체' : '기타'))}">`; g0 = r.g; }
-      html += `<option value="${esc(r.id)}">${'\u00a0\u00a0'.repeat(r.d)}${esc([r.code, r.name].filter(Boolean).join(' · ') || '(이름 없음)')}</option>`; }
-    if (g0 !== null) html += '</optgroup>'; const el = $('objSel'); el.innerHTML = html; el.value = cur.length === 1 && rows.some(r => r.id === cur[0]) ? cur[0] : ''; }
-  $('objSel').onchange = e => { const id = e.target.value; if (xray) setXray(false); if (id) select(id, true); else select(null); e.target.blur(); };
   // 전체 지우기: everything placed in this tab goes in one step (one Ctrl+Z brings it all back); the floor slab stays
   $('bClear').onclick = () => { if (mode === 'run') { toast('편집 모드에서 지울 수 있습니다', true); return; }
     const doc = ed().doc, ids = tab === 'factory' ? factoryItems(doc).filter(x => !isSlab(x.id)).map(x => x.id) : doc.nodes.filter(n => !n.parent).map(n => n.id);
@@ -1458,7 +1448,7 @@
     ed().batch(`clear ${ids.length}`, () => { for (const id of ids) exec('delete', { id }, true); if (tab === 'machine' && ed().doc.sequence.steps.length) exec('set_sequence', { steps: [] }, true); });
     select(null); toast(`${ids.length}개 지움 · Ctrl+Z로 되돌립니다`); };
   $('olQ').addEventListener('input', drawObjList);
-  $('olQ').addEventListener('keydown', e => { if (e.key === 'Escape') toggleObjList(false); if (e.key === 'Enter') { const b = $('olList').querySelector('[data-oid]'); if (b) b.click(); } e.stopPropagation(); });
+  $('olQ').addEventListener('keydown', e => { if (e.key === 'Escape') { if (e.target.value) { e.target.value = ''; drawObjList(); } else e.target.blur(); } if (e.key === 'Enter') { const b = $('olList').querySelector('[data-oid]'); if (b) b.click(); } e.stopPropagation(); });
   $('olList').addEventListener('click', e => { const b = e.target.closest('[data-oid]'); if (!b) return; if (e.shiftKey || e.ctrlKey || e.metaKey) toggleSel(b.dataset.oid); else select(b.dataset.oid); drawObjList(); focusSel(); });
   renderer.domElement.addEventListener('pointerdown', e => {
     if (placing) { if (e.button === 0) { trackPlace(e); commitPlace(e.shiftKey); } else if (e.button === 2) { e.preventDefault(); endPlace(); toast('놓기를 취소했습니다'); } return; }
@@ -1547,13 +1537,13 @@
     if (id === sel) { const rest = selIds().slice(1); multi = new Set(rest.slice(1)); sel = rest[0] || null; }
     else if (multi.has(id)) multi.delete(id); else multi.add(id);
     drawTree(); drawProps(); updateSelMark(); }
-  function selectMany(ids) { ids = ids.filter(x => !isSlab(x)); multi = new Set(ids.slice(1)); sel = ids[0] || null; drawTree(); drawObjSel(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); }
+  function selectMany(ids) { ids = ids.filter(x => !isSlab(x)); multi = new Set(ids.slice(1)); sel = ids[0] || null; drawTree(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); }
   // a cell split into its objects: picking the cell picks its objects with it, so they move, turn, copy and delete together
   const blockCell = b => b.parent ?? b.params?.cell ?? null; // the cell a factory block belongs to (params.cell on saves before the parent link)
   const cellParts = id => tab === 'factory' && id && ED.factory.doc.machines.some(m => m.id === id && m.params?.exploded) ? ED.factory.doc.blocks.filter(b => blockCell(b) === id).map(b => b.id) : [];
   /** The ids to hand to a factory command: a cell carries its objects itself (core move / delete / duplicate), so its objects are dropped when their cell is in the set. */
   const ownIds = ids => { if (tab !== 'factory') return ids; const set = new Set(ids), doc = ED.factory.doc; return ids.filter(id => { const b = doc.blocks.find(x => x.id === id); return !(b && blockCell(b) && set.has(blockCell(b))); }); };
-  function select(id, focus) { const kids = cellParts(id); if (kids.length) { selectMany([id, ...kids]); if (focus) focusSel(); return; } multi = new Set(); sel = id || null; drawTree(); drawObjSel(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); if (focus && sel) focusSel(); }
+  function select(id, focus) { if (id && panelOpen('set')) HUD.panel(''); const kids = cellParts(id); if (kids.length) { selectMany([id, ...kids]); if (focus) focusSel(); return; } multi = new Set(); sel = id || null; drawTree(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); if (focus && sel) focusSel(); }
   // 이동 대상 (객체 이동 / 설비 전체 이동), remembered per browser; G switches
   /* 이동 대상 per tab: Factory Builder starts on 설비 전체 이동 (dragging a cell moves its area with it, so the layout checks
      F1–F6 see the move), Machine Builder on 객체 이동 (building a machine piece by piece) */
@@ -1561,12 +1551,12 @@
   const MOVE = { get mode() { return MV[tab] || 'obj'; } };
   function markMove() { for (const b of document.querySelectorAll('#mvSeg [data-mv]')) b.classList.toggle('on', b.dataset.mv === MOVE.mode); }
   function setMove(m) { MV[tab] = m; LS.set('one.build.move.' + tab, m); markMove(); }
-  for (const b of document.querySelectorAll('#mvSeg [data-mv]')) b.onclick = () => { setMove(b.dataset.mv); toast(b.dataset.mv === 'cell' ? '설비 전체 이동: 어디를 눌러 끌어도 설비 전체가 움직입니다' : '객체 이동: 누른 객체(와 그 위에 놓인 것)만 움직입니다 · 베이스를 끌면 베이스만'); }; markMove();
+  for (const b of document.querySelectorAll('#mvSeg [data-mv]')) b.onclick = () => { setMove(b.dataset.mv); toast(b.dataset.mv === 'cell' ? '설비 이동: 어디를 눌러 끌어도 설비 전체가 움직입니다' : '객체 이동: 누른 객체(와 그 위에 놓인 것)만 움직입니다 · 베이스를 끌면 베이스만'); }; markMove();
   const topOf = id => { const doc = ED.machine.doc; let n = doc.nodes.find(x => x.id === id); while (n && n.parent) { const p = doc.nodes.find(x => x.id === n.parent); if (!p) break; n = p; } return n ? n.id : id; };
   // a cell's base plate: a top-level block carrying most of the machine (half of the blocks or more)
   const isCellRoot = id => { const doc = ED.machine.doc, n = doc.nodes.find(x => x.id === id); if (!n || n.parent) return false; const k = descendants(doc, id).length; return k >= 3 && k >= (doc.nodes.length - 1) / 2; };
   // one object alone, even a cell (whose plain select takes its objects along)
-  function selectOnly(id) { multi = new Set(); sel = id || null; drawTree(); drawObjSel(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); }
+  function selectOnly(id) { multi = new Set(); sel = id || null; drawTree(); drawProps(); updateSelMark(); if (tab === 'machine') drawIo(); }
   function focusSel() { const o = sel && objs.get(sel)?.obj; if (!o) return; tmpBox.setFromObject(o); if (!tmpBox.isEmpty()) stage.fit(tmpBox.clone().expandByScalar(tab === 'factory' ? 2 : 0.4), 1.2); }
   /* 평면 보기 (user 2026-12-20: two lines that stand level looked out of line, because the view was turned a few degrees):
      straight down, the building's X across the screen and its back wall at the top, so what is level in the plant is level
@@ -1578,7 +1568,7 @@
     if (tab === 'factory') { const r = slabRect(doc), a = toS([r.x0, r.y0, 0]), b = toS([r.x1, r.y1, 4000]); stage.fit(new T.Box3().setFromPoints([a, b]), 1.05); }
     else { const [W, D, H] = doc.meta.bbox.map(v => v / 1000), box = new T.Box3(new T.Vector3(-W / 2, 0, -D / 2), new T.Vector3(W / 2, H, D / 2)); if (!doc.meta.cellFixed) for (const v of objs.values()) box.expandByObject(v.obj); stage.fit(box, 1.2); }
   }
-  $('views').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'fit') fitAll(); else if (b.dataset.v === 'plan') setPlan(!plan); else if (b.dataset.v === 'xray') setXray(!xray); else if (b.dataset.v in SHOW) toggleLayer(b.dataset.v); else focusSel(); });
+  for (const id of ['fits', 'views']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'fit') fitAll(); else if (b.dataset.v === 'plan') setPlan(!plan); else if (b.dataset.v === 'xray') setXray(!xray); else if (b.dataset.v in SHOW) toggleLayer(b.dataset.v); else focusSel(); });
   let xray = false;
   const setXray = on => { xray = on; if (on) { if (drag) { drag = null; controls.enabled = true; } select(null); } updateHint(); if (on) stage.addTwin(root, o => !!(o.userData.node && nodeDef(o.userData.node)?.work)); stage.ghost(on); $('xrayChip').classList.toggle('on', on); };
 
@@ -1602,8 +1592,8 @@
     else if (k === 'escape') { if (ROB.pick) setPick(false); else if (placing) endPlace(); else select(null); }
     else if (k === 'f') sel ? focusSel() : fitAll();
     else if (k === 'x' && !mod) setXray(!xray);
-    else if (k === 'g' && !mod && mode === 'edit') { setMove(MOVE.mode === 'cell' ? 'obj' : 'cell'); toast(MOVE.mode === 'cell' ? '설비 전체 이동' : '객체 이동'); }
-    else if (k === 'l' && !mod) { e.preventDefault(); toggleObjList(); }
+    else if (k === 'g' && !mod && mode === 'edit') { setMove(MOVE.mode === 'cell' ? 'obj' : 'cell'); toast(MOVE.mode === 'cell' ? '설비 이동' : '객체 이동'); }
+    else if (k === 'l' && !mod) { e.preventDefault(); openList(); }
   });
   $('bUndo').onclick = () => mode === 'edit' && ed().undo();
   $('bRedo').onclick = () => mode === 'edit' && ed().redo();
@@ -1769,23 +1759,24 @@
     if (tab === 'factory') $('crumb').innerHTML = `<b>${esc(doc.meta.name)}</b><span class="ver">${dirty.factory ? '수정됨' : ''}</span>`;
     else { const m = lib()[doc.meta.id], v = m ? Math.max(...Object.keys(m.versions).map(Number)) : 0;
       const inF = ED.factory.doc.machines.some(x => x.ref.startsWith(`local:${doc.meta.id}@`));
-      $('crumb').innerHTML = `${inF ? '<button class="btn" data-back="factory" title="이 설비가 놓인 Factory Builder로 돌아갑니다" style="padding:3px 9px;font-size:11.5px;margin-right:6px">← 공장으로</button>' : ''}<b>${esc(doc.meta.name)}</b><span class="pill">${doc.meta.fidelity}</span><span class="ver">v0.1.${v}${dirty.machine ? ' · 수정됨' : ''}</span>`; }
+      $('bBack').dataset.f = inF ? '1' : '';
+      $('crumb').innerHTML = `<b>${esc(doc.meta.name)}</b><span class="pill">${doc.meta.fidelity}</span><span class="ver">v0.1.${v}${dirty.machine ? ' · 수정됨' : ''}</span>`; }
   }
-  $('crumb').addEventListener('click', e => { if (e.target.closest('[data-back]') && tab === 'machine') switchTab('factory'); });
+  // ‹ : from a machine that stands in the factory back to the factory, else the first page
+  $('bBack').addEventListener('click', e => { if (tab === 'machine' && $('bBack').dataset.f) { e.preventDefault(); switchTab('factory'); } });
   function drawBar() {
     const doc = ed().doc;
     for (const i of ['sW', 'sD', 'sH']) $(i).step = tab === 'factory' ? '0.5' : '50'; // 공장 0.5 m (그리드), 설비 50 mm
-    if (tab === 'factory') { const r = slabRect(doc); for (const i of ['sW', 'sD', 'sH']) $(i).readOnly = false; $('sizeLab').textContent = '공장 크기'; $('sW').value = (r.x1 - r.x0) / 1000; $('sD').value = (r.y1 - r.y0) / 1000; $('sH').hidden = $('sHx').hidden = true; $('cellSeg').hidden = true; $('cellFit').hidden = true; $('sizeUnit').textContent = 'm'; $('units').textContent = 'm · deg · Z-up · 스냅 500 mm · 원점 = 왼쪽 아래(입고)'; }
-    else { const fx = !!doc.meta.cellFixed; $('sizeLab').textContent = '작업 칸'; for (const i of ['sW', 'sD', 'sH']) $(i).readOnly = !fx; [$('sW').value, $('sD').value, $('sH').value] = fx ? doc.meta.bbox : contentSize() || doc.meta.bbox; document.querySelectorAll('#cellSeg button').forEach(b => b.classList.toggle('on', b.dataset.c !== 'factory' && (b.dataset.c === 'fixed') === fx)); $('sH').hidden = $('sHx').hidden = false; $('cellSeg').hidden = false; $('cellFit').hidden = !fx; $('sizeUnit').textContent = 'mm'; $('units').textContent = 'mm · deg · Z-up · 스냅 50 mm (Alt 5 mm)'; }
+    if (tab === 'factory') { const r = slabRect(doc); for (const i of ['sW', 'sD', 'sH']) $(i).readOnly = false; $('sW').value = (r.x1 - r.x0) / 1000; $('sD').value = (r.y1 - r.y0) / 1000; $('sH').parentElement.hidden = true; $('cellSeg').hidden = true; $('cellFit').hidden = true; for (const u of document.querySelectorAll('.sizeUnit')) u.textContent = 'm'; }
+    else { const fx = !!doc.meta.cellFixed; for (const i of ['sW', 'sD', 'sH']) $(i).readOnly = !fx; [$('sW').value, $('sD').value, $('sH').value] = fx ? doc.meta.bbox : contentSize() || doc.meta.bbox; document.querySelectorAll('#cellSeg button').forEach(b => b.classList.toggle('on', b.dataset.c !== 'factory' && (b.dataset.c === 'fixed') === fx)); $('sH').parentElement.hidden = false; $('cellSeg').hidden = false; $('cellFit').hidden = !fx; for (const u of document.querySelectorAll('.sizeUnit')) u.textContent = 'mm'; }
     $('bUndo').disabled = !ed().canUndo || mode === 'run'; $('bRedo').disabled = !ed().canRedo || mode === 'run';
-    if (tab === 'factory') { const its = factoryItems(doc); $('chipCount').innerHTML = `객체 <b>${its.length}</b> · 설비 <b>${doc.machines.length}</b>`; $('chipOrigin').hidden = true; }
-    else { $('chipCount').innerHTML = `객체 <b>${doc.nodes.length}</b> · 관절 <b>${doc.joints.length}</b> · 태그 <b>${doc.io.length}</b>`; $('chipOrigin').hidden = true; }
+    drawFrame();
   }
-  function updateHint() { $('hint').textContent = placing ? `${placing.name}: 놓을 곳을 누르세요 · Shift+클릭 = 계속 놓기 · R 회전 · Esc/우클릭 취소` : xray ? 'X-RAY 보기 전용: 끌면 화면이 돌고, 휠은 확대입니다 · X를 다시 누르면 편집' : tab === 'machine' && mode === 'run' ? '동작 시험 중: Control Panel의 ON / OFF로 켜고 끄거나, 오른쪽 아래 ▶ 자동 운전으로 동작 순서를 돌립니다 · 편집으로 돌아가면 처음 자세로' : ''; }
-  /* ports (투입 · 배출): an ivory arrow where parts come in, an amber one where they leave; labelled in Machine Builder */
+  function updateHint() { $('hint').textContent = placing ? `${placing.name}: 놓을 곳을 누르세요 · Shift+클릭 = 계속 놓기 · R 회전 · Esc/우클릭 취소` : xray ? 'X-RAY 보기 전용: 끌면 화면이 돌고, 휠은 확대입니다 · X를 다시 누르면 편집' : ''; }
+  /* ports (투입 · 배출): a grey arrow where parts come in, a blue one where they leave; labelled in Machine Builder */
   const portGrp = new T.Group(); ov.add(portGrp);
   const arrowGeo = (() => { const sh = new T.Shape(); sh.moveTo(0.22, 0); sh.lineTo(-0.12, 0.14); sh.lineTo(-0.05, 0); sh.lineTo(-0.12, -0.14); sh.lineTo(0.22, 0); return new T.ShapeGeometry(sh).rotateX(-Math.PI / 2); })();
-  const portMat = { in: new T.MeshBasicMaterial({ color: 0xe9e3d5, side: T.DoubleSide, depthWrite: false, transparent: true, opacity: 0.95 }), out: new T.MeshBasicMaterial({ color: 0xffae42, side: T.DoubleSide, depthWrite: false, transparent: true, opacity: 0.95 }) };
+  const portMat = { in: new T.MeshBasicMaterial({ color: 0x8d97a3, side: T.DoubleSide, depthWrite: false, transparent: true, opacity: 0.95 }), out: new T.MeshBasicMaterial({ color: ACC, side: T.DoubleSide, depthWrite: false, transparent: true, opacity: 0.95 }) };
   const portLbl = { in: document.createElement('div'), out: document.createElement('div') }; for (const [k, el] of Object.entries(portLbl)) { el.className = 'lbl port ' + k; el.textContent = k === 'in' ? '투입' : '배출'; $('labels').appendChild(el); }
   let portAnchors = [];
   // the ring + arrow on the floor is the machine's origin (0, 0) and its X axis (투입 → 배출); it is a guide, not an object
@@ -1794,7 +1785,7 @@
     const p = toS([pos[0], pos[1], lift ? pos[2] + 15 : 20]); g.position.copy(p);
     g.rotation.y = S.storedYawToScene(Math.atan2(dir[1], dir[0]) * 180 / Math.PI); portGrp.add(g); return p; }
   // small arrows on every conveyor deck pointing the way the work goes, so the flow of each piece can be read at a glance
-  const deckArrowMat = new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.75, depthWrite: false });
+  const deckArrowMat = new T.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0.75, depthWrite: false });
   function flowMarks() { for (const n of ED.machine.doc.nodes) { const d = nodeDef(n); if (n.parent || !d || d.corner || !(d.conveyor || d.curve)) continue; const p = Object.assign({}, d.params, n.params), top = nodeTop(n) + 12;
       const at = (pt, hd) => { const m = new T.Mesh(arrowGeo, deckArrowMat); m.scale.setScalar(0.55); m.renderOrder = 4; const s = toS([pt[0], pt[1], top]); m.position.copy(s); m.rotation.y = S.storedYawToScene(Math.atan2(hd[1], hd[0]) * 180 / Math.PI); portGrp.add(m); };
       if (d.curve) { const g = L.curveGeom(n); for (const u of [0.25, 0.75]) at(g.point(u), g.heading(u)); continue; }
@@ -1820,8 +1811,8 @@
      배출 and 투입 meet get linked by conveyor automatically. Each link shows what carries the part. */
   const VIA = { auto: '자동', conveyor: '컨베이어', amr: 'AMR', forklift: '지게차', worker: '작업자' };
   const flowGrp = new T.Group(); ov.add(flowGrp); const flowEls = new Map();
-  const flowMat = new T.LineDashedMaterial({ color: 0xffae42, dashSize: 0.35, gapSize: 0.2, transparent: true, opacity: 0.95 });
-  const flowTube = new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.7 }), flowTubeOn = new T.MeshBasicMaterial({ color: 0xffc46b });
+  const flowMat = new T.LineDashedMaterial({ color: ACC, dashSize: 0.35, gapSize: 0.2, transparent: true, opacity: 0.95 });
+  const flowTube = new T.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0.7 }), flowTubeOn = new T.MeshBasicMaterial({ color: 0x0b4fa8 });
   /* 흐름 = 노선도 (user 2026-12-20: the arcs went through the machines, the way was hard to follow). Every flow is a line of its
      own colour, numbered in the order of the flows, lying on the floor. It keeps to the drawn routes (AMR · 지게차 · 보행: the
      shortest way on them, engine.astar) and turns square; flows that share a stretch of route run side by side there, LANE
@@ -1881,7 +1872,7 @@
       for (const t of at) { const tip = new T.Mesh(arrowGeo, mat); tip.scale.setScalar(t > 0.98 ? 3 : 2.2); const p1 = cv.getPointAt(Math.min(1, t + 0.004)), p0 = cv.getPointAt(Math.max(0, t - 0.004)); tip.position.copy(cv.getPointAt(Math.min(1, t))); tip.position.y += 0.07; tip.rotation.y = Math.atan2(-(p1.z - p0.z), p1.x - p0.x); flowGrp.add(tip); }
       let el = flowEls.get(f.id); if (!el) { el = document.createElement('button'); el.className = 'flowlbl'; el.dataset.flow = f.id; $('labels').appendChild(el); flowEls.set(f.id, el); }
       const col = FLOW_COL[w.i % FLOW_COL.length]; el.style.setProperty('--fc', col);
-      el.textContent = `${w.i + 1} · ` + VIA[f.via || 'auto'] + (f.ratio < 1 ? ` · ${Math.round(f.ratio * 100)}%` : ''); el.userData = cv.getPointAt(0.5); el.userData.y += 0.3; el.classList.toggle('on', sel === f.id); seen.add(f.id); }
+      el.textContent = w.i + 1; el.title = VIA[f.via || 'auto'] + (f.ratio < 1 ? ` · ${Math.round(f.ratio * 100)}%` : ''); el.userData = cv.getPointAt(0.5); el.userData.y += 0.3; el.classList.toggle('on', sel === f.id); seen.add(f.id); }
     for (const [id, el] of flowEls) if (!seen.has(id)) { el.remove(); flowEls.delete(id); } }
   function drawFlowLabels() { const r = renderer.domElement.getBoundingClientRect(); flowGrp.visible = SHOW.flows && tab === 'factory'; for (const el of flowEls.values()) { if (tab !== 'factory' || xray || !el.userData || !SHOW.flows) { el.style.display = 'none'; continue; }
       const v = el.userData.clone().project(camera); el.style.display = ''; el.style.left = ((v.x + 1) / 2 * r.width) + 'px'; el.style.top = ((1 - v.y) / 2 * r.height) + 'px'; } }
@@ -1911,13 +1902,13 @@
     if (tab !== 'machine' || !originMark || !showOrigin || xray || mode === 'run') originLbl.style.display = 'none';
     else { const v = originMark.position.clone().project(camera); originLbl.style.display = ''; originLbl.style.left = ((v.x + 1) / 2 * r.width + 10) + 'px'; originLbl.style.top = ((1 - v.y) / 2 * r.height + 12) + 'px'; } for (const k of ['in', 'out']) { const a = portAnchors.find(x => x[0] === k), el = portLbl[k]; if (!a || xray || mode === 'run') { el.style.display = 'none'; continue; }
       const v = a[1].clone().project(camera); el.style.display = ''; el.style.left = ((v.x + 1) / 2 * r.width) + 'px'; el.style.top = ((1 - v.y) / 2 * r.height) + 'px'; } }
-  function refresh() { syncScene(); drawPorts(); drawTree(); drawObjSel(); drawProps(); drawBar(); drawCrumb(); updateSelMark(); if (tab === 'machine') updateEnvelope(); else { cellPlate.visible = false; $('cellWarn').hidden = true; } if (tab === 'machine') { drawIo(); drawPend(pendLight); } updateCheck(); }
+  function refresh() { syncScene(); drawPorts(); drawTree(); drawProps(); drawBar(); drawCrumb(); updateSelMark(); if (tab === 'machine') updateEnvelope(); else { cellPlate.visible = false; $('cellWarn').hidden = true; } if (tab === 'machine') { drawIo(); drawPend(pendLight); } updateCheck(); }
   function switchTab(t, fit) {
     if (mode === 'run') setMode('edit'); endPlace(); // a block in hand belongs to the tab it was picked in
     tab = t; LS.set(KEY.tab, t); originChip(); sel = null; multi = new Set(); if (!$('helpBox').hidden) setTimeout(drawHelp, 0); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     for (const v of objs.values()) root.remove(v.obj); objs = new Map(); floorKey = '';
-    $('mode').hidden = t !== 'machine'; $('bottom').hidden = true; $('bSave').textContent = t === 'machine' ? '설비 카드 저장' : '저장';
-    $('search').value = ''; $('chkList').hidden = true; markMove(); drawPalette(); refresh(); updateHint(); drawLog(); setTimeout(() => { stage.resize(); fitAll(); }, 0);
+    $('mode').hidden = t !== 'machine'; $('bottom').hidden = true; $('bSave').title = t === 'machine' ? '설비 카드 저장 (Ctrl+S)' : '저장 (Ctrl+S)';
+    $('search').value = ''; if (panelOpen('chk')) HUD.panel(''); $('olQ').value = ''; markMove(); drawPalette(); refresh(); updateHint(); drawLog(); setTimeout(() => { stage.resize(); fitAll(); }, 0);
   }
 
   /* ------------------------------------------------------------------ labels (projected HTML) */
@@ -1950,7 +1941,8 @@
     const r = renderer.domElement.getBoundingClientRect(), want = new Set(), sels = new Set(selIds());
     const live = tab === 'machine' && mode === 'run' && !xray;
     if (tab === 'machine') for (const n of ED.machine.doc.nodes) { if (live ? !runState(n) && n.parent : n.parent && !sels.has(n.id) && hoverId !== n.id) continue; want.add(n.id); }
-    else for (const it of factoryItems(ED.factory.doc)) if ((it.path === 'machines' && SHOW.mtags) || (it.item.params?.ticket && SHOW.otags) || (it.path === 'markings' && it.item.params?.label && it.item.params.labelStyle !== 'floor') || sels.has(it.id) || it.id === hoverId) want.add(it.id); // params.ticket: a block that wears a name tag like a machine
+    else { const cellNames = new Set(ED.factory.doc.machines.map(m => m.name)), parts = new Set(cellParts(sel)); // an area named after its machine, and the parts of a picked machine, need no tag of their own
+      for (const it of factoryItems(ED.factory.doc)) if ((it.path === 'machines' && SHOW.mtags) || (it.item.params?.ticket && SHOW.otags) || (it.path === 'markings' && it.item.params?.label && it.item.params.labelStyle !== 'floor' && !cellNames.has(it.item.params.label)) || (sels.has(it.id) && !parts.has(it.id)) || it.id === hoverId) want.add(it.id); } // params.ticket: a block that wears a name tag like a machine
     for (const [id, el] of lbls) if (!want.has(id)) { el.remove(); lbls.delete(id); }
     const items = [];
     for (const id of want) {
@@ -1960,7 +1952,7 @@
       if (zl) { v3.copy(toS(zl)); size = 1e9; } else { tmpBox.setFromObject(o); if (tmpBox.isEmpty()) { el.style.display = 'none'; continue; } size = tmpBox.getSize(v3).length(); tmpBox.getCenter(v3); v3.y = tmpBox.max.y + 0.05; } v3.project(camera);
       if (Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) { el.style.display = 'none'; continue; }
       let code, name, rs = null; if (tab === 'machine') { const n = ED.machine.doc.nodes.find(x => x.id === id); code = nodeCode(n); name = n.name; if (live && (rs = runState(n))) name = rs.txt; } else { const it = factoryItems(ED.factory.doc).find(x => x.id === id); code = itemCode(it); name = itemName(it); }
-      if (zl) name = zl.label;
+      name = String(zl ? zl.label : name).replace(/^\d[\d-]*\.\s*/, ''); // the code says which one: no '1. ' in front of the name
       items.push({ id, el, x: (v3.x + 1) / 2 * r.width, y: (1 - v3.y) / 2 * r.height, size, code, name, rs, zone: !!zl, pri: zl || id === sel ? 3 : id === hoverId || rs ? 2 : sels.has(id) ? 1 : 0 });
     }
     items.sort((a, b) => b.pri - a.pri || b.size - a.size);
