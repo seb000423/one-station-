@@ -60,6 +60,8 @@
 
     const camera = perspective ? new T.PerspectiveCamera(opt.fov, 1, 1, 900) : new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
     camera.layers.enable(0);
+    let focus = null; // { at, h (half the height seen there, m), ao } of such a view
+    let view = camera; // the camera the passes draw with: this one, or a perspective one that follows an object (js/follow-view.js)
     const controls = new T.OrbitControls(camera, canvas);
     controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.49;
     if (perspective) { controls.minDistance = 4; controls.maxDistance = 420; }
@@ -100,12 +102,12 @@
       if (mirrorPass.mirror) {
         world.scale.y = -1; world.updateMatrixWorld(true); floor.visible = false; overlay.visible = false;
         const ky = key.position.y, ry = rim.position.y; key.position.y = -ky; rim.position.y = -ry;
-        r.shadowMap.autoUpdate = false; r.render(scene, camera); r.shadowMap.autoUpdate = true;
+        r.shadowMap.autoUpdate = false; r.render(scene, view); r.shadowMap.autoUpdate = true;
         key.position.y = ky; rim.position.y = ry;
         world.scale.y = 1; world.updateMatrixWorld(true); floor.visible = true; overlay.visible = true;
         r.clearDepth();
       }
-      r.render(scene, camera);
+      r.render(scene, view);
       r.autoClear = auto;
     };
     const rt = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, samples: 4 });
@@ -174,10 +176,10 @@
       if (!aoRT.depth) return;
       const ov = scene.overrideMaterial, bg = scene.background, au = r.shadowMap.autoUpdate;
       scene.overrideMaterial = aoDepth; scene.background = null; r.shadowMap.autoUpdate = false;
-      r.setRenderTarget(aoRT.depth); r.clear(); r.render(scene, camera);
+      r.setRenderTarget(aoRT.depth); r.clear(); r.render(scene, view);
       scene.overrideMaterial = ov; scene.background = bg; r.shadowMap.autoUpdate = au;
-      aoMat.uniforms.tDepth.value = aoRT.depth.depthTexture; aoMat.uniforms.uProj.value.copy(camera.projectionMatrix);
-      aoMat.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse); aoMat.uniforms.uOrtho.value = camera.isOrthographicCamera ? 1 : 0;
+      aoMat.uniforms.tDepth.value = aoRT.depth.depthTexture; aoMat.uniforms.uProj.value.copy(view.projectionMatrix);
+      aoMat.uniforms.uProjInv.value.copy(view.projectionMatrixInverse); aoMat.uniforms.uOrtho.value = view.isOrthographicCamera ? 1 : 0;
       r.setRenderTarget(aoRT.ao); aoQuad.render(r);
       aoMix.uniforms.tDiffuse.value = readBuffer.texture; aoMix.uniforms.tAO.value = aoRT.ao.texture; aoMix.uniforms.tDepth.value = aoRT.depth.depthTexture;
       r.setRenderTarget(aoPass.renderToScreen ? null : writeBuffer); mixQuad.render(r);
@@ -237,9 +239,9 @@
       key.target.position.copy(center);
       if (showroom) key.shadow.normalBias = 0.02;
     };
-    const viewShadow = h => {
+    const viewShadow = (h, at = controls.target) => {
       const R = Math.min(radius * 1.05, Math.max(8, h * 3.2)), q = R / 16;
-      const c = controls.target, x = Math.round(c.x / q) * q, z = Math.round(c.z / q) * q;
+      const c = at, x = Math.round(c.x / q) * q, z = Math.round(c.z / q) * q;
       if (key.shadow.camera.near === 1 && key.shadow.camera.right === R &&
           key.target.position.x === x && key.target.position.z === z) return;
       shadowBounds(R, 1, R * 4 + 60);
@@ -327,7 +329,7 @@
     /* ---- VR: post passes do not reach the headset, so in a session the scene is drawn straight to it (no mirror, no
        bloom; tone mapping by the renderer). Static shadows are refreshed every 3rd frame to keep the headset frame rate. */
     const xrRig = new T.Group(), xrCam = new T.PerspectiveCamera(70, 1, 0.05, 400); xrRig.add(xrCam); scene.add(xrRig);
-    const onFrame = [];
+    const onFrame = [], onAfter = []; // called before / after each picture
     let xrFrame = 0;
     renderer.xr.addEventListener('sessionstart', () => {
       if (showroom) fullShadow();
@@ -479,14 +481,26 @@
         const distance = camera.position.distanceTo(controls.target);
         const near = Math.max(0.5, distance * 0.2);
         if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
-        if (showroom) viewShadow(distance * tanHalf);
+        if (showroom) { if (focus) viewShadow(focus.h, focus.at); else viewShadow(distance * tanHalf); }
       } else if (showroom) viewShadow(1 / camera.zoom);
-      composer.render(); };
+      // right in front of the lens the AO turns to grain: a view that rides on an object goes without it
+      const ao = aoPass.enabled; if (focus && !focus.ao) aoPass.enabled = false;
+      composer.render(); aoPass.enabled = ao; if (inset) drawInset(); for (const f of onAfter) f(); };
+    /* a second, small picture over a corner of the canvas (js/follow-view.js): the same scene from another camera, drawn to its
+       own target and put through the same tone mapping, without the AO and bloom passes; the shadows of this frame are reused */
+    let inset = null, inRT = null; // { cam, x, y, w, h } in CSS pixels from the canvas' top left
+    const drawInset = () => { const { cam, x, y, w, h } = inset, pr = renderer.getPixelRatio(), W = Math.max(2, Math.round(w * pr)), H = Math.max(2, Math.round(h * pr));
+      if (!inRT) inRT = new T.WebGLRenderTarget(W, H, { type: T.HalfFloatType, samples: 4 }); else if (inRT.width !== W || inRT.height !== H) inRT.setSize(W, H);
+      cam.layers.mask = (camera.layers.mask & 3) | (cam.layers.mask & ~3); const au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
+      renderer.setRenderTarget(inRT); renderer.render(scene, cam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = au;
+      output.uniforms.tDiffuse.value = inRT.texture; const by = size.y - y - h; renderer.autoClear = false;
+      renderer.setViewport(x, by, w, h); inQuad.render(renderer); renderer.setViewport(0, 0, size.x, size.y); renderer.autoClear = ac; };
+    const inQuad = new T.FullScreenQuad(output.material);
     const setDir = v => { dir.copy(v || defaultDir).normalize(); }; // no argument: back to the usual three-quarter view
     const setGrid = (minor, major) => { gridMat.uniforms.uS1.value = minor; gridMat.uniforms.uS2.value = major; };
 
     window.addEventListener('resize', resize); resize();
-    return { renderer, scene, world, overlay, camera, controls, xrRig, xrCam, onFrame, real, tune, key, rim, hemi, bloom, output, mirrorPass, PAL, render, resize, look, fit, setBounds, setDir, setGrid, floor, studio, addTwin, ghost, ring,
+    return { tagZ: 1, get view() { return view; }, setView(c, f) { view = c || camera; focus = c && f || null; }, setInset(o) { inset = o; }, size, renderer, scene, world, overlay, camera, controls, xrRig, xrCam, onFrame, onAfter, real, tune, key, rim, hemi, bloom, output, mirrorPass, PAL, render, resize, look, fit, setBounds, setDir, setGrid, floor, studio, addTwin, ghost, ring,
       get ghosting() { return ghostT > 0.5; } };
   }
 

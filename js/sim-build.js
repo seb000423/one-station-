@@ -883,7 +883,7 @@
   // where every tag stands, in the scene (ONE MONITOR draws them over its own picture)
   let spotAt = 0; const spotsNow = () => { const t = performance.now(); if (!spotAt || t - spotAt > 1000) { spotAt = t; for (const p of spots) { if (!p.o) continue; box.setFromObject(p.o); if (box.isEmpty()) { p.at = null; continue; } p.at = box.getCenter(p.at || new T.Vector3()); p.at.y = box.max.y + 0.1; } }
     return spots.filter(p => p.at).map(p => ({ id: p.id, at: p.at, card: p.card, ...p.now() })); };
-  const updateTags = () => { const W = tags.clientWidth, H = tags.clientHeight, see = p => { v3.copy(p).project(camera); return v3.z > -1 && v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05; };
+  const updateTags = () => { const W = tags.clientWidth, H = tags.clientHeight, see = p => { v3.copy(p).project(stage.view); return v3.z > -1 && v3.z < (stage.view === camera ? 1 : stage.tagZ) && /* a view that follows an object: the near ones only */ Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05; };
     const px = () => [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H], place = (el, on) => { let x, y; if (on) { [x, y] = px(); const z = el.classList.contains('zone'), w = el.textContent.length * 9 + 18; on = pins.claim(z ? x : x - w / 2, z ? y - 12 : y - 24, z ? x + w : x + w / 2, z ? y + 12 : y); }
       const d = on ? '' : 'none'; if (el.style.display !== d) el.style.display = d; if (on) el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) ${el.classList.contains('zone') ? 'translate(0,-50%)' : 'translate(-50%,-100%)'}`; };
     for (const { el, f } of furRows) { const [t, c] = furTxt(f); put(el.lastChild, t); dot(el.firstChild, c); }
@@ -988,10 +988,10 @@
         : k.kind === 'conv' ? { from: k.from.id, to: k.to.id, kind: 'conv', len: k.len, speed: k.v, ratio: k.ratio }
         : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: k.via === 'amr' && cartOf(k.from.id) > 1 ? 60 : 4, load: k.via === 'amr' ? cartOf(k.from.id) : 1, count: 1 })] };
   if (SV && chosen) SV.setGraph(chosen.id, graph); // kept with the save: scenario compare runs saves that are not open
-  window.ONE_SIMB = { st, links, newPart, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; }, get fork() { return fork; },
+  window.ONE_SIMB = { st, links, carts: allCarts, newPart, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; }, get frac() { return acc / H; }, get fork() { return fork; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; }, get pace() { return pace; }, phaseTimes: () => phaseTimes().map((t, i) => ({ name: phases[i].name, t, real: phases[i].at != null })),
     // for ONE MONITOR (mirror): steps without the panel, whether every model is in, and the figures of this page's panel as data
-    hop(n) { for (let i = 0; i < n; i++) step(0.1); }, get disposed() { return disposed; },
+    tags: updateTags, hop(n) { for (let i = 0; i < n; i++) step(0.1); }, get disposed() { return disposed; },
     ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!partReady) wait = true; if (!wait && !ready) { ready = true; cells.forEach(cellStart); } return !wait; },
     spots: spotsNow, // the name tags: { id, at (scene, m), name, state, bad, note, card() }
     info() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0);
