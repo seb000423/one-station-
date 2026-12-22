@@ -12,7 +12,7 @@
   // objects of the run that move, turn or show / hide: the viewer keeps each as an object of its own, the rest is merged there
   function movingNodes(S) {
     const root = S.root, still = new Set(), out = new Set(), parts = new Set(S.parts.map(p => p.o)), cells = new Set(S.cells.map(c => c.g));
-    for (const { it, o } of S.objs.values()) if (it.path !== 'movers') still.add(o);
+    for (const { it, o } of S.objs.values()) if (it.path === 'nav.paths') out.add(o); else if (it.path !== 'movers') still.add(o); // AMR 경로: switched on and off (js/one-show.js)
     const limbs = g => g.traverse(o => { if (!o.isMesh || o.children.length || !o.visible || /^st\d_/.test(o.name)) out.add(o); });
     for (const o of root.children) { if (parts.has(o)) continue; if (cells.has(o)) for (const c of o.children) { out.add(c); limbs(c); } else if (!still.has(o)) out.add(o); }
     for (const s of S.st.values()) for (const g of s.rigs || []) limbs(g);
@@ -38,7 +38,11 @@
       const q = Object.entries(g.attributes).filter(([, a]) => a.isInterleavedBufferAttribute || a.normalized || !(a.array instanceof w.Float32Array)); // quantized models: the exporter takes floats only
       if (q.length) { r = g.clone(); for (const [k, a] of q) { const f = new w.Float32Array(a.count * a.itemSize), get = [a.getX, a.getY, a.getZ, a.getW]; for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = get[c].call(a, i); r.setAttribute(k, new T.BufferAttribute(f, a.itemSize)); } }
       geo.set(g, r); return r; };
+    // the outer walls stand cut off low and pale, so the line is seen from every side (the look the user picked, 2026-12-22)
+    const low = new Set(), cut = 1.1, pale = new T.MeshStandardMaterial({ color: 0xe9e7e1, roughness: 0.7 }), b = new T.Box3(); for (const { it, o } of S.objs.values()) if (/^building\.(walls|openings)$/.test(it.path)) low.add(o);
+    const inWall = o => { for (let p = o; p; p = p.parent) if (low.has(p)) return true; return false; };
     const nodes = walk(S, (o, mv, up, n) => { const c = o.isMesh ? new T.Mesh(floats(o.geometry), o.material) : new T.Group(); c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
+      if (low.has(o)) { const H = b.setFromObject(o).max.y; if (H > cut) c.scale.y *= cut / H; } if (o.isMesh && inWall(o)) c.material = pale;
       if (mv) { c.name = 'n' + n; c.userData = { realvirtual: { BakeRole: 'chunk' } }; }
       if (up) up.add(c); else top = c; return c; }, keys);
     top.name = 'ONE_SIM';
@@ -50,20 +54,21 @@
   }
 
   async function open(id, viewer, onState = () => {}) {
-    let dead = false, frame = null, url = null, S = null, w = null, nodes = [], keys = [], pairs = [], pool = { ok: [], ng: [] }, seekTo = null, acc = 0, last = 0;
+    let dead = false, frame = null, url = null, S = null, w = null, nodes = [], keys = [], pairs = [], pool = { ok: [], ng: [] }, seekTo = null, acc = 0, last = 0, stale = false; // stale = something shown was switched while paused
     const gone = () => { if (dead) throw new Error('closed'); };
     const close = () => { dead = true; if (frame) frame.remove(); if (url) URL.revokeObjectURL(url); frame = null; S = null; };
     const ready = async () => { const t0 = Date.now(); for (;;) { gone(); S = w.ONE_SIMB; if (S && !S.disposed && S.ready()) return; if (Date.now() - t0 > 90000) throw new Error('설비 모델을 불러오지 못했습니다'); await sleep(200); } };
     const boot = async () => { onState('시뮬레이션 여는 중…'); if (frame) frame.remove(); frame = document.createElement('iframe'); frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
       frame.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px;border:0;opacity:0;pointer-events:none;z-index:-1'; frame.src = `/sim?sim=${encodeURIComponent(id)}&mirror=1`; document.body.appendChild(frame);
       await new Promise(r => frame.addEventListener('load', r, { once: true })); w = frame.contentWindow; await ready(); };
-    const session = { playing: true, speed: 10, close, get pairs() { return pairs; }, get t() { return S ? S.t : 0; }, get seeking() { return seekTo; }, info: () => S && S.info(),
+    const session = { playing: true, speed: 10, close, routes(on) { if (w && w.OneShow) w.OneShow.setRoutes(on); stale = true; }, get pairs() { return pairs; }, get t() { return S ? S.t : 0; }, get seeking() { return seekTo; }, info: () => S && S.info(),
       seek(t) { if (S && t >= S.t) seekTo = t; else session.restart(t); },
       // back in time = the same run again from 0 (it is deterministic); its objects come in the same order, so the viewer's stay
       async restart(t = 0) { if (!S) return; S = null; seekTo = null; acc = 0; try { await boot(); const ks = [], again = walk(S, () => null, ks), by = new Map(ks.map((k, i) => [k, again[i]])); if (keys.some(k => !by.has(k))) throw new Error('다시 시작하지 못했습니다'); for (const p of pairs) p.s = by.get(keys[p.i]); if (t > 0) seekTo = t; onState(''); } catch (e) { if (!dead) onState(e.message, true); } },
       tick(now = performance.now()) { if (!S || !pairs.length) { last = now; return; } const real = Math.min(0.25, (now - last) / 1000); last = now; const end = performance.now() + 30;
         if (seekTo != null) { while (S.t + H / 2 < seekTo && performance.now() < end) S.hop(1); if (S.t + H / 2 >= seekTo) seekTo = null; }
-        else if (session.playing) { acc = Math.min(acc + real * session.speed, 5); while (acc >= H && performance.now() < end) { S.hop(1); acc -= H; } } else return;
+        else if (session.playing) { acc = Math.min(acc + real * session.speed, 5); while (acc >= H && performance.now() < end) { S.hop(1); acc -= H; } } else if (!stale) return;
+        stale = false;
         sync(); } };
     const put = (v, s) => { if (!v.position.equals(s.position) || !v.quaternion.equals(s.quaternion) || !v.scale.equals(s.scale)) { v.position.copy(s.position); v.quaternion.copy(s.quaternion); v.scale.copy(s.scale); return true; } return false; };
     let holder = null, tpl = {};

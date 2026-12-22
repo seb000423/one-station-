@@ -98,14 +98,15 @@
   //  설비 이름표 = the tags above the machines (M01 1. …); 객체 이름표 = the tags of single objects (params.ticket);
   //  흐름 = the arcs from machine to machine with their carrier tags (AMR …).
   //  A selected or pointed-at object always shows its tag.
-  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, flows: true }, LS.get('one.build.show', {}));
+  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, flows: true }, LS.get('one.build.show', {}), { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js)
   function applyLayers() { const f = tab === 'factory';
     // every mesh of a hidden line is hidden itself: picking looks at the mesh's own flag
     const set = (o, on) => o.traverse(x => { x.visible = on; });
     for (const { obj } of objs.values()) { if (obj.userData.zoneLine) set(obj, !f || SHOW.zones); if (obj.userData.walkLine) set(obj, !f || SHOW.walks); if (obj.userData.routeLine) set(obj, !f || SHOW.routes); obj.traverse(o => { if (o.userData.cell) set(o, !f || SHOW.cells); }); }
     for (const [k, id] of [['zones', 'zoneChip'], ['walks', 'walkChip'], ['routes', 'routeChip'], ['cells', 'cellChip'], ['mtags', 'mtagChip'], ['otags', 'otagChip'], ['flows', 'flowChip']]) { const b = $(id); if (b) { b.hidden = !f; b.classList.toggle('on', SHOW[k]); } } }
   const DOOR = new Map(); // 문 열기 · 닫기 in Factory Builder (stepDoors)
-  function toggleLayer(k) { SHOW[k] = !SHOW[k]; LS.set('one.build.show', SHOW); applyLayers(); if (sel && !shown(objs.get(sel)?.obj)) select(null); }
+  OneShow.onRoutes(on => { SHOW.routes = on; applyLayers(); if (sel && !shown(objs.get(sel)?.obj)) select(null); });
+  function toggleLayer(k) { if (k === 'routes') return OneShow.setRoutes(!SHOW.routes); SHOW[k] = !SHOW[k]; LS.set('one.build.show', SHOW); applyLayers(); if (sel && !shown(objs.get(sel)?.obj)) select(null); }
   const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return !!o; };
   function syncScene() {
     const doc = ed().doc, keep = new Map();
@@ -473,7 +474,7 @@
   function routeCentre(pts) { return [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length, 0]; }
   function routeLen(pts) { return pts.reduce((a, q, i) => a + (i ? Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0), 0); }
   let routeDraw = null;
-  function startRoute(id) { endPlace(); endRoute(); if (tab !== 'factory') return; if (mode === 'run') setMode('edit'); if (xray) setXray(false);
+  function startRoute(id) { endPlace(); endRoute(); if (tab !== 'factory') return; if (mode === 'run') setMode('edit'); if (xray) setXray(false); OneShow.setRoutes(true);
     routeDraw = { id, kind: L.FACTORY[id].kind.kind, pts: [], cur: null, g: null }; renderer.domElement.style.cursor = 'crosshair';
     toast('AMR 경로: 바닥을 눌러 점을 찍습니다 · 더블클릭·Enter·오른쪽 클릭 = 끝 · Backspace = 점 하나 취소 · Esc = 취소 · 다른 AMR 경로 점 가까이 찍으면 이어집니다'); }
   function endRoute() { if (!routeDraw) return; if (routeDraw.g) ov.remove(routeDraw.g); routeDraw = null; renderer.domElement.style.cursor = ''; }
