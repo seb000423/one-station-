@@ -105,8 +105,16 @@ footer{border-top:1px solid var(--line);display:flex;align-items:center;gap:12px
 .speeds button{background:var(--panel2);border:1px solid var(--line);padding:4px 8px;font-family:var(--mono);font-size:11.5px;cursor:pointer;border-radius:2px}
 .speeds button.on{border-color:var(--accent);color:var(--accent)}
 #clock{font-family:var(--mono);font-size:17px;font-variant-numeric:tabular-nums;min-width:86px}
-#seek{flex:1;min-width:160px;accent-color:var(--accent)}
-#horizonL{font-family:var(--mono);color:var(--mute);font-size:11.5px}
+#pace{font-family:var(--mono);font-size:11.5px;color:var(--blocked);white-space:nowrap}
+.now{display:grid;line-height:1.25}#phaseNow{font-size:11.5px;color:var(--accent);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the range's thumb is 16 px wide and stops 8 px short of both ends: the phases below keep to the same stretch */
+.track{flex:1;min-width:160px;display:grid;gap:3px}#seek{width:100%;margin:0;height:16px;accent-color:var(--accent)}
+#phases{position:relative;height:15px;margin:0 8px}#phases:empty{display:none}
+#phases span{position:absolute;top:0;bottom:0;border-top:3px solid #3a3c40;padding-right:4px;font-size:10.5px;line-height:13px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-shadow:inset 1px 0 0 var(--bg)}
+#phases span.done{border-color:#7a6726}#phases span.on{border-color:var(--accent);color:var(--fg)}#phases span.thin{color:transparent;text-overflow:clip}
+#horizonL{font-family:var(--mono);color:var(--mute);font-size:11.5px;background:none;border:1px solid var(--line);border-radius:3px;padding:4px 8px;cursor:pointer;white-space:nowrap}#horizonL:hover:enabled{border-color:var(--accent);color:var(--fg)}#horizonL:disabled{border-color:transparent;cursor:default}
+#jump{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(10,10,11,.92);border:1px solid var(--accent);border-radius:4px;padding:6px 8px 6px 12px;font-family:var(--mono);font-size:12.5px;white-space:nowrap;z-index:3}
+#jump button{background:none;border:1px solid var(--line);border-radius:3px;padding:3px 9px;font-family:var(--sans);font-size:12px;cursor:pointer}#jump button:hover{border-color:var(--accent)}
 /* modes: run / compare / optimise */
 .modes{margin-left:auto;display:flex;gap:2px}
 .modes button{background:transparent;border:1px solid var(--line);padding:5px 11px;font-size:12px;cursor:pointer;border-radius:3px}
@@ -196,6 +204,7 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
       <div class="views" id="views"></div>
       <div class="legend"><span><i class="st-busy"></i>가동</span><span><i class="st-idle"></i>대기</span><span><i class="st-blocked"></i>막힘</span><span><i class="st-down"></i>고장</span><span><i class="st-setup"></i>교체</span></div>
       <div class="scn" id="scn" hidden></div>
+      <div id="jump" hidden><span></span><button>여기서 멈추기</button></div>
       <div id="loading">3D 라인 불러오는 중…</div>
     </div>
     <aside>
@@ -273,9 +282,10 @@ svg.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--mute)}
   <footer>
     <button id="play" title="재생 / 일시정지 (Space)">▶</button>
     <div class="speeds" id="speeds"></div>
-    <span id="clock">00:00:00</span>
-    <input id="seek" type="range" min="0" max="28800" step="1" value="0" aria-label="시뮬레이션 시각">
-    <span id="horizonL">8 h</span>
+    <span id="pace" hidden></span>
+    <span class="now"><span id="clock">00:00:00</span><span id="phaseNow"></span></span>
+    <div class="track"><input id="seek" type="range" min="0" max="28800" step="1" value="0" aria-label="시뮬레이션 시각"><div id="phases"></div></div>
+    <button id="horizonL" title="막대 길이: 1사이클 / 하루"></button>
   </footer>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>

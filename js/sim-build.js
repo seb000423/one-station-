@@ -27,7 +27,7 @@
   // header: this page now shows the builder's factory
   const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
   document.querySelector('.crumb').textContent = `시뮬레이션 · ${chosen.name}`;
-  listBtn();
+  listBtn(); monBtn();
   $('modes').hidden = true; const legend = document.querySelector('.legend'), footer = document.querySelector('footer');
   legend.hidden = true; footer.style.display = 'none';
 
@@ -101,7 +101,7 @@
       for (const pr of doc.programs || []) for (const pt of pr.points || []) if (Array.isArray(pt.tcp)) pt.tcp[1] = -pt.tcp[1]; }
     for (const n of doc.nodes) { let ob; try { ob = L.buildBlock(n.blockType, n.params); } catch (e) { continue; } if (mir && n.params?.kind !== 'robot') ob.scale.z *= -1; SC.placeObj(ob, n.transform.position, n.transform.rotation[2]); ob.userData.node = n; noPeople(ob); g.add(ob); map.set(n.id, { obj: ob }); }
     const c = { id, it, g, doc, map, name: it.item.name || doc.meta.name, rounds: 0, wait: 0 };
-    c.eng = window.OneRun.create({ doc: () => doc, objs: () => map, nodeDef, nodeCode: n => n.params.tag || '', placeObj: SC.placeObj, ov: g, rng, hits: false,
+    c.eng = window.OneRun.create({ doc: () => doc, objs: () => map, nodeDef, nodeCode: n => n.params.tag || '', placeObj: SC.placeObj, ov: g, rng, hits: false, fixed: true,
       log: txt => { if (/제품 단계: 레이저 각인/.test(txt)) c.made = (c.made || 0) + 1; } });
     return c; });
   // ready = every model of the cells has arrived (a robot still loading has no arm yet): the clock starts then, on every screen alike
@@ -114,7 +114,7 @@
   function cellStep(c, dt) { const g = c.g; keepP.copy(g.position); keepQ.copy(g.quaternion); g.position.set(0, 0, 0); g.quaternion.identity(); g.updateMatrixWorld(true);
     // params.playRate: the recorded program played faster (예시 공정 B: 1.6), in more half-steps of the same length
     c.acc = (c.acc || 0) + 2 * Math.max(1, +c.it.item.params?.playRate || 1); for (; c.acc >= 1; c.acc--) c.eng.step(dt / 2);
-    g.position.copy(keepP); g.quaternion.copy(keepQ); g.updateMatrixWorld(true);
+    g.position.copy(keepP); g.quaternion.copy(keepQ); // its objects' world matrices follow when the frame is drawn
     // the round is over when the sequence waits on its last step with every program at rest: the next round starts with the works back on the trays
     const E = c.eng, steps = c.doc.sequence.steps, idle = !Object.values(E.ROB.run).some(r => r.on) && !Object.values(E.WK.run).some(w => w.on);
     if (E.AUTO.i === steps.length - 1 && E.AUTO.phase === 'wait' && idle) { if ((c.wait += dt) > 4) { c.rounds++; cellStart(c); } } else c.wait = 0; }
@@ -513,7 +513,7 @@
   /* ------------------------------------------------------------------ one step (dt s of factory time) */
   let simT = 0;
   function step(dt) {
-    simT += dt; for (const c of cells) cellStep(c, dt);
+    simT += dt; if (phaseAt < phases.length) phaseStep(); for (const c of cells) cellStep(c, dt);
     // a cell's finished round: one part out at its outlet, along the conveyor to the next machine (queued at its inlet)
     for (const k of cellLinks) { const c = k.cell; while (c.sent < (c.made || c.rounds) && (k.q.length + 1) * k.pitch < k.len) { c.sent++; const pt = newPart(k.pts[0]), n = k.q.length, u = Math.max(0, 1 - n * k.pitch / k.len); k.q.push(pt);
         animate(pt, [k.pts[0], ...k.pts.slice(1, -1), along(k.pts, u)], Math.max(1, k.len * u / k.v), () => { pt.ready = true; }); }
@@ -568,6 +568,39 @@
     for (const s of st.values()) if (s.fork) forkStep(s, dt);
   }
 
+  /* ------------------------------------------------------------------ 한 사이클: the way of the first part, start → first finished
+     part, as the phases of the time bar: one a machine on the longest way through the line, the furnace as 적층 · 진공로 · 냉각.
+     A phase starts when its machine first works. Until then its start is worked out from the cards (cycle, transport, how long a
+     cart and a charge take to fill), and moves to the real time once the run gets there. The run is the same every time, so the
+     real times are kept with the save (js/sim-saves.js) and the bar is exact from the next opening on. */
+  const phases = (() => { const ins = new Map(); for (const k of [...cellLinks, ...links]) { if (!ins.has(k.to)) ins.set(k.to, []); ins.get(k.to).push(k); }
+    const ctOf = id => machines.find(x => x.it.id === id)?.ct || DEF_CT, short = n => String(n || '').replace(/^[\w-]+ (?=\S)/, '').replace(/^\d+(-\d+)?\.\s*/, '');
+    // the longest way to a station, back from the end: [{ s | cell, k = the flow into it }]
+    const walk = (x, seen) => { let best = []; for (const k of ins.get(x) || []) { if (seen.has(k)) continue; const up = k.cell ? [{ id: k.cell.id, name: k.cell.name, cell: k.cell }] : walk(k.from, new Set([...seen, k])); if (up.length >= best.length) best = [...up, { k }]; }
+      const me = { id: x.id, name: x.name, s: x }; if (best.length) me.k = best.pop().k; return [...best, me]; };
+    let way = []; for (const s of st.values()) if (s.sink) { const w_ = walk(s, new Set()); if (w_.length > way.length) way = w_; }
+    if (!way.length || (way.length === 1 && !way[0].s?.ins.length && !way[0].s?.src)) return [];
+    // gap = s a part, the slowest so far (feeders side by side share); a cell with its own program: what it has really kept up so far
+    const out = []; let gap = () => 0; const add = (p, f) => { const d = p.d; p.d = () => d() + f(); };
+    for (const x of way) { const k = x.k, feeders = k ? Math.max(1, (ins.get(x.s) || []).length) : 1, g = gap, came = () => g() / feeders; gap = came;
+      const carry = !k ? 0 : k.len ? k.len / (k.v || 300) : k.kind === 'car' ? dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0]) / (k.car?.speed || 1200) + (k.carts ? 60 : 10) : 1, cart = k?.carts ? k.cap : 1;
+      const q = out[out.length - 1]; if (q) add(q, () => carry + (q.jig ? cart * (k.from.fur?.unloadT || 0) / q.jig : (cart - 1) * came()));
+      const s = x.s; if (s?.fur) { const cap = s.fur.F[0].jigIn.cap, F = s.fur.F;
+        out.push({ name: '적층', d: () => Math.max(s.fur.stackT, cap * came() * Math.min(F.length, k?.stackers || 1)), on: () => F.some(f => f.jigIn?.parts.length), k: () => Math.max(0, ...F.map(f => f.jigIn ? f.jigIn.parts.length / cap : 0)) },
+          { name: '진공로', d: () => s.fur.batchT + 150, on: () => F.some(f => f.state === 'bake') }, { name: '냉각', d: () => s.fur.coolT, jig: cap, on: () => F.some(f => f.out === 'cool') }); }
+      else if (s?.kind === 'store') continue;
+      else { const ct = ctOf(x.id), own = () => x.cell && x.cell.made >= 3 ? simT / x.cell.made : ct; gap = () => Math.max(came(), own()); out.push({ name: short(x.name), d: own, on: s ? () => s.busy > 0 : () => true }); } }
+    if (out.length) out.push({ name: '완성', d: () => 0, end: true, on: () => { for (const s of st.values()) if (s.sink && s.made) return true; return false; } });
+    const was = SV.marks(chosen.id); if (was && was.length === out.length) out.forEach((p, i) => { p.known = was[i]; });
+    return out; })();
+  let phaseAt = 0; // how many phases have started
+  function phaseStep() { while (phaseAt < phases.length && phases[phaseAt].on()) phases[phaseAt++].at = simT;
+    if (phaseAt === phases.length && phases[0].known == null) SV.setMarks(chosen.id, phases.map(p => Math.round(p.at * 10) / 10)); }
+  // the phases' starts: real, known from an earlier run, or expected (a phase under way never ends before now; 적층 by how full the jig is)
+  function phaseTimes() { let t = 0; return phases.map((p, i) => { const q = phases[i - 1];
+      t = p.at ?? p.known ?? (q ? t + (q.k && i === phaseAt && q.k() > 0.1 ? Math.max(q.d(), (simT - q.at) / q.k()) : q.d()) : 0); if (p.at == null) t = Math.max(t, simT); return t; }); }
+  const cycleT = () => { const t = phaseTimes(); return t[t.length - 1] || 0; };
+
   /* ------------------------------------------------------------------ panel */
   const stations = [...st.values()], mstations = stations.filter(s => s.kind === 'mach');
   const fmt = t => [t / 3600, t / 60 % 60, t % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
@@ -585,15 +618,10 @@
   const rowEls = mstations.map(s => ({ s, el: $('rows').querySelector(`[data-id="${s.id}"]`) }));
   $('rows').addEventListener('click', e => { const r_ = e.target.closest('[data-id]'); if (!r_) return; const s = st.get(r_.dataset.id); stage.fit(new T.Box3().setFromObject(s.o).expandByScalar(1.5), 1.2); });
   let bnRing = bn0, bnId = bn ? bn.it.id : null;
-  // when the first finished part can be expected: the longest route from a source to a sink, machine cycles + conveyor time
-  // (+ one round of a feeding cell); shown under 완성 until the first part is in, so a slow line does not look stuck
-  const eta = (() => { const memo = new Map(); const walk = (s, seen) => { if (memo.has(s)) return memo.get(s); if (seen.has(s)) return 0; seen.add(s);
-      let best = 0; for (const k of s.outs) best = Math.max(best, (k.len ? k.len / (k.v || 300) : 30) + walk(k.to, seen)); const v = (s.kind === 'mach' ? s.ct : 0) + best; memo.set(s, v); return v; };
-    let e = 0; for (const s of st.values()) if (s.src || s.cellIn) e = Math.max(e, walk(s, new Set()) + (s.cellIn ? (s.cellIn.len / s.cellIn.v + 240) : 10)); return e ? Math.round(e) : 0; })();
   function drawPanel() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0), ng = mstations.reduce((a, s) => a + s.ng, 0), wip = parts.filter(p => !p.ng && !stations.some(s => (s.fin && s.fin.parts.includes(p)) || (s.raw && s.raw.parts.includes(p)))).length;
     if (cells.length) $('cells').innerHTML = cells.map(c => { const on = [...Object.entries(c.eng.ROB.run).filter(([, r]) => r.on), ...Object.entries(c.eng.WK.run).filter(([, w]) => w.on)].length;
       return `<div><b>${esc(c.name)}</b> <span style="color:var(--mute)">${c.rounds + 1}바퀴째 · 완성 ${c.made || 0}개 · ${on ? '가동' : '대기'}</span></div>`; }).join('');
-    $('kOk').textContent = made; $('kEta').textContent = made ? '' : eta ? `첫 완성 예상 ${fmt(eta)} 무렵${speed < 30 && eta > 1200 ? ' · ×60으로 빨리 보기' : ''}` : ''; $('kNg').textContent = ng; $('kWip').textContent = wip; $('kUph').textContent = simT > 600 ? (made / simT * 3600).toFixed(1) : '–'; $('clock').textContent = fmt(simT);
+    $('kOk').textContent = made; $('kEta').textContent = made || !phases.length ? '' : `첫 완성 예상 ${fmt(cycleT())}`; $('kNg').textContent = ng; $('kWip').textContent = wip; $('kUph').textContent = simT > 600 ? (made / simT * 3600).toFixed(1) : '–'; if (!dragging) $('clock').textContent = fmt(simT);
     let top = null; for (const { s, el } of rowEls) { const T_ = s.busy + s.blocked + s.idle || 1, b = s.busy / T_, k = s.blocked / T_; const u = el.querySelectorAll('u'); u[0].style.width = b * 100 + '%'; u[1].style.width = k * 100 + '%';
       el.querySelector('.pc').textContent = Math.round(b * 100) + '%'; el.querySelector('i').style.background = `var(--${s.state === 'busy' ? 'busy' : s.state === 'blocked' ? 'blocked' : 'idle'})`; if (!top || b > top.b) top = { s, b }; }
     if (top && simT > 120) { $('bnNow').textContent = `${top.s.name} · 가동 ${Math.round(top.b * 100)}%`; $('bnWhy').textContent = bn ? `계산상 병목 ${bn.code}` : '';
@@ -673,9 +701,13 @@
     $('play').textContent = playing ? '❚❚' : '▶';
     $('speeds').innerHTML = [1, 2, 10, 30, 60].map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">×${v}</button>`).join('');
     $('speeds').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; speed = +b.dataset.v; $('speeds').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
-    $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '❚❚' : '▶'; };
+    $('play').onclick = () => { if (seekTo != null) { stopJump(); return; } playing = !playing; $('play').textContent = playing ? '❚❚' : '▶'; };
     addEventListener('keydown', onKey); }
   setTimeout(stage.resize, 0);
+  // the pace the run really keeps (this computer may be slower than the speed picked): shown when it falls short
+  let paceT = simT, paceAt = performance.now(), pace = 0;
+  function drawPace(now) { if (now - paceAt < 1000) return; pace = (simT - paceT) / ((now - paceAt) / 1000); paceT = simT; paceAt = now;
+    const slow = playing && seekTo == null && !follow && pace < speed * 0.85; $('pace').hidden = !slow; if (slow) $('pace').textContent = `실제 ×${pace < 10 ? pace.toFixed(1) : Math.round(pace)}`; }
 
   // status effects of the cells' own objects (tower lamps, sensors, operator screens), once a frame
   const wp = new T.Vector3();
@@ -693,20 +725,36 @@
   // steps until it is level (looking ahead at most 0.12 s of real time, so it does not run past a desktop that paused).
   let last = performance.now(), fr = 0, acc = 0, follow = null;
   /* time bar: jump to any moment. Forward = the run steps there at once; back = the run starts again from 0 and steps
-     there (same steps, same result: nothing is stored, the run is deterministic). The bar spans 5 min, or up to the
-     furthest moment reached, rounded up to a minute. */
-  let seekTo = NEXT.seekTo ?? null, far = Math.max(NEXT.far || 0, seekTo || 0), dragging = false;
-  const seek = $('seek'), horizon = () => Math.max(300, Math.ceil(Math.max(far, simT) / 60) * 60);
-  const drawSeek = () => { const h = horizon(); if (+seek.max !== h) { seek.max = h; $('horizonL').textContent = fmt(h); } if (!dragging) seek.value = Math.round(seekTo ?? simT); };
-  function goTo(t) { t = Math.max(0, t); far = Math.max(far, simT);
+     there (same steps, same result: nothing is stored, the run is deterministic). The bar spans one cycle (start → first finished
+     part, 한 사이클 above) or whole days, picked with the button at its right end; past the first finished part it goes over to
+     days by itself. Under it the phases of the cycle, the one on screen lit. */
+  const DAY = 86400; let seekTo = NEXT.seekTo ?? null, dragging = false, span = NEXT.span || 'cycle';
+  const seek = $('seek'), spanBtn = $('horizonL'), days = () => Math.max(1, Math.ceil((Math.max(simT, seekTo || 0) + 1) / DAY)) * DAY;
+  const horizon = () => { const c = cycleT(), at = Math.max(simT, seekTo || 0); if (!c) return at < 3600 ? 3600 : days(); if (span === 'cycle' && at > c + 1) span = 'day'; return span === 'cycle' ? Math.max(60, Math.ceil(c)) : days(); };
+  const segs = phases.slice(0, -1).map(p => { const el = document.createElement('span'); el.textContent = p.name; $('phases').appendChild(el); mine.push(el); return el; });
+  const drawSeek = () => { if (dragging) return; const h = horizon(), T_ = phaseTimes(), exact = phaseAt === phases.length || phases[0]?.known != null; if (+seek.max !== h) seek.max = h; seek.value = Math.round(seekTo ?? simT);
+    const lab = !phases.length ? fmt(h) : span === 'cycle' ? `1사이클 ${exact ? '' : '약 '}${fmt(h)}` : `${h / DAY}일 ${fmt(h)}`; if (spanBtn.textContent !== lab) spanBtn.textContent = lab; spanBtn.disabled = !phases.length || phaseAt === phases.length;
+    segs.forEach((el, i) => { const a = T_[i] / h * 100, w = (T_[i + 1] - T_[i]) / h * 100; el.style.left = a + '%'; el.style.width = w + '%'; el.classList.toggle('on', i === phaseAt - 1); el.classList.toggle('done', i < phaseAt - 1); el.classList.toggle('thin', w < 5); el.title = `${phases[i].name} ${fmt(T_[i])} – ${fmt(T_[i + 1])}`; });
+    const now = !phases.length ? '' : phaseAt === phases.length ? '연속 생산' : phases[phaseAt - 1]?.name || ''; if ($('phaseNow').textContent !== now) $('phaseNow').textContent = now; };
+  // a jump: the picture stays, a note says how far it is and how long it takes; ▶ (or the note) stops it where it is
+  let jumpAt = 0, jumpT = 0;
+  const jumpNote = () => { const el = $('jump'), on = seekTo != null; el.hidden = !on; if (!on) { jumpAt = 0; return; } const now = performance.now(); if (!jumpAt) { jumpAt = now; jumpT = simT; }
+    const v = (simT - jumpT) / Math.max(1, now - jumpAt) * 1000, left = v > 0 && now - jumpAt > 1000 ? (seekTo - simT) / v : null;
+    el.firstChild.textContent = `이동 중 ${fmt(simT)} → ${fmt(seekTo)}${left == null ? '' : left < 60 ? ` · ${Math.ceil(left)}초 남음` : ` · 약 ${Math.round(left / 60)}분 남음`}`; };
+  function stopJump() { seekTo = null; jumpNote(); drawPanel(); drawSeek(); }
+  function goTo(t) { t = Math.max(0, t); jumpAt = 0;
     if (t >= simT) { seekTo = t; return; }
     reset({ seekTo: t }); }
   let resetting = false;
-  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, far: Math.max(far, simT), ...o };
+  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, span, ...o };
     const el = document.createElement('script'); el.src = 'js/sim-build.js'; document.body.appendChild(el); }
   if (live) { seek.hidden = false; seek.step = 1;
+    // let go anywhere ends the drag, also back where it began (no change event then: the bar would stay stuck)
+    let from = 0; const drop = () => { if (!dragging) return; dragging = false; const v = +seek.value; if (v !== from) goTo(v); drawPanel(); drawSeek(); };
+    seek.onpointerdown = () => { from = +seek.value; };
     seek.oninput = () => { dragging = true; $('clock').textContent = fmt(+seek.value); };
-    seek.onchange = () => { dragging = false; goTo(+seek.value); }; drawSeek(); }
+    seek.onchange = drop; seek.onpointerup = () => setTimeout(drop, 0); seek.onpointercancel = drop; seek.onblur = drop;
+    spanBtn.onclick = () => { span = span === 'cycle' ? 'day' : 'cycle'; drawSeek(); }; $('jump').lastChild.onclick = stopJump; drawSeek(); }
   const H = 0.1;
   let ready = !cells.length, readyT = performance.now();
   const loop = () => { const now = performance.now(), real = Math.min(0.1, (now - last) / 1000); last = now;
@@ -714,14 +762,15 @@
     if (!ready) { /* the clock waits for the models */ }
     else if (seekTo != null) { const end = performance.now() + 150;   // a jump may take whole frames: the view need not be smooth while it runs
       while (simT + H / 2 < seekTo && performance.now() < end) step(H);
-      if (simT + H / 2 >= seekTo) { seekTo = null; $('loading').hidden = true; } else { $('loading').hidden = false; $('loading').textContent = `이동 중… ${fmt(simT)} / ${fmt(seekTo)}`; } drawPanel(); }
+      if (simT + H / 2 >= seekTo) seekTo = null; jumpNote(); drawPanel(); }
     else if (follow) { const target = follow.simT + (follow.playing ? Math.min(0.12, (now - follow.at) / 1000) * follow.speed : 0), cap = target - simT > 120 ? 3000 : 60;
       if (target < simT - 1) { reset(); return; }   // the desktop went back in time: start again and catch up
       const end = performance.now() + (target - simT > 120 ? 50 : 25);   // a time budget, not a step count: a headset frame must not freeze
       for (let n = 0; simT + H / 2 < target && n < cap && (n < 2 || performance.now() < end); n++) step(H);
       $('loading').hidden = target - simT < 120; if (!$('loading').hidden) $('loading').textContent = `데스크톱 시각까지 따라가는 중… ${fmt(simT)} / ${fmt(target)}`; }
-    else if (playing) { acc += real * speed; while (acc >= H) { step(H); acc -= H; } }
-    updateFx(); stage.render(); updateTags(); if (live && (fr++ % 10 === 0)) { drawPanel(); drawSeek(); } };
+    // a time budget: a speed this computer cannot keep runs as fast as it can (shown next to the speeds) and the page stays smooth
+    else if (playing) { acc = Math.min(acc + real * speed, speed * 0.1 + H); const end = performance.now() + 60; while (acc >= H && performance.now() < end) { step(H); acc -= H; } }
+    updateFx(); stage.render(); updateTags(); if (live) { drawPace(now); if (fr++ % 10 === 0) { drawPanel(); drawSeek(); } } };
   if (!mirror) stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
   /* the line as plain data for scenario compare / optimisation (js/sim-lab.js, engine buildFactoryLine): the same
      machines, storages and flows this run animates, with the conveyor lengths and carrier drives measured here */
@@ -741,12 +790,12 @@
         : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: k.via === 'amr' && cartOf(k.from.id) > 1 ? 60 : 4, load: k.via === 'amr' ? cartOf(k.from.id) : 1, count: 1 })] };
   if (SV && chosen) SV.setGraph(chosen.id, graph); // kept with the save: scenario compare runs saves that are not open
   window.ONE_SIMB = { st, links, newPart, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; }, get fork() { return fork; },
-    stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
+    stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; }, get pace() { return pace; }, phaseTimes: () => phaseTimes().map((t, i) => ({ name: phases[i].name, t, real: phases[i].at != null })),
     // for ONE MONITOR (mirror): steps without the panel, whether every model is in, and the figures of this page's panel as data
     hop(n) { for (let i = 0; i < n; i++) step(0.1); }, get disposed() { return disposed; },
     ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!wait && !ready) { ready = true; cells.forEach(cellStart); } return !wait; },
     info() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0);
-      return { name: chosen.name, t: simT, area: { x: c.x, z: c.z, width: w, depth: d, height: 4 }, made, ng: mstations.reduce((a, s) => a + s.ng, 0), perHour: simT > 600 ? made / simT * 3600 : null,
+      return { name: chosen.name, t: simT, cycle: cycleT(), phase: phaseAt === phases.length ? '' : phases[phaseAt - 1]?.name || '', area: { x: c.x, z: c.z, width: w, depth: d, height: 4 }, made, ng: mstations.reduce((a, s) => a + s.ng, 0), perHour: simT > 600 ? made / simT * 3600 : null,
         rows: [...cells.map(c => ({ name: c.name, state: [...Object.values(c.eng.ROB.run), ...Object.values(c.eng.WK.run)].some(x => x.on) ? 'busy' : 'idle', made: c.made || 0, util: null })),
           ...mstations.map(s => ({ name: s.name, state: s.state || 'idle', made: s.made, util: s.busy / (s.busy + s.blocked + s.idle || 1), note: s.fur ? s.fur.F.map(F => furTxt({ F, R: s.fur })[0]).join(' · ') : '' }))] }; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
@@ -765,15 +814,20 @@
     const draw = () => { const l = SV.list();
       box.innerHTML = `<div class="pick"><h2>시뮬레이션 <small>${l.length}개 · 이 브라우저에 저장</small></h2>
         ${note ? `<p class="pnote">${esc(note)}</p>` : ''}
-        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 시뮬레이션을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
+        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 시뮬레이션을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn" data-a="mon" title="ONE MONITOR에서 봅니다">모니터</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
           : `<p class="pnote">아직 시뮬레이션이 없습니다.<br>ONE BUILDER의 Factory Builder에서 공장을 꾸민 뒤 <b>▶ 시뮬레이션 저장</b>을 누르면 여기에 나옵니다.</p>`}
         <div class="pacts"><a class="btn" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a></div></div>`; };
     box.onclick = e => { const b = e.target.closest('[data-a]'), li = b && b.closest('li'); if (!li) return; const id = li.dataset.id, m = SV.list().find(x => x.id === id); if (!m) return;
       if (b.dataset.a === 'play') location.href = '/sim?sim=' + encodeURIComponent(id);
+      else if (b.dataset.a === 'mon') location.href = '/monitor?sim=' + encodeURIComponent(id);
       else if (b.dataset.a === 'ren') { const n = prompt('시뮬레이션 이름', m.name); if (n && n.trim()) { SV.rename(id, n); draw(); } }
       else if (b.dataset.a === 'del' && confirm(`「${m.name}」 시뮬레이션을 지울까요? 되돌릴 수 없습니다. (ONE BUILDER의 공장은 그대로입니다)`)) { SV.remove(id); draw(); } };
     draw();
   }
+  // header: the same simulation on ONE MONITOR, from the moment on screen when that is not far in (the monitor counts from 0 again)
+  function monBtn() { if ($('bMon')) return; const a = document.createElement('a'); a.id = 'bMon'; a.className = 'back'; a.textContent = 'ONE MONITOR에서 보기';
+    const to = () => { const t = Math.floor(window.ONE_SIMB?.t || 0), pace = 40; a.href = '/monitor?sim=' + encodeURIComponent(chosen.id) + (t >= 5 && t / pace <= 60 ? '&t=' + t : ''); }; to(); a.onpointerdown = a.onfocus = a.onclick = to;
+    $('bList').after(a); }
   // header: back to the list from a running simulation
   function listBtn() { if (document.getElementById('bList')) return; const a = document.createElement('a'); a.id = 'bList'; a.className = 'back'; a.href = '/sim'; a.textContent = '시뮬레이션 목록';
     a.title = '시뮬레이션 목록에서 다른 것을 고릅니다'; document.querySelector('.crumb').after(a); }

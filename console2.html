@@ -479,7 +479,7 @@ main{display:block;position:absolute;inset:0}
   // TL: the timeline the panels show (the chosen cell).
   let ROOT = null, TL = null, lastF = -1, lastRes = null, viewer = null;
   // SIM: a simulation of ONE BUILDER playing on the viewer (js/monitor-sim.js) instead of a recorded save
-  let SIM = null, simId = null, simNo = 0;
+  let SIM = null, simId = null, simNo = 0, wantedT = 0;
   function closeSim() { simNo++; if (SIM) SIM.close(); SIM = null; simId = null; $('.app').classList.remove('sim'); $('#simMsg').hidden = true; simPanel.el.hidden = true; panel.el.hidden = false; }
   function setTarget(t) {
     closeSim();
@@ -555,7 +555,7 @@ main{display:block;position:absolute;inset:0}
     const say = (t, bad) => { if (no !== simNo) return; $('#simMsg').hidden = !t; $('#simMsgT').textContent = bad ? '시뮬레이션을 열지 못했습니다 · ' + t : t; };
     $('.app').classList.remove('no-target'); $('.app').classList.add('sim'); panel.el.hidden = true; simPanel.el.hidden = false;
     $('#savePick').value = ''; $('#saveDel').hidden = true; $('#saveInfo').textContent = ''; $('#crumbTarget').textContent = m.name; $('#cellPickWrap').hidden = true;
-    const u = new URL(location.href); u.searchParams.delete('save'); u.searchParams.set('sim', id); history.replaceState(null, '', u); renderList(); say('realvirtual 여는 중…');
+    const u = new URL(location.href); u.searchParams.delete('save'); u.searchParams.delete('t'); u.searchParams.set('sim', id); history.replaceState(null, '', u); renderList(); say('realvirtual 여는 중…');
     // an empty viewer of its own each time: the scene is handed over once the viewer is up (the query only makes the address new)
     frame.classList.remove('ready'); frame.src = new URL('realvirtual/?mode=viewer&scene=empty&n=' + no, location.href).href;
     try {
@@ -563,6 +563,7 @@ main{display:block;position:absolute;inset:0}
       for (const t0 = Date.now(); !(viewer = findViewer());) { if (no !== simNo) return; if (Date.now() - t0 > 40000) throw new Error('realvirtual 응답 없음'); await new Promise(r => setTimeout(r, 200)); }
       const s = await window.MonitorSim.open(id, viewer, say); if (no !== simNo) return s.close();
       SIM = s; tuneLights(viewer); window.MonitorLook.apply(viewer, { area: s.info().area }); applyRoutes(); frame.classList.add('ready'); simHud();
+      if (wantedT > 0 && id === wantedSim) s.seek(wantedT); wantedT = 0; // opened from ONE SIMULATION at a moment (?t=)
     } catch (e) { say(e.message, true); }
   }
   /* AMR 경로 켜고 끄기: the same setting as in ONE BUILDER and ONE SIMULATION (js/one-show.js). A simulation shows and hides its own
@@ -584,7 +585,8 @@ main{display:block;position:absolute;inset:0}
   const simPanel = window.SimPanel.mount($('.view'), { eyebrow: '시뮬레이션', speeds: [1, 2, 10, 30, 60], speed: 10,
     onToggle: () => { if (SIM) SIM.playing = !SIM.playing; }, onRestart: () => { if (SIM) SIM.restart(0); }, onSpeed: v => { simSpeed = v; if (SIM) SIM.speed = v; },
     onSeek: x => { if (SIM) SIM.seek(x * simTotal()); } });
-  let simSpeed = 10; const simTotal = () => Math.max(300, Math.ceil(simFar / 60) * 60);
+  // the bar spans one cycle (start → first finished part), then whole days, as in ONE SIMULATION
+  let simSpeed = 10; const simTotal = () => { const c = SIM ? SIM.info()?.cycle || 0 : 0; return c && simFar <= c + 1 ? Math.ceil(c) : c || simFar > 3600 ? Math.ceil((simFar + 1) / 86400) * 86400 : 3600; };
   function simTick() { if (!SIM) { simFar = 0; simPanel.update({ playing: false, title: '불러오는 중', t: 0, total: 0 }); $('#live').classList.remove('on'); $('#live').lastChild.textContent = '재생 대기'; return; }
     SIM.speed = simSpeed; simFar = Math.max(simFar, SIM.t); simHud();
     simPanel.update({ playing: SIM.playing, title: SIM.seeking != null ? '이동 중' : SIM.playing ? '재생 중' : '일시정지', t: SIM.t, total: simTotal() });
@@ -892,7 +894,7 @@ main{display:block;position:absolute;inset:0}
   }));
 
   setTarget(DEFAULT);
-  const wanted = new URL(location.href).searchParams.get('save'), wantedSim = new URL(location.href).searchParams.get('sim');
+  const wanted = new URL(location.href).searchParams.get('save'), wantedSim = new URL(location.href).searchParams.get('sim'); wantedT = +new URL(location.href).searchParams.get('t') || 0;
   loadSaves().then(() => { renderList(); if (wantedSim && window.OneSimSaves.list().some(s => s.id === wantedSim)) chooseSim(wantedSim); else if (wanted && saves.some(s => s.id === wanted)) choose(wanted); else choose(BUILTIN[0].id); });   // no save asked for: the example process
 })();
 </script>
