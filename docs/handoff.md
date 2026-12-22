@@ -17,8 +17,8 @@
 | 페이지 | 주소 | 파일 |
 |---|---|---|
 | ONE BUILDER | `/build` | `build.html`, `js/build-app.js` |
-| ONE SIMULATION | `/sim` | `sim.html`, `js/sim-build.js`(3D 실행), `js/sim-lab.js`(시나리오 비교 · 최적화) |
-| ONE MONITOR | `/monitor` | `console2.html` (예전 화면, 교체 예정) |
+| ONE SIMULATION | `/sim` | `sim.html`, `js/sim-build.js`(3D 실행), `js/sim-lab.js`(시나리오 비교 · 최적화), `css/one-hud.css` · `js/one-hud.js`(화면 틀) |
+| ONE MONITOR | `/monitor` | `console2.html`, 화면 틀은 ONE SIMULATION과 같음 |
 
 운영: https://one-station-beta.vercel.app (`main`에 병합되면 자동 배포)
 
@@ -132,12 +132,19 @@
 - 조립 셀 계산을 약 2배 빠르게 (`OneRun.create`의 `fixed`: 실행 중 바뀌지 않는 문서의 찾기 결과를 보관). 결과는 전과 같음.
 - ONE MONITOR로 가기: 위쪽 `ONE MONITOR에서 보기`, 목록의 `모니터`. 보던 시각이 이르면(약 40분 이내) `&t=`로 그 시각부터.
 
+**화면 틀 (2026-12-22, 시뮬레이션 · 모니터 공통)**
+- 3D가 창 전체를 채우고 그 위에 흰 반투명 패널만 얹음 (`css/one-hud.css`, `js/one-hud.js`). 위: 이름 · 숫자 한 줄 · 화면 전환, 왼쪽: 메뉴(한 번에 패널 하나), 아래: 재생 막대 하나.
+- 이름표는 설비 위 점으로 바뀌고 병목 · 막힘만 이름이 나옴. `보기 > 이름표`(끔 · 문제만 · 전체, `one.show.tags`)는 두 화면이 같은 값을 씀. 점을 누르면 설비 카드.
+- 오른쪽 위 버튼 또는 H 키로 메뉴를 모두 숨기고, Esc로 되돌림.
+- 병목 표시는 흐름에 이어진 설비만 대상 (전에는 흐름에 없는 설비가 병목으로 나올 수 있었음).
+- 시뮬레이션 보기 스위치 값은 `one.sim.view`에 남음. 대차 수량은 처음에 꺼져 있음.
+
 **ONE MONITOR (2026-12-22)**
 - 모니터링 목록 맨 위에 ONE BUILDER에서 저장한 시뮬레이션이 나오고, 고르면 realvirtual 화면에서 재생 (`/monitor?sim=<id>`). 같은 브라우저에 저장한 것만 보임.
 - 방식 (`js/monitor-sim.js`): 숨긴 `/sim?sim=<id>&mirror=1`이 계산하고, 3D 장면은 브라우저에서 GLB로 바꿔 한 번 넘긴 뒤 움직이는 객체의 위치 · 회전 · 보임만 매 프레임 복사. 시뮬레이션에 움직이는 객체를 새로 넣으면 `movingNodes`에 걸리는지 확인.
 - 질감 (`js/monitor-look.js`): realvirtual 자체 렌더러 설정(조명 모드, 공장 HDRI, 그림자, 주변광 차폐, 바닥 반사)을 켜고, 옅은 회녹색 광택 바닥(흐린 비침)과 도장 · 금속 표면의 결을 재질에 더함. 설비 색은 차분하게 낮추고 신호등 · 비상정지 색은 그대로 둠. 바닥 선은 옅은 노랑, AMR 경로는 청회색. 시뮬레이션의 외벽은 모니터에서만 1.1 m로 낮춰 보임. 저장본과 시뮬레이션에 똑같이 적용. 초당 24장보다 느리면 반사, 차폐, 해상도 순서로 스스로 끔 (`MonitorLook.auto`).
 - AMR 경로 켜고 끄기 (`js/one-show.js`): 빌더 · 시뮬레이션 · 모니터가 같은 값 `one.show.routes`를 읽고, 한 화면에서 바꾸면 열려 있는 다른 화면도 따라 바뀜.
-- 경광등 색과 설비 화면 표시는 realvirtual 쪽에 옮기지 않음. 상태는 왼쪽 카드로 봄.
+- 경광등 색과 설비 화면 표시는 realvirtual 쪽에 옮기지 않음. 상태는 설비 위 점과 `설비` 패널로 봄.
 
 ## 8. 한계와 남은 일
 
