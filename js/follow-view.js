@@ -2,13 +2,13 @@
 // 보기 > 「따라가기」 or a click on a moving object opens it in the corner; ⤢ swaps it with the main picture, and the corner then
 // shows the plant. 시점: 뒤에서 (behind and above) · 탑승 (from its front) · 위에서. Drag turns the view round the
 // object, the wheel changes the distance, a double click puts both back. Drawing: js/one-stage.js setInset / setView.
-(() => {
+//   OneFollow(cur, stage, o) → { set, pick, list, state, big, view, dispose }   cur() = the run (window.ONE_SIMB), stage = what draws it,
+//   o = { canvas, chipIn (where the switch goes), host (the canvas's box on the page), T (three) }.
+// ONE SIMULATION starts it at the end of this file; ONE MONITOR gives a stage over its own viewer (js/monitor-follow.js).
+window.OneFollow = (cur, stage, o) => {
   'use strict';
-  const $ = id => document.getElementById(id), T = window.THREE;
-  if (!window.ONE_SIMB || !window.ONE_SIMB.st || window.ONE_FOLLOW || new URLSearchParams(location.search).get('mirror') || new URLSearchParams(location.search).get('measure')) return;
-  // the run can start again (time bar going back): it is read from the current ONE_SIMB each time, the stage stays
-  const cur = () => window.ONE_SIMB, stage = cur().stage, { camera, controls } = stage, canvas = $('c'), host = canvas.parentElement, app = document.querySelector('.hud-app');
-  const tanHalf = Math.tan(camera.fov * Math.PI / 360), bare = () => app.classList.contains('bare');
+  const { canvas, chipIn, T = window.THREE, host = canvas.parentElement } = o, $ = id => document.getElementById(id), app = document.querySelector('.hud-app'), { camera, controls } = stage;
+  const tanHalf = () => Math.tan(camera.fov * Math.PI / 360), bare = () => app.classList.contains('bare');
   const H = 0.1, MARK = 5; // the run's step (s); MARK = layer of the ring under the followed object, only in the plant picture
   const VIEWS = { back: '뒤에서', ride: '탑승', top: '위에서' };
   const DIST = { amr: 4.4, forklift: 6.2, worker: 4, cart: 4.4, arms: 4.4 };
@@ -50,7 +50,7 @@
   const load = t => { const c = t.c || carrier(t.ct), ct = t.ct || (c && c.cart), out = []; if (c) out.push(c.g); if (ct) out.push(ct.g, ...ct.parts.filter(p => !p.anim).map(p => p.o)); if (c && c.jig) out.push(c.jig.g, ...c.jig.parts.map(p => p.o)); if (c && c.part && !c.part.anim) out.push(c.part.o); return out; };
   function pose(t) { const S = cur(), c = t.c || carrier(t.ct), at = t.ct ? t.ct.at : t.c.p; pos.copy(S.SC.toS([at[0], at[1], 0]));
     if (S.t !== step.t) { const n = Math.round((S.t - step.t) / H); if (step.t >= 0 && n > 0) step.d.copy(pos).sub(step.p).divideScalar(n); else step.d.set(0, 0, 0); if (step.d.length() > 0.5) step.d.set(0, 0, 0); step.t = S.t; step.p.copy(pos); }
-    shift.copy(step.d).multiplyScalar(-(1 - Math.min(1, S.frac || 0))); pos.add(shift);
+    shift.copy(step.d).multiplyScalar(-(1 - Math.min(1, (stage.frac ? stage.frac() : S.frac) || 0))); pos.add(shift);
     return c ? c.yaw : head == null ? (t.ct.yaw || 0) + 90 : null; } // a standing cart: the view keeps its last heading
 
   /* ---------------------------------------------------------------- camera */
@@ -59,10 +59,11 @@
   let solids = [], solidRoot = null, solidT = 0;
   // what may stand between the object and the camera (walls, machines), with their boxes; measured again while models arrive
   function measure() { const S = cur(); solidRoot = S.root; solidT = performance.now(); solids = [];
-    for (const { it, o } of S.objs.values()) { if (!o.visible || /^(movers|markings|nav\.paths)$/.test(it.path)) continue; const b = new T.Box3().setFromObject(o); if (!b.isEmpty() && b.max.y > 1) solids.push({ o, b }); }
-    for (const o of S.solids || []) { const b = new T.Box3().setFromObject(o); if (!b.isEmpty()) solids.push({ o, b }); } }
+    for (const { it, o } of S.objs.values()) { if (!o.visible || /^(movers|markings|nav\.paths)$/.test(it.path)) continue; const b = new T.Box3().setFromObject(o); if (!b.isEmpty() && b.max.y > 1) solids.push({ o, b, top: stage.wallTop && /^building\.(walls|openings)$/.test(it.path) ? stage.wallTop : Infinity }); }
+    for (const o of S.solids || []) { const b = new T.Box3().setFromObject(o); if (!b.isEmpty()) solids.push({ o, b, top: Infinity }); } }
+  // the outer walls are drawn cut off at stage.wallTop there (ONE MONITOR): above it they hide nothing
   function free(from, to) { const far = from.distanceTo(to); ray.set(from, v.copy(to).sub(from).normalize()); ray.near = 0; ray.far = far; let d = far;
-    for (const { o, b } of solids) { if (!b.containsPoint(from) && (!ray.ray.intersectBox(b, hitP) || hitP.distanceTo(from) > far)) continue; const h = ray.intersectObject(o, true).find(x => x.object.isMesh && x.object.visible); if (h && h.distance < d) d = h.distance; }
+    for (const { o, b, top } of solids) { if (!b.containsPoint(from) && (!ray.ray.intersectBox(b, hitP) || hitP.distanceTo(from) > far)) continue; const h = ray.intersectObject(o, true).find(x => x.object.isMesh && x.object.visible && x.point.y < top); if (h && h.distance < d) d = h.distance; }
     return d / far; }
   function place(t, dt) {
     const yaw = pose(t); if (yaw != null) { if (head == null) head = yaw; const d = ((yaw - head + 540) % 360 + 360) % 360 - 180; head += d * (1 - Math.exp(-dt / 0.35)); }
@@ -97,18 +98,18 @@
     <span class="hud-seg" role="group" aria-label="시점">${Object.entries(VIEWS).map(([k, n]) => `<button type="button" data-v="${k}">${n}</button>`).join('')}</span><button type="button" class="hud-x" data-big></button><button type="button" class="hud-x" data-x title="닫기 (Esc)" aria-label="닫기">${window.OneHud.X}</button></div><div class="pic"><span class="fvnow glass"></span></div>`;
   app.appendChild(el); const pic = el.querySelector('.pic'), sel = el.querySelector('select'), nowEl = el.querySelector('.fvnow');
   const nowBig = document.createElement('div'); nowBig.className = 'fvnow main glass'; nowBig.hidden = true; app.appendChild(nowBig);
-  const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'hud-sw'; chip.textContent = '따라가기'; chip.title = '움직이는 객체를 따라가며 보기'; chip.onclick = () => set(!on); $('views').appendChild(chip);
+  const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'hud-sw'; chip.textContent = '따라가기'; chip.title = '움직이는 객체를 따라가며 보기'; chip.onclick = () => set(!on); chipIn.appendChild(chip);
 
   function fill() { list = targets(); tg = list[no] || list[0] || null; const g = [['AMR', 'amr'], ['양팔 AMR', 'arms'], ['지게차 AMR', 'forklift'], ['작업자', 'worker'], ['대차', 'cart']];
     sel.innerHTML = g.map(([n, k]) => { const o = list.map((t, i) => t.kind === k ? `<option value="${i}">${t.name}${t.sub ? ` (${t.sub})` : ''}</option>` : '').join(''); return o ? `<optgroup label="${n}">${o}</optgroup>` : ''; }).join(''); sel.value = no; }
   function pick(i) { no = (i + list.length) % list.length; tg = list[no]; sel.value = no; head = null; step.t = -1; pull = pullTo = 1; orb.a = orb.b = 0; }
   function draw() { el.hidden = !on; chip.classList.toggle('on', on); nowBig.hidden = !(on && big); el.classList.toggle('big', big); if (!on) { $('tags').style.clipPath = ''; clipped = ''; } controls.enabled = !(on && big);
     el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === view)); const b = el.querySelector('[data-big]'); b.innerHTML = big ? SMALL : BIG; b.title = big ? '작게 보기' : '크게 보기'; b.setAttribute('aria-label', b.title); }
-  function set(v_, i) { if (v_ && !on) { fill(); if (!list.length) return; } on = v_; if (!on) { big = false; ring.visible = false; stage.setInset(null); stage.setView(null); } if (on) pick(i ?? no); draw(); }
+  function set(v_, i) { if (v_ && !cur()) return; if (v_ && !on) { fill(); if (!list.length) return; } on = v_; if (!on) { big = false; ring.visible = false; stage.setInset(null); stage.setView(null); } if (on) pick(i ?? no); draw(); }
   sel.onchange = () => { pick(+sel.value); sel.blur(); };
   el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.n) pick(no + +b.dataset.n); else if (b.dataset.v) { view = b.dataset.v; orb.a = orb.b = 0; orb.k = 1; } else if ('big' in b.dataset) big = !big; else if ('x' in b.dataset) return set(false); b.blur(); draw(); });
   // Esc: the page's own (화면만, an open panel) first; seen before js/one-hud.js acts on it
-  addEventListener('keydown', e => { if (e.key !== 'Escape' || !on || bare() || app.dataset.p) return; if (big) { big = false; draw(); } else set(false); }, true);
+  const onKey = e => { if (e.key !== 'Escape' || !on || bare() || app.dataset.p) return; if (big) { big = false; draw(); } else set(false); }; addEventListener('keydown', onKey, true);
 
   // drag / wheel / double click on the picture that follows (the corner, or the main one when it is big)
   const mine = e => on && (big ? e.currentTarget === canvas : e.currentTarget === pic);
@@ -120,16 +121,16 @@
     p.addEventListener('wheel', e => { if (!mine(e)) return; e.preventDefault(); orb.k = Math.min(3, Math.max(0.45, orb.k * Math.exp(e.deltaY * 0.001))); }, { passive: false });
     p.addEventListener('dblclick', e => { if (mine(e)) { orb.a = orb.b = 0; orb.k = 1; } }); }
   // a click on a moving object in the plant picture follows it: the nearest one within its size on screen
-  function hit(e) { const r = canvas.getBoundingClientRect(), l = targets(); let best = -1, bd = 1; // bd = share of the object's reach
-    l.forEach((t, i) => { const at = t.ct ? t.ct.at : t.c.p; v.copy(cur().SC.toS([at[0], at[1], t.kind === 'amr' ? 200 : 900])); const reach = Math.max(14, 0.9 * r.height / 2 / (v.distanceTo(camera.position) * tanHalf)); v.project(camera); const q = Math.hypot((v.x + 1) / 2 * r.width - (e.clientX - r.left), (1 - v.y) / 2 * r.height - (e.clientY - r.top)); if (q / reach < bd) { bd = q / reach; best = i; } });
+  function hit(e) { if (!cur()) return; const r = canvas.getBoundingClientRect(), l = targets(); let best = -1, bd = 1; // bd = share of the object's reach
+    l.forEach((t, i) => { const at = t.ct ? t.ct.at : t.c.p; v.copy(cur().SC.toS([at[0], at[1], t.kind === 'amr' ? 200 : 900])); const reach = Math.max(14, 0.9 * r.height / 2 / (v.distanceTo(camera.position) * tanHalf())); v.project(camera); const q = Math.hypot((v.x + 1) / 2 * r.width - (e.clientX - r.left), (1 - v.y) / 2 * r.height - (e.clientY - r.top)); if (q / reach < bd) { bd = q / reach; best = i; } });
     if (best >= 0) { if (!on) set(true, best); else pick(best); } }
 
   /* ---------------------------------------------------------------- every frame */
   let root = null; const focus = {};
   stage.onFrame.push(dt => { if (!on || stage.renderer.xr.isPresenting) return; const S = cur();
     if (S.root !== root) { root = S.root; fill(); step.t = -1; if (!tg) return set(false); }
-    place(tg, dt); moved = load(tg); for (const o of moved) o.position.add(shift);
-    ring.visible = true; ring.position.set(pos.x, 0.03, pos.z); ring.scale.setScalar(Math.max(1, (big ? 0.1 : 0.035) * camera.position.distanceTo(pos) * tanHalf));
+    place(tg, dt); moved = stage.drawn ? stage.drawn(load(tg)) : load(tg); for (const o of moved) o.position.add(shift);
+    ring.visible = true; ring.position.set(pos.x, 0.03, pos.z); ring.scale.setScalar(Math.max(1, (big ? 0.1 : 0.035) * camera.position.distanceTo(pos) * tanHalf()));
     const shown = el.offsetWidth > 0, r = host.getBoundingClientRect(), p = pic.getBoundingClientRect(), A = big ? r.width / Math.max(1, r.height) : 16 / 9; if (Math.abs(cam.aspect - A) > 1e-3) { cam.aspect = A; cam.updateProjectionMatrix(); }
     if (big) { map.copy(camera, false); map.aspect = 16 / 9; map.updateProjectionMatrix(); map.updateMatrixWorld(); map.layers.enable(MARK); }
     v.set(0, 0, -30).applyMatrix4(cam.projectionMatrix); stage.tagZ = v.z;
@@ -140,5 +141,11 @@
     const s = `${tg.name} · ${doing(tg)}`; if (nowEl.textContent !== (big ? '' : s)) nowEl.textContent = big ? '' : s; if (nowBig.textContent !== s) nowBig.textContent = s; });
   stage.onAfter.push(() => { for (const o of moved) o.position.sub(shift); moved = []; });
 
-  window.ONE_FOLLOW = { set, pick, get list() { return list; }, get state() { return { on, big, no, view }; }, big(b) { big = b; draw(); }, view(v_) { view = v_; draw(); } };
+  return { set, pick, get list() { return list; }, get state() { return { on, big, no, view }; }, big(b) { big = b; draw(); }, view(v_) { view = v_; draw(); },
+    dispose() { set(false); removeEventListener('keydown', onKey, true); for (const x of [el, nowBig, chip, css]) x.remove(); } };
+};
+(() => {
+  // the run can start again (time bar going back): it is read from the current ONE_SIMB each time, the stage stays
+  const q = new URLSearchParams(location.search), S = window.ONE_SIMB; if (!S || !S.st || window.ONE_FOLLOW || q.get('mirror') || q.get('measure')) return;
+  window.ONE_FOLLOW = window.OneFollow(() => window.ONE_SIMB, S.stage, { canvas: document.getElementById('c'), chipIn: document.getElementById('views') });
 })();

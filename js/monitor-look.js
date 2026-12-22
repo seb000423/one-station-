@@ -60,8 +60,9 @@ metalnessFactor *= .22; roughnessFactor = clamp(roughnessFactor + dSm * mix(.26,
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 { vec3 dS = reflectedLight.indirectSpecular; float dG = dot(dS, vec3(.2126, .7152, .0722)); reflectedLight.indirectSpecular = mix(dS, vec3(dG), .75) / (1. + 1.6 * dG); }`)
         // what is painted on the floor (lines, walkways) mirrors like the floor around it
-        .replace('#include <opaque_fragment>', `if (dPaint > .5 && uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); outgoingLight = mix(outgoingLight, ${MIRC('vMir.xy / vMir.w')}, clamp(${FRES}, 0., .7)); }\n#include <opaque_fragment>`); };
-    m.customProgramCacheKey = () => key + '|one-look-6'; m.needsUpdate = true;
+        .replace('#include <opaque_fragment>', `if (dPaint > .5 && uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); outgoingLight = mix(outgoingLight, ${MIRC('vMir.xy / vMir.w')}, clamp(${FRES}, 0., .7)); }
+if (dPaint > .5 && uMirOn < -.5) { vec3 V = normalize(cameraPosition - vWpos); outgoingLight = mix(outgoingLight, vec3(.723, .723, .738), clamp(${FRES}, 0., .7)); }\n#include <opaque_fragment>`); };
+    m.customProgramCacheKey = () => key + '|one-look-7'; m.needsUpdate = true;
   }
 
   // the floor: pale neutral grey as in ONE SIMULATION, polished, the same outside the factory (saw cuts every 6 m, blotches, worn sheen, a mirror that is clearer at a flat
@@ -88,9 +89,10 @@ diffuseColor.rgb = mix(outC, inC, fIn); }`)
         .replace('#include <opaque_fragment>', `
 if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); float F = ${FRES}; float gl = (1. - .25 * fWear) * (1. - .5 * fCut);
   vec2 mu = vMir.xy / vMir.w + fGr * .003; outgoingLight = mix(outgoingLight, ${MIRC('mu')}, clamp(F * gl, 0., .7)); }
+else if (uMirOn < -.5) { vec3 V = normalize(cameraPosition - vWpos); outgoingLight = mix(outgoingLight, uBack, clamp(${FRES} * (1. - .25 * fWear) * (1. - .5 * fCut), 0., .7)); } // the corner picture of 따라가기: the backdrop in place of the mirror
 { vec2 q = max(abs(vWpos.xz - uArea.xy) - uArea.zw, 0.); outgoingLight = mix(outgoingLight, uBack, smoothstep(4., 45., length(q))); }
 #include <opaque_fragment>`); };
-    m.customProgramCacheKey = () => 'one-floor-5'; g.material = m; g.receiveShadow = true; g.visible = true; return U;
+    m.customProgramCacheKey = () => 'one-floor-6'; g.material = m; g.receiveShadow = true; g.visible = true; return U;
   }
 
   // the routes' own colours (js/one-scene.js: 1aa7c2, 6fb03f), as they come through the model file
