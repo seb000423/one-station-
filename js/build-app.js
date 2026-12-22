@@ -11,7 +11,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const LS = {
     get: (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-    set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+    set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* private mode, or full */ } },
   };
   const KEY = { factory: 'one.build.factory', machine: 'one.build.machine', lib: 'one.build.machines', tab: 'one.build.tab' };
 
@@ -1648,15 +1648,18 @@
   let keptMemo = [undefined, ''];   // the panel asks on every refresh: read the slot once per change
   const keptName = () => { let raw = null; try { raw = localStorage.getItem(KEPT); } catch { /* */ } if (raw !== keptMemo[0]) { let d = null; try { d = raw && JSON.parse(raw); } catch { /* */ } keptMemo = [raw, hasContent(d) ? d.meta?.name || '공장' : '']; } return keptMemo[1]; };
   const keptFactory = () => { const d = LS.get(KEPT, null); if (!hasContent(d)) return null; try { return S.Factory.parse(d); } catch { return null; } };
-  function loadExample(which = 'A') { const doc = ED.factory.doc, keep = hasContent(doc);
-    if (keep && !confirm(`지금 공장 대신 예시 공정 ${which}를 엽니다. 지금 공장은 '이전 공장 다시 열기'로 되돌릴 수 있습니다 (1개까지 보관). 계속할까요?`)) return;
-    if (keep) LS.set(KEPT, doc);
+  // an example opened and not changed since is not the user's work: it does not push the kept factory out of the slot
+  const EX = KEPT + '.example', stamp = d => { const t = JSON.stringify(d); let h = 0; for (let i = 0; i < t.length; i++) h = Math.imul(h, 31) + t.charCodeAt(i) | 0; return t.length + ':' + h; };
+  const NO_ROOM = '브라우저 저장 공간이 부족해 지금 공장을 보관하지 못했습니다 · SIMULATION 목록에서 안 쓰는 시뮬레이션을 지우고 다시 눌러 주세요';
+  function loadExample(which = 'A') { const doc = ED.factory.doc, keep = hasContent(doc) && LS.get(EX, null) !== stamp(doc), old = keptName();
+    if (keep && !confirm(`지금 공장 대신 예시 공정 ${which}를 엽니다. 지금 공장은 '이전 공장 다시 열기'로 되돌릴 수 있습니다.${old ? ` 앞서 보관한 '${old}'은(는) 지워집니다.` : ''} 계속할까요?`)) return;
+    if (keep && !LS.set(KEPT, doc)) { toast(NO_ROOM, true); return; }
     const next = which === 'B' ? window.OnePlant.exampleB() : window.OnePlant.defaultFactory();
-    openDoc('factory', next); dirty.factory = false; switchTab('factory', true);
-    toast(`${next.meta.name}를 열었습니다`, false, keep ? { label: '되돌리기', run: restoreKept } : null); }
+    openDoc('factory', next); LS.set(EX, stamp(ED.factory.doc)); dirty.factory = false; switchTab('factory', true);
+    toast(`${next.meta.name}를 열었습니다`, false, keptName() ? { label: '되돌리기', run: restoreKept } : null); }
   // the kept factory back on screen; the one on screen takes its place in the slot, so pressing it again swaps back
   function restoreKept() { const prev = keptFactory(); if (!prev) { toast('보관한 공장이 없습니다', true); return; }
-    const cur = ED.factory.doc; if (hasContent(cur)) LS.set(KEPT, cur); else LS.set(KEPT, null);
+    const cur = ED.factory.doc; if (!LS.set(KEPT, hasContent(cur) ? cur : null)) { toast(NO_ROOM, true); return; }
     openDoc('factory', prev); dirty.factory = false; switchTab('factory', true); toast(`${prev.meta.name || '공장'}를 다시 열었습니다`); }
   /* 설비 카드 저장: a dialog first, with the card from the right panel to check or change, what the save does (new version,
      placed copies follow) and what the design check found; nothing is stored until 저장 is pressed */

@@ -245,10 +245,11 @@
     for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('set_card', { id: m.id, card: { cycle_time: 20 } });
     X('set_card', { id: ST['plant-inspection'], card: { cycle_time: 30, ...(opt.autoPaste ? { parallel: 2 } : {}) } });
     /* 예시 공정 B (2026-12-21, set to reach 2,800 a day): 4 감마 검사 two at once (30 s each). One makes at most 2,880 a day running
-       24 h without a stop, and 2,800 good parts need about 2,860 checked. The 감마 조립 cells run their recorded program 1.6 times as
-       fast (params.playRate, js/sim-build.js): at the speed it was recorded the two lines make about 1,970 a day, at 1.5 times
-       about 2,880, 2,760 good after the 불량 at 2 and 4 */
-    if (opt.autoPaste) for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('set_param', { id: m.id, key: 'playRate', value: 1.6 });
+       24 h without a stop, and 2,800 good parts need about 2,860 checked.
+       A and B alike (2026-12-22): the 감마 조립 cells run their recorded program 1.8 times as fast (params.playRate,
+       js/sim-build.js). At the speed it was recorded the two lines make about 1,970 a day, short of the 2,930 the plan needs
+       before the 불량, although the card says 20 s a part; the two examples then differ only from 2 on, as in 시나리오 비교 */
+    for (const m of e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name))) X('set_param', { id: m.id, key: 'playRate', value: 1.8 });
     // no separate cart waiting area (user 2026-12-19): the carts wait at the end of each 감마 조립 line, two a line
     zone('3. 브레이징 투입', 113500, 6200, 151600, 15800, 'back'); station('plant-brazing', 131500, 11000, 0, 3, '3. 브레이징 투입', { cartLoad: CART_LOAD });
     // the brazing card holds one charge (5400 s); the line moves single parts, so the time a part is 5400 s / 320 parts a charge
