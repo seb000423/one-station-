@@ -848,8 +848,9 @@
     // extras.open = the opening angle (deg). k = 0 closed … 1 open
     let dn = null; c.traverse(o => { if (!dn && /^door(_\d+)?$/.test(o.name)) dn = o; }); if (dn) { g.userData.door = { node: dn, open: +dn.userData.open || -90, k: 0 }; }
     g.add(fit); g.userData.rig = p.kind === 'robot' || p.kind === 'rotary' ? rigOf(c, p.kind, p.node) : null; if (g.userData.rig && p.toolPitch != null) g.userData.rig.pitch = +p.toolPitch; g.userData.kind = p.kind; g.userData.cycle = +p.cycle || 6;
-    // params.track: a recorded cycle of this robot (ONE_PLANT_DATA[src].tracks[name]: J1…J6 in deg from the built pose, row by row), played in place of the stock swing
-    g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.src]?.tracks?.[p.track] || null) : null; g.userData.phase = +p.phase || 0; // phase 0…1: where in the cycle this one starts
+    // params.track: a recorded cycle of this robot (ONE_PLANT_DATA[trackSrc or src].tracks[name]: J1…J6 in deg from the built pose, row by row), played in place of the stock swing
+    g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.trackSrc || p.src]?.tracks?.[p.track] || null) : null; if (p.trackSrc) c.traverse(o => { if (/^work(_\d+)?$/.test(o.name)) o.visible = false; }); // the cooler modelled in the hand: the line's own part is there instead
+    g.userData.phase = +p.phase || 0; // phase 0…1: where in the cycle this one starts
     for (const f of modelListeners) f(g);
   }
   /* 문 (a vacuum furnace's door): doorSet puts it at k (0 closed … 1 open); doorStep swings it toward open / closed over
