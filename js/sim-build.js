@@ -16,7 +16,8 @@
   const simId = qs.get('sim') || (vrFollow ? SV.current : null), chosen = simId ? SV.get(simId) : null;
   if (!chosen) { pickList(simId ? '고른 시뮬레이션을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
   const mirror = !!qs.get('mirror'); // mirror = ONE MONITOR runs this page in a hidden frame and draws it itself (js/monitor-sim.js): no picture, no clock of its own
-  if (!qs.get('measure') && !mirror) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
+  const showroom = !mirror && !qs.get('measure');
+  if (showroom) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
   // (plain copies: the example factory / machines come frozen, and the products are filtered out of them below)
   const copy = o => o && JSON.parse(JSON.stringify(o));
   const P = window.OnePlant, fdoc = copy(chosen.factory), lib = copy(P ? P.withPlant(chosen.machines || {}) : chosen.machines || {});
@@ -35,7 +36,7 @@
   // and a VR session; the previous run takes its objects, chips, labels and loop away first
   const again = !!window.ONE_SIMB_STAGE, NEXT = window.ONE_SIMB_NEXT || {}; window.ONE_SIMB_NEXT = null;
   if (window.ONE_SIMB && window.ONE_SIMB.dispose) window.ONE_SIMB.dispose();
-  const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'))), { camera } = stage;
+  const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'), showroom ? { fov: 26, look: 'showroom' } : undefined)), { camera } = stage;
   let disposed = false; const mine = [];   // DOM nodes this run added (chips, labels)
   if (!fdoc || (!fdoc.machines?.length && !fdoc.blocks?.length && !fdoc.nav?.paths?.length)) { $('loading').innerHTML = `ONE BUILDER의 공장이 비어 있습니다.<br>Factory Builder에서 설비를 놓거나 ‘예시 공정 불러오기’를 누르면 여기서 돌아갑니다.<br><br><a class="btn pri" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a>`; return; }
 
@@ -50,13 +51,49 @@
   const noPeople = o => o.traverse(x => { if (x.name === 'operator' || x.name === 'person') x.visible = false; });
   const progDoc = it => { if (it.path !== 'machines' || !it.local) return null; const d = SC.localDoc(it.local); return d && d.programs?.length && d.sequence?.steps?.length ? d : null; };
   const progIds = new Set(items.filter(progDoc).map(it => it.id));
+  const linear = hex => new T.Color(hex).convertSRGBToLinear();
+  const wall = showroom && new T.MeshStandardMaterial({ color: linear(0xd3d7dc), roughness: 0.8, envMapIntensity: 0.65 });
+  const heights = [], xr = stage.renderer.xr;
+  const setHeights = vr => {
+    for (const { o, full, low } of heights) {
+      o.scale.y = vr ? full : low;
+      o.updateMatrixWorld(true);
+    }
+  };
+  const enterVR = () => setHeights(true), exitVR = () => setHeights(false);
+  if (showroom) {
+    wall.userData.noStudio = true;
+    L.mat('walkg').color.copy(linear(0xb3bfbc));
+    for (const role of ['mark', 'markw']) L.mat(role).color.copy(linear(0xdfe2e6));
+    xr.addEventListener('sessionstart', enterVR);
+    xr.addEventListener('sessionend', exitVR);
+  }
+  const styleObject = (o, path) => {
+    if (path === 'building.walls' || path === 'building.openings') {
+      const bounds = new T.Box3().setFromObject(o), height = bounds.max.y - bounds.min.y;
+      if (height > 0.35) heights.push({ o, full: o.scale.y, low: o.scale.y * 0.35 / height });
+      if (path === 'building.walls') o.traverse(x => { if (x.isMesh) x.material = wall; });
+    } else if (path === 'nav.paths') {
+      const color = linear(0x7f9fc6);
+      o.traverse(x => {
+        if (!x.isMesh && !x.isLine) return;
+        if (x.geometry.type === 'CircleGeometry') { x.visible = false; return; }
+        x.material.color.copy(color);
+        Object.assign(x.material, { transparent: true, opacity: 0.35, depthWrite: false });
+      });
+    }
+  };
   for (const it of items) { if (it.path === 'blocks' && progIds.has(it.item.parent ?? it.item.params?.cell)) continue;
-    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o); root.add(o); objs.set(it.id, { o, it }); }
+    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o);
+    if (showroom) styleObject(o, it.path);
+    root.add(o); objs.set(it.id, { o, it }); }
+  if (showroom) setHeights(xr.isPresenting);
 
   // floor: the plant area edged by a painted yellow safety line (100 mm) on the concrete, the stage grid underneath
   const r = SC.slabRect(fdoc), w = (r.x1 - r.x0) / 1000, d = (r.y1 - r.y0) / 1000, c = SC.toS([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0]);
   const slab = new T.Group(), lw = 0.1, paint = new T.MeshStandardMaterial({ color: 0x7a3a00, metalness: 0, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
   paint.userData.noStudio = true;
+  if (showroom) { paint.color.copy(linear(0xa9b0b9)); paint.transparent = true; paint.opacity = 0.5; }
   for (const [sx, sz, px, pz] of [[w + lw, lw, 0, -d / 2], [w + lw, lw, 0, d / 2], [lw, d - lw, -w / 2, 0], [lw, d - lw, w / 2, 0]]) {
     const s = new T.Mesh(new T.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), paint); s.position.set(px, 0, pz); s.receiveShadow = true; slab.add(s); }
   slab.position.set(c.x, 0.003, c.z); stage.overlay.add(slab); stage.real();
@@ -125,6 +162,7 @@
     return pts[pts.length - 1].slice(); }
   const PART = [240, 180, 120]; // mm, a generic work piece
   const okMat = L.mat('work'), ngMat = new T.MeshStandardMaterial({ color: 0xd2453c, roughness: 0.6 });
+  if (showroom) ngMat.userData.noStudio = true;
   const parts = [];
   function newPart(p) { const g = L.workShape('box', PART[0] / 1000, PART[1] / 1000, PART[2] / 1000); g.traverse(o => { if (o.isMesh) o.material = okMat; }); root.add(g); const pt = { o: g, p: p.slice(), ng: false, anim: null }; setPos(pt, p); parts.push(pt); return pt; }
   function setPos(pt, p) { pt.p = p; SC.placeObj(pt.o, p, pt.yaw || 0); }
@@ -600,7 +638,7 @@
       if (bnId !== top.s.id) { if (bnRing) bnRing.parent.remove(bnRing); bnRing = ringAt(top.s.o); bnId = top.s.id; } } }
 
   // view chips: 전체 · X-RAY (see parts inside closed machines)
-  let xray = false;
+  let xray = showroom && !!NEXT.xray;
   const chip = (txt, fn) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = txt; b.onclick = () => fn(b); $('views').insertBefore(b, mine.length ? mine[mine.length - 1].nextSibling : $('views').firstChild); mine.push(b); return b; };
   chip('전체', fitAll);
   // 단색: charcoal · grey · ivory with one amber accent (stage.studio), off by default (the realistic look is the default,
@@ -609,7 +647,12 @@
   { const b = chip('단색', () => { mono = !mono; b.classList.toggle('on', mono); stage.studio(stage.world, mono); }); b.classList.toggle('on', mono); b.title = '단색 (차콜 · 회색 · 아이보리) / 원래 색'; }
   stage.tune(stage.world); if (mono) stage.studio(stage.world, true);
   const xrayHot = o => machines.some(x => objs.get(x.it.id)?.o === o);
-  chip('X-RAY', b => { xray = !xray; if (xray) stage.addTwin(root, xrayHot); stage.ghost(xray); b.classList.toggle('on', xray); });
+  const applyXray = b => {
+    if (xray) stage.addTwin(root, xrayHot);
+    stage.ghost(xray); b.classList.toggle('on', xray);
+  };
+  const xrayChip = chip('X-RAY', b => { xray = !xray; applyXray(b); });
+  if (xray) applyXray(xrayChip);
   /* 보기 켜고 끄기 (user 2026-12-20, like the builder's): floor lines, routes, cell areas and the name tags, each on its own chip.
      Remembered in this browser; nothing in the saved simulation changes. */
   const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, carts: true }, read('one.sim.show') || {}, { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js)
@@ -656,15 +699,52 @@
     for (const F of st_.fur.F) { const el = document.createElement('div'); el.style.cssText = 'display:flex;align-items:center;gap:6px'; el.innerHTML = `<i style="width:6px;height:6px;border-radius:50%;display:block"></i><span>${esc((fdoc.blocks || []).find(b => b.id === F.id)?.name || '진공로')}</span><span style="color:var(--mute);margin-left:auto;font-family:var(--mono)"></span>`; box_.appendChild(el); furRows.push({ el, f: { F, R: st_.fur } }); } }
   const updateTags = () => { const rc = $('c').getBoundingClientRect();
     for (const { el, f } of furRows) { const [t, c] = furTxt(f); if (el.lastChild.textContent !== t) el.lastChild.textContent = t; el.firstChild.style.background = `var(--${c})`; }
-    for (const { ct, el } of cartTags) { v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700])).project(camera); el.style.display = SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
-      el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; const t = `대차 ${ct.parts.length}/${ct.cap}`; if (el.textContent !== t) el.textContent = t; }
-    for (const { j, el } of jigTags) { const t = jigTxt(j); v3.copy(SC.toS([j.at[0], j.at[1], j.z + 1900])).project(camera); el.style.display = t && SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
-      el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; if (t && el.textContent !== t) el.textContent = t; }
-    for (const z of zoneTags) { v3.copy(z.p).project(camera); z.el.style.display = SHOW[z.k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; z.el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; }
-    for (const { x, el, s, k, fur } of els) { const o = objs.get(x.it.id)?.o; if (!o) continue; box.setFromObject(o); box.getCenter(v3); v3.y = box.max.y + 0.1; v3.project(camera);
-    el.style.display = SHOW[k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px';
-    if (fur) { const [t, c] = furTxt(fur); if (el.lastChild.textContent !== t) el.lastChild.textContent = t; el.firstChild.style.background = `var(--${c})`; continue; }
-    el.firstChild.style.background = !s ? 'var(--dim)' : `var(--${s.state === 'busy' ? 'busy' : s.state === 'blocked' ? 'blocked' : 'idle'})`; } };
+    const halfH = showroom ? camera.position.distanceTo(stage.controls.target) * Math.tan(13 * Math.PI / 180) : 0;
+    const limit = halfH > 25 ? 0 : halfH > 14 ? 1 : 3;
+    const candidates = [];
+    const place = (el, enabled, rank) => {
+      const { x, y, z } = v3.project(camera);
+      const inside = showroom ? Math.abs(x) <= 1 && Math.abs(y) <= 1 && Math.abs(z) <= 1
+        : Math.abs(x) < 1.05 && Math.abs(y) < 1.05;
+      el.style.display = enabled && inside ? '' : 'none';
+      if (!enabled || !inside) return;
+      el.style.left = ((x + 1) / 2 * rc.width) + 'px';
+      el.style.top = ((1 - y) / 2 * rc.height) + 'px';
+      if (!showroom) return;
+      if (rank > limit) el.style.visibility = 'hidden';
+      else candidates.push({ el, rank });
+    };
+    for (const { ct, el } of cartTags) {
+      v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700]));
+      place(el, SHOW.carts, ct.parts.length ? 2 : 9);
+      const t = `대차 ${ct.parts.length}/${ct.cap}`; if (el.textContent !== t) el.textContent = t;
+    }
+    for (const { j, el } of jigTags) {
+      const t = jigTxt(j);
+      v3.copy(SC.toS([j.at[0], j.at[1], j.z + 1900]));
+      place(el, t && SHOW.carts, j.parts.length ? 2 : 9);
+      if (t && el.textContent !== t) el.textContent = t;
+    }
+    for (const z of zoneTags) { v3.copy(z.p); place(z.el, SHOW[z.k], 3); }
+    for (const { x, el, s, k, fur } of els) {
+      const o = objs.get(x.it.id)?.o;
+      if (!o) { if (showroom) el.style.display = 'none'; continue; }
+      box.setFromObject(o); box.getCenter(v3); v3.y = box.max.y + 0.1;
+      place(el, SHOW[k], k === 'mtags' ? 0 : 1);
+      if (fur) { const [t, c] = furTxt(fur); if (el.lastChild.textContent !== t) el.lastChild.textContent = t; el.firstChild.style.background = `var(--${c})`; continue; }
+      el.firstChild.style.background = !s ? 'var(--dim)' : `var(--${s.state === 'busy' ? 'busy' : s.state === 'blocked' ? 'blocked' : 'idle'})`;
+    }
+    if (!showroom) return;
+    candidates.sort((a, b) => a.rank - b.rank);
+    const rects = candidates.map(({ el }) => el.getBoundingClientRect()), placed = [];
+    candidates.forEach(({ el }, i) => {
+      const b = rects[i];
+      const hit = placed.some(p => b.left < p.right + 6 && b.right > p.left - 6 &&
+        b.top < p.bottom + 4 && b.bottom > p.top - 4);
+      el.style.visibility = hit ? 'hidden' : '';
+      if (!hit) placed.push(b);
+    });
+  };
 
   // clock: play / pause, speed
   const onKey = e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); $('play').click(); } };
@@ -702,7 +782,7 @@
     if (t >= simT) { seekTo = t; return; }
     reset({ seekTo: t }); }
   let resetting = false;
-  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, far: Math.max(far, simT), ...o };
+  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, xray, far: Math.max(far, simT), ...o };
     const el = document.createElement('script'); el.src = 'js/sim-build.js'; document.body.appendChild(el); }
   if (live) { seek.hidden = false; seek.step = 1;
     seek.oninput = () => { dragging = true; $('clock').textContent = fmt(+seek.value); };
@@ -752,6 +832,11 @@
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,
     dispose() { disposed = true; routesOff(); stage.renderer.setAnimationLoop(null); removeEventListener('keydown', onKey);
+      if (showroom) {
+        xr.removeEventListener('sessionstart', enterVR);
+        xr.removeEventListener('sessionend', exitVR);
+        wall.dispose();
+      }
       stage.world.remove(root); for (const g of [bnRing, bn0]) if (g && g.parent) g.parent.remove(g); stage.overlay.remove(slab);
       for (const el of mine) el.remove(); } };
   document.dispatchEvent(new Event('one-sim-ready'));
