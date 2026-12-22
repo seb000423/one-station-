@@ -647,6 +647,8 @@
   // the cart of this cell to load: the one already begun, else an empty one
   const halfDone = x => x.first !== undefined && !x.turned && x.parts.length === x.cap / 2; // one side is full: the lift AMR turns the cart round
   const pasteCart = pc => pc.own.map(sp => pc.k.carts.find(x => x.spot === sp)).filter(x => x && x.parts.length < x.cap && !halfDone(x) && pc.k.car.job?.cart !== x).sort((a, b) => b.parts.length - a.parts.length)[0] || null;
+  // the seconds of the cycle the 파지 로봇 is over jig B. It stops before them, not in them: the AMR keeps out while they last, so the two would wait for each other
+  const AT_B = [74, 86];
   /* the AMR's jobs as lists of steps: go (x, y; it drives sideways as well), yaw, out / h (the fork), together in one step when given
      together; run = something done at that moment; wait = until true */
   const reach = (x, y, h) => [{ go: [x, y + AM.back], out: AM.in, h }, { go: [x, y], out: AM.out }], leave = (x, y) => [{ go: [x, y + AM.back], out: AM.in }];
@@ -654,7 +656,7 @@
     return [{ go: [ax, AM.lane], h: z + 240 }, { wait: () => !B.by || B.by === s, then: () => { B.by = s; B.took = false; } }, { go: [off, y] }, { go: [bx, y] }, { go: [bx, y + AM.back] }, { h: z }, { wait: () => B.on.length && B.on[0].ready && B.on[0].s >= B.end - 1 }, { go: [bx, y], out: AM.out },
       { run: () => { const e = B.on.shift(); B.took = true; am.part = e.pt; am.rel = wrap(e.pt.yaw - pc.F.yaw - am.yaw); } }, { h: z + 60 }, { go: [bx, y], out: AM.in }, { go: [off, y] }, { run: () => { B.by = null; B.took = false; } }, { go: [ax, AM.lane], h: az + AM.drop + 40 },
       { wait: () => !pc.A && (!pc.rob.on || pc.rob.t > 8) }, { go: [ax, jy], out: AM.out }, { h: az + AM.drop }, { run: () => { const pt = am.part; am.part = null; pc.A = pt; pc.Aok = false; layDown(s, pt, PCD.jigA); } }, ...leave(ax, jy), { run: () => { pc.Aok = true; } }]; }
-  function unloadJobAm(s, cart) { const pc = s.pc, am = pc.am, [x, y0, z0] = PCD.jigB, y = y0 + AM.stand, h = z0 + AM.drop, clear = () => !pc.rob.on || pc.rob.t < 74 || pc.rob.t > 86;
+  function unloadJobAm(s, cart) { const pc = s.pc, am = pc.am, [x, y0, z0] = PCD.jigB, y = y0 + AM.stand, h = z0 + AM.drop, clear = () => !pc.rob.on || pc.rob.t < AT_B[0] || pc.rob.t > AT_B[1];
     const take = [{ go: [x, AM.lane], h }, { wait: clear }, { run: () => { pc.atB = true; } }, ...reach(x, y, h), { run: () => { const pt = pc.B; pc.B = null; am.part = pt; am.rel = wrap(pt.yaw - pc.F.yaw - am.yaw); } }, { h: h + 40 }, ...leave(x, y), { run: () => { pc.atB = false; } }];
     if (!cart) { const [bx, by] = pc.bin, b = s.ngBin, n = b.n % 8, z = 470 + Math.floor(n / 2) * 165, px = bx + (n % 2 ? 130 : -130), sy = by + AM.stand;
       return [...take, { go: [px, AM.lane + 130], h: z + AM.drop + 40 }, { go: [px, sy], out: AM.out }, { h: z + AM.drop }, { run: () => { if (!n) { for (const q of b.pile || []) { root.remove(q.o); parts.splice(parts.indexOf(q), 1); } b.pile = []; } b.pile.push(am.part); am.part = null; b.n++; } }, ...leave(px, sy), { go: [px, AM.lane] }]; } // a full bin is emptied
@@ -673,7 +675,7 @@
     // the robots: a cooler on A → one cycle; they stop before B while the last one is still there
     if (!rob.on && pc.A && pc.Aok) { rob.on = true; rob.t = 0; }
     let state = 'idle';
-    if (rob.on) { const hold = rob.t >= 76 && rob.t < PCD.release && (pc.B || pc.atB); state = hold ? 'blocked' : 'busy';
+    if (rob.on) { const hold = rob.t >= AT_B[0] - 0.5 && rob.t < PCD.release && (pc.B || pc.atB); state = hold ? 'blocked' : 'busy';
       if (!hold) { const t0 = rob.t; rob.t += dt; const past = v => t0 < v && rob.t >= v;
         if (past(PCD.grip)) { rob.pt = pc.A; pc.A = null; }
         if (past(PCD.release)) { const pt = rob.pt; rob.pt = null; layDown(s, pt, PCD.jigB); pc.B = pt; if (rng() > s.ok) { markNg(pt); s.ng++; s.alarmAt = performance.now(); } }
