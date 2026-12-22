@@ -607,7 +607,9 @@
     if (String(src).startsWith('up:')) return (GLB[src] = uploadedGlb(src).then(r => r.scene));
     // a station drawn in code (js/plant-code-*.js): its scene in the same form as a converted GLB
     const code = window.ONE_PLANT_CODE?.[src]; if (code) { const sc = code(); GLB_READY[src] = sc; return (GLB[src] = Promise.resolve(sc)); }
-    return (GLB[src] = new Promise((ok, bad) => loader().load(`assets/models/plant/${src}.glb`, g => { g.scene.updateMatrixWorld(true); flatGlowOff(g.scene); GLB_READY[src] = g.scene; ok(g.scene); }, undefined, bad)));
+    const monitor = src === 'brazing' && !!new URLSearchParams(location.search).get('mirror');
+    const load = (file, ok, bad) => loader().load(`assets/models/plant/${file}.glb`, g => { g.scene.updateMatrixWorld(true); flatGlowOff(g.scene); GLB_READY[src] = g.scene; ok(g.scene); }, undefined, bad);
+    return (GLB[src] = new Promise((ok, bad) => monitor ? load('brazing-monitor', ok, () => load(src, ok, bad)) : load(src, ok, bad)));
   }
   /* ---- 내 GLB: a model file the user loads from their own computer. The file stays in this browser (IndexedDB
      'one-station-uploads'), it is never sent to the site, so a customer's product can be used without publishing it.
