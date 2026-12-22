@@ -23,7 +23,7 @@
       조립 셀 is fed from its tray P34 (P_C6_Tray_3): one product on each of its three rows (params.feed). */
   function products(src) { return src === 'assembly' ? [863, 1111, 1359].map(y => [PRODUCT[0], '제품', 'static', PRODUCT[3], [7491, y, 1501], 'product', { feed: true, stage0: 0 }]) : []; }
   /** what some parts of the 조립 셀 do in 동작 시험: P25 dispenser (도포: the pump and needle come down), P26 conveyor rail
-      (carries a work to its front end), P27 / P23 inspection and P24 laser marking (timed jobs started by the switch),
+      (carries a work to its front end), P27 / P23 inspection (P23 = CF 검사, the last step) and P24 laser marking (timed jobs started by the switch; P24 is not used by the program),
       jigs P19–P22 (클램프 · 작업 끝 signals for the weld robots) */
   const PART_RUN = { assembly: { P_Moho_dis_Solo: { proc: 'dispense', cycle: 5, stage: 1 }, P_Rail_blk: { convey: { speed: 300, dir: 1 } }, P_t04_FCT01: { proc: 'check', cycle: 5 }, P_EX: { proc: 'check', cycle: 5, stage: 5 },
     P_Object192: { proc: 'mark', cycle: 6, stage: 6 }, P_OTC_fd_v8: { toolPitch: 25 }, P_OTC_fd_v8_2: { toolPitch: 25 }, P_JIG01: { jig: true, stageAt: { on: 'FIN', stage: 4 } }, P_JIG01_2: { jig: true, stageAt: { on: 'FIN', stage: 3 } }, P_JIG02: { jig: true, stageAt: { on: 'FIN', stage: 4 } }, P_JIG02_2: { jig: true, stageAt: { on: 'FIN', stage: 3 } } },
@@ -34,9 +34,9 @@
      RB3 takes a product from the P34 tray rows → P25 dispenser rest under the needle → 도포 → re-grips → P26 rail, which
      carries it to the front. 작업자 1: rail end → P27 inspection (switch on) → P22 jig (RB1 welds); the next product from
      the rail → P27 → P20 (RB1 welds it next); P22 done first → green bin on the cell base between P22 and P21, then P20's.
-     작업자 2: bin → P21 (RB2 welds) and the next → P19; each done → P23 final inspection → P24 laser marking → finished
-     parts on the front-left table. Walks keep to the floor: the aisle in front of the side tables is y 3800, the way to
-     P24 runs down x −5400. */
+     작업자 2: bin → P21 (RB2 welds) and the next → P19; each done → P23 CF 검사, the last step (user 2026-12-22: no laser
+     marking at P24, no pallet) → straight into the 대차 behind the line's end. Walks keep to the floor: the aisle in front of
+     the side tables is y 3800, past the table at x −6500…−5300 on y 3950. */
   /* where the product sits in each jig: the products that came built into the partner's jig model (taken out of the mesh),
      their box centre / bottom in the cell frame — a work let go near it settles exactly there */
   const NEST = { assembly: { P_JIG01: [-2439, 1619, 1616], P_JIG01_2: [1196, 1619, 1616], P_JIG02: [-935, 1619, 1616], P_JIG02_2: [2695, 1619, 1616], P_Moho_dis_Solo: [5490, -1713, 1494], P_t04_FCT01: [5375, 1500, 1522], P_Object192: [-7350, 200, 1468] } }; // P24: between its two blue locators
@@ -72,21 +72,22 @@
       J('C2'), J('C3'), ...fromRail(), ...check(), J('C1'), J('C4'), J('P20S'), Lm('P20'), G(false), J('P20B'), SET('P20_CLAMP', true),
       WAIT('P22_FIN', true), J('P22S'), Lm('P22'), G(true), SET('P22_CLAMP', false), J('BS'), Lm('B1'), G(false), SET('WK1_PASS', true),
       WAIT('P20_FIN', true), J('P20S'), Lm('P20'), G(true), SET('P20_CLAMP', false), J('BS'), WAIT('WK1_PASS', false), Lm('B2'), G(false), SET('WK1_PASS', true), J('P20B'));
-    const wk2 = { node: ids.wk2, name: '적재함 → P21 / P19 → P23 검사 → P24 각인', points: [pt('W0', '적재함 옆', [-400, 2800, 0]), pt('B1', '초록 적재함 1', [250, 2600, 1495]), pt('B2', '초록 적재함 2', [250, 3000, 1495]), ...jig('P21', -935), ...jig('P19', -2439),
-        pt('KA', '뒤 통로 (카트 오른쪽)', [-2900, 3800, 0]), pt('KB', '뒤 통로 (카트 왼쪽)', [-4000, 3800, 0]), pt('ES', 'P23 앞', [-4290, 2300, 0]), pt('E', 'P23 볼트 체결', [-4290, 1539, 1680]), pt('K1', '왼쪽 통로', [-5400, 2300, 0]), pt('K2', '왼쪽 통로 안', [-5400, 300, 0]),
-        pt('MS', 'P24 앞', [-6140, 200, 0]), pt('M', 'P24 파란 지그 (레이저 각인)', [-7350, 200, 1644]), pt('PS', '적재 파렛트 앞', [-5600, -350, 0]), pt('O1', '파렛트 1', [-5850, -950, 320]), pt('O2', '파렛트 2', [-5350, -950, 320])],
+    const wk2 = { node: ids.wk2, name: '적재함 → P21 / P19 → CF 검사 → 대차', points: [pt('W0', '적재함 옆', [-400, 2800, 0]), pt('B1', '초록 적재함 1', [250, 2600, 1495]), pt('B2', '초록 적재함 2', [250, 3000, 1495]), ...jig('P21', -935), ...jig('P19', -2439),
+        pt('KA', '뒤 통로 (카트 오른쪽)', [-2900, 3800, 0]), pt('KB', '뒤 통로 (카트 왼쪽)', [-4000, 3800, 0]), pt('ES', 'P23 앞', [-4290, 2300, 0]), pt('E', 'P23 CF 검사', [-4290, 1539, 1680]), pt('KL', '바깥 통로', [-4700, 3950, 0]), pt('KC', '바깥 통로 (라인 끝)', [-8400, 3950, 0]),
+        pt('PS', '대차 앞', [-9350, 1800, 0]), Object.assign(pt('O1', '대차 칸 1', [-9205, 927, 970]), { yaw: 90 }), Object.assign(pt('O2', '대차 칸 2', [-9495, 927, 970]), { yaw: 90 })],
       lines: [] };
-    // the cart between P19 and P23 (x −3700…−3200) is walked round by the back aisle (KA → KB); P24's blue jig, then the pallet beside it
+    // the cart between P19 and P23 (x −3700…−3200) is walked round by the back aisle (KA → KB); the cart is loaded from its open face, one pocket each
     const finish = (P, O, from) => [WAIT(`${P}_FIN`, true), ...from, J(`${P}S`), Lm(P), G(true), SET(`${P}_CLAMP`, false), J(`${P}B`), J('KA'), J('KB'), J('ES'), Lm('E'), G(false), SET('P23_START', true), WAIT('P23_DONE', true), SET('P23_START', false), Lm('E'), G(true),
-      J('K1'), J('K2'), J('MS'), Lm('M'), G(false), SET('P24_START', true), WAIT('P24_DONE', true), SET('P24_START', false), Lm('M'), G(true), J('PS'), Lm(O), G(false), J('K2')];
+      J('KL'), J('KC'), J('PS'), WAIT('CT1_FULL', false), Lm(O), G(false), J('KC'), J('KL')];
     wk2.lines.push(WAIT('WK1_PASS', true), Lm('B1'), G(true), SET('WK1_PASS', false), J('P21S'), Lm('P21'), G(false), J('P21B'), SET('P21_CLAMP', true),
       J('W0'), WAIT('WK1_PASS', true), Lm('B2'), G(true), SET('WK1_PASS', false), J('P19S'), Lm('P19'), G(false), J('P19B'), SET('P19_CLAMP', true),
-      ...finish('P21', 'O1', []), ...finish('P19', 'O2', [J('K1'), J('KB'), J('KA')]), J('K1'));
+      ...finish('P21', 'O1', []), ...finish('P19', 'O2', [J('KA')]));
     const all = ['RB1', 'RB2', 'RB3', 'WK1', 'WK2'];
     const seq = [{ id: 's1', name: '공정 시작 · RB3 트레이 투입, 작업자 1·2, 용접 로봇 대기', wait: [], set: all.map(t => ({ tag: `${t}_START`, value: true })) },
-      { id: 's2', name: '제품 2개 각인 끝 · 적재 파렛트', wait: [{ tag: 'WK2_DONE', op: '==', value: true }], set: all.map(t => ({ tag: `${t}_START`, value: false })), delay: 0.5 },
+      { id: 's2', name: '제품 2개 CF 검사 끝 · 대차', wait: [{ tag: 'WK2_DONE', op: '==', value: true }], set: all.map(t => ({ tag: `${t}_START`, value: false })), delay: 0.5 },
       { id: 's3', name: '한 바퀴 끝 · ↺ 워크 다시 투입 후 다시 자동 운전', wait: [{ tag: 'WK2_START', op: '==', value: true }], set: [] }];
     return { programs: [rb3, rb1, rb2, wk1, wk2], steps: seq }; }
+  const RENAME = { P_EX: 'CF 검사 지그' };
   const SKIP = new Set(['P_OP140_products']); // the merged finished-goods mesh (products are not set out in advance)
   // in the order the work goes through them
   const STATIONS = [
@@ -108,7 +109,7 @@
       const k = kind === 'robot' || kind === 'rotary' ? kind : 'static', code = CODE[k], tag = code + (n[code] = (n[code] || 0) + 1);
       const params = { tag, src: src || st.src, node, kind: k, cls: window.OneTwin.core.classify(label, k, pos[2]).cls, w0: size[0], d0: size[1], h0: size[2], w: size[0], d: size[1], h: size[2], ...(k === 'static' ? {} : { cycle: k === 'robot' ? 6 : 4 }), ...(PART_RUN[st.src]?.[node] || {}), ...(extra || {}) };
       const nest = NEST[st.src]?.[node]; if (nest) params.nest = nest.map((v, k) => Math.round(v - pos[k])); // the product's seat, from the part
-      nodes.push({ id: `${st.src}-${String(i + 1).padStart(3, '0')}`, type: 'block', blockType: 'model-part', name: label, params, transform: { position: pos, rotation: [0, 0, 0] }, parent: null });
+      nodes.push({ id: `${st.src}-${String(i + 1).padStart(3, '0')}`, type: 'block', blockType: 'model-part', name: RENAME[node] || label, params, transform: { position: pos, rotation: [0, 0, 0] }, parent: null });
       io.push(...L.BLOCKS['model-part'].io(tag, params)); joints.push(...L.BLOCKS['model-part'].joints(tag, params).map(j => ({ ...j, node: nodes[nodes.length - 1].id })));
     });
     // 결합 (설계 구조 규칙 R3): what sits on or hangs on a part is joined to it, so it moves and rises with it
@@ -117,7 +118,8 @@
     let run = null;
     if (st.src === 'assembly') { const byNode = nm => nodes.find(x => x.params.node === nm)?.id;
       for (const [tag, pos, yaw] of [['WK1', [6237, 2500, 0], -90], ['WK2', [-400, 2800, 0], 0]]) { nodes.push({ id: `assembly-${tag.toLowerCase()}`, type: 'block', blockType: 'operator', name: tag === 'WK1' ? '작업자 1' : '작업자 2', params: { tag, h: 1750 }, transform: { position: pos, rotation: [0, 0, yaw] }, parent: null }); io.push(...L.BLOCKS.operator.io(tag, { h: 1750 })); }
-      nodes.push({ id: 'assembly-pallet', type: 'block', blockType: 'wood-pallet', name: '적재 파렛트', params: { tag: 'WP1', w: 1200, d: 1000, h: 144 }, transform: { position: [-5600, -1100, 0], rotation: [0, 0, 0] }, parent: null });
+      // the cart nearest the open aisle, as the sim's own 대차 stands there (AS below: cartAt)
+      nodes.push({ id: 'assembly-cart', type: 'block', blockType: 'product-cart', name: '대차', params: { tag: 'CT1', points: ['O1', 'O2'] }, transform: { position: [-9350, 700, 0], rotation: [0, 0, 90] }, parent: null }); io.push(...L.BLOCKS['product-cart'].io('CT1'));
       run = assemblyRun({ wk1: 'assembly-wk1', wk2: 'assembly-wk2', rb1: byNode('P_OTC_fd_v8'), rb2: byNode('P_OTC_fd_v8_2'), rb3: byNode('P_Fanuc_M_20IA') }); }
     return S.Machine.parse({ schema: S.MACHINE_SCHEMA, meta: { id: st.id, name: st.name, bbox: d.size, cellFixed: false, fidelity: 'L2', version: 1 },
       card: { cycle_time: st.cycle, ok_rate: st.ok, operators: st.ops, footprint: [d.size[0], d.size[1]], ...(st.src === 'brazing' ? { mode: 'batch', batch_size: 320, batch_time: 8 * 3600 } : {}) }, /* the furnace's time a charge lives on the machine, so Machine Builder sets it */ nodes, io, joints, ...(run ? { programs: run.programs, sequence: { steps: run.steps } } : {}) });
@@ -213,12 +215,11 @@
       // turned along the cell: 4's inlet on the main aisle; 1 turned the other way round (user 2026-12-19: it stood reversed),
       // its outlet at the front of the cell
       /* the two 감마 조립 lines face each other (user 2026-12-19, as in the plant): 1 as it is, 1-2 built as its mirror image —
-         robots on the outer sides, trays and work tables toward each other. The line ends at its back (the glass booth of the
-         final inspection and laser marking, user 2026-12-19): finished parts leave there (params.outAt) onto two carts standing
-         side by side right behind it (cartAt / cartAt2: one filling, one waiting), inside the line's area; the lift AMR
+         robots on the outer sides, trays and work tables toward each other. The line ends at CF 검사 (user 2026-12-22):
+         the worker takes each part from there round the line's end onto two carts standing side by side right behind it (cartAt / cartAt2: one filling, one waiting), inside the line's area; the lift AMR
          takes them from the main aisle just behind */
-      const AS = { 1: { cartLoad: CART_LOAD, outAt: [85700, 32100], cartAt: [84800, 34100], cartAt2: [86200, 34100] },
-        5: { cartLoad: CART_LOAD, mirror: true, outAt: [95300, 32100], cartAt: [94800, 34100], cartAt2: [96200, 34100] } };
+      const AS = { 1: { cartLoad: CART_LOAD, outAt: [85700, 32100], cartAt: [86200, 34100], cartAt2: [84800, 34100] },
+        5: { cartLoad: CART_LOAD, mirror: true, outAt: [95300, 32100], cartAt: [95250, 34100], cartAt2: [96650, 34100] } };
       if (ms) station(ms, (x0 + x1) / 2, 24750, -90, no, name, ms === 'plant-assembly' ? AS[no] : undefined); }
     zone('재공 대기', 63500, 16000, 67000, 33500);
     /* right of the cells: 2 수동 페이스트 도포 (설비 예시 2) low in its area (the AMRs from 1 and 1-2 come up to its inlet from the lane in

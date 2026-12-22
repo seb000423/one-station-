@@ -55,7 +55,8 @@ export const SequenceStep = z.object({
     it, BUSY/DONE report. A point with no joint angles (j = []) is a target only: the run solves the joints (and the rail) for
     its TCP. For a 작업자, MOVJ walks to the point (x, y) and MOVL reaches the hand to it. */
 export const RobotPoint = z.object({ id: z.string(), name: z.string().optional(), j: z.array(z.number()).describe('joint angles deg, J1… (empty: solved from tcp)'), tcp: z.array(z.number()).length(3).optional().describe('TCP x, y, z mm (machine frame) when taught'),
-  rail: z.number().optional().describe('travel on the rail (7th axis) mm from where the robot is placed; robots on a rail only') });
+  rail: z.number().optional().describe('travel on the rail (7th axis) mm from where the robot is placed; robots on a rail only'),
+  yaw: z.number().optional().describe('작업자 only: the turn (deg, machine frame) the carried product has when the hand gets there') });
 export const RobotLine = z.discriminatedUnion('op', [
   z.object({ op: z.literal('MOVJ'), point: z.string(), speed: z.number().min(1).max(100).default(50).describe('% of joint vmax') }),
   z.object({ op: z.literal('MOVL'), point: z.string(), speed: z.number().positive().default(500).describe('TCP mm/s') }),

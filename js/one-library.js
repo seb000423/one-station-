@@ -574,6 +574,9 @@
   bdef('wood-pallet', { name: '적재 파렛트 (목재)', cat: 'structure', code: 'WP', params: { w: 1200, d: 1000, h: 144 }, fields: [num('w', '가로'), num('d', '세로')], top: p => mm(p.h),
     build: p => { const g = new T.Group(), w = mm(p.w), d = mm(p.d), h = mm(p.h); for (const z of [-0.45, 0, 0.45]) bx(g, 'wood', w, h * 0.7, 0.1, 0, 0, z * d);
       for (let i = 0; i < 7; i++) bx(g, 'wood', 0.12 * w / 1.2, h * 0.3 - 0.002, d, (i - 3) * (w - 0.12) / 6, h * 0.7); return g; } });
+  // 제품 적재 대차: the cart finished works go onto (32 pockets); _FULL = no free pocket. In the simulation the line's own carts stand there
+  bdef('product-cart', { name: '제품 적재 대차', cat: 'structure', code: 'CT', params: { w: 958, d: 1210, h: 1712 }, fields: [], top: p => mm(p.h),
+    io: P => [inn(`${P}_FULL`)], build: () => productCart({ fill: 0 }) });
   bdef('bowl-feeder', { name: '보울 피더', cat: 'feeder', code: 'FD', params: { d: 400 }, fields: [num('d', '보울 지름', 'mm', 10)],
     io: P => [out(`${P}_RUN`), inn(`${P}_READY`, 'bool', { kind: 'process', target: `${P}_RUN` })],
     build: p => { const g = new T.Group(), r = mm(p.d) / 2; legs(g, r * 2, r * 2, 0.7, 0.04, 0.04); bx(g, 'body', r * 2, 0.03, r * 2, 0, 0.7); cy(g, 'dark', r * 0.5, 0.15, 0, 0.73); const b = new T.Mesh(new T.CylinderGeometry(r, r * 0.6, 0.18, 32, 1, true), mat('steel')); b.position.y = 0.97; g.add(b); bx(g, 'steel', r * 1.4, 0.03, 0.06, r * 1.0, 0.95, 0); return g; } });

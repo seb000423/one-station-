@@ -5,6 +5,7 @@
 //   doc()            the machine document (nodes, io, joints, programs, sequence)
 //   objs()           Map node id → { obj } (the 3D objects, in the machine's own frame: stored mm ↔ scene via toS / fromS)
 //   nodeDef, nodeCode, placeObj, log, ov (group for the weld arc light)
+//   onDrop(id, work, node)  a 작업자 let a work go (before it settles); true = the caller took it over (optional)
 //   drawPend, drawSeq, setAuto  (UI hooks, optional), rng (0..1, default Math.random), hits (false = no arm collision check)
 (() => {
   'use strict';
@@ -188,12 +189,13 @@
           w.seg = { kind: 'walk', from: w.pos.slice(), to: [to[0], to[1]], y0: w.yaw, turn, tTurn: Math.abs(turn) / 240, t: 0, dur: Math.abs(turn) / 240 + d / (WALK * (l.speed || 50) / 50) }; }
         else if (l.op === 'MOVL') { const head = Math.atan2(to[1] - w.pos[1], to[0] - w.pos[0]) * 180 / Math.PI, turn = angTo(w.yaw, head), far = Math.hypot(to[0] - w.pos[0], to[1] - w.pos[1]);
           if (far > 1000) log(`${P} ${pt.id}: 손이 ${Math.round(far)} mm 떨어진 곳까지 닿지 않습니다 · 더 가까이 걸어가는 점을 넣으세요`);
-          w.seg = { kind: 'reach', y0: w.yaw, turn, tTurn: Math.abs(turn) / 240, to: to.slice(), k0: w.k, t: 0, dur: Math.abs(turn) / 240 + REACH / 1000 }; }
+          w.seg = { kind: 'reach', y0: w.yaw, turn, tTurn: Math.abs(turn) / 240, to: to.slice(), k0: w.k, t: 0, dur: Math.abs(turn) / 240 + REACH / 1000 };
+          const q = w.carry && RUN.works[w.carry]; if (q && Number.isFinite(pt.yaw)) { q.yaw = q.yaw ?? (ED.machine.doc.nodes.find(x => x.id === w.carry)?.transform.rotation[2] || 0); Object.assign(w.seg, { q, qy: q.yaw, qt: angTo(q.yaw, pt.yaw) }); } }
         else if (l.op === 'GRIP') { const h = +(n.params.h || 1750), hand = wkHand(w, h);
           if (l.on) { let best = null, bd = 450; for (const id in RUN.works) { const q = RUN.works[id]; if (q.held && q.held !== n.id) continue; const d = Math.hypot(q.p[0] - hand[0], q.p[1] - hand[1], q.z - hand[2]); if (d < bd) { bd = d; best = id; } }
             if (!best) { log(`${P} 손 닿는 곳에 워크가 없습니다 · 작업을 멈춥니다 (↺ 워크 다시 투입)`); w.on = false; w.line = -1; if (AUTO.on) setAuto(false); return 0; }
             w.carry = best; w.gdz = RUN.works[best].z - hand[2]; log(`${P} 워크 집음`); }
-          else if (w.carry) { const q = RUN.works[w.carry]; if (q) { delete q.held; q.z = landZ(q.p, Math.max(q.z, hand[2]), w.carry); seatAt(q); } log(`${P} 워크 놓음`); w.carry = null; }
+          else if (w.carry) { const q = RUN.works[w.carry]; if (q) delete q.held; if (q && !(env.onDrop && env.onDrop(w.carry, q, n))) { q.z = landZ(q.p, Math.max(q.z, hand[2]), w.carry); seatAt(q); } log(`${P} 워크 놓음`); w.carry = null; }
           w.seg = { kind: 'back', k0: w.k, t: 0, dur: 0.6, wait: 0.25 }; }
         else if (l.op === 'WAIT') w.seg = w.manual ? { kind: 'D', t: 0, dur: 0 } : { kind: 'W', tag: l.tag, value: l.value, t: 0 }; // a run from the teach panel does not wait for the auto run's signals
         else if (l.op === 'SET') { tags[l.tag] = l.value; w.seg = { kind: 'D', t: 0, dur: 0 }; }
@@ -206,7 +208,7 @@
       if (sg.kind === 'walk' || sg.kind === 'reach') { const kt = sg.tTurn > 0 ? Math.min(1, sg.t / sg.tTurn) : 1; w.yaw = sg.y0 + sg.turn * ease(kt);
         const rest = Math.max(0, sg.t - sg.tTurn), span = sg.dur - sg.tTurn, km = span > 0 ? Math.min(1, rest / span) : 1;
         if (sg.kind === 'walk') w.pos = [sg.from[0] + (sg.to[0] - sg.from[0]) * km, sg.from[1] + (sg.to[1] - sg.from[1]) * km];
-        else { w.tgt = sg.to; w.k = sg.k0 + (1 - sg.k0) * ease(km); } }
+        else { w.tgt = sg.to; w.k = sg.k0 + (1 - sg.k0) * ease(km); if (sg.q) sg.q.yaw = sg.qy + sg.qt * ease(km); } }
       else if (sg.kind === 'back') { const k = Math.max(0, (sg.t - sg.wait) / (sg.dur - sg.wait)); w.k = sg.k0 * (1 - ease(Math.min(1, k))); if (sg.t >= sg.dur) { w.k = 0; w.tgt = null; } }
       if (sg.t >= sg.dur) w.seg = null;
       return left; }
@@ -227,7 +229,7 @@
     function seatAt(w) { const doc = ED.machine.doc; for (const b of doc.nodes) { const ns = b.params?.nest; if (!ns) continue; const o = objs.get(b.id)?.obj; if (!o) continue; o.updateMatrixWorld(true);
         const c = fromS(o.localToWorld(toS(ns))); if (Math.hypot(c[0] - w.p[0], c[1] - w.p[1]) < 200 && Math.abs(c[2] - w.z) < 300) { w.p = [Math.round(c[0]), Math.round(c[1])]; w.z = Math.round(c[2]); if (b.params.seatStage) w.stage = Math.max(w.stage || 0, +b.params.seatStage); return true; } } return false; }
     function landZ(p, z, wid, skip) { const doc = ED.machine.doc, meshes = []; for (const b of doc.nodes) { const d = nodeDef(b); if (!d || d.work || d.operator || b.id === skip) continue; const o = objs.get(b.id)?.obj; if (o) o.traverse(m => { if (m.isMesh && m.visible && m.name !== 'placeholder') meshes.push(m); }); }
-      const wn = wid && doc.nodes.find(x => x.id === wid), hw = wn ? (+wn.params.w || 300) * 0.35 : 0, hd = wn ? (+wn.params.d || 200) * 0.35 : 0, yaw = wn ? (wn.transform.rotation[2] || 0) * Math.PI / 180 : 0, c = Math.cos(yaw), s = Math.sin(yaw);
+      const wn = wid && doc.nodes.find(x => x.id === wid), hw = wn ? (+wn.params.w || 300) * 0.35 : 0, hd = wn ? (+wn.params.d || 200) * 0.35 : 0, yaw = wn ? (RUN.works[wid]?.yaw ?? (wn.transform.rotation[2] || 0)) * Math.PI / 180 : 0, c = Math.cos(yaw), s = Math.sin(yaw);
       let best = 0; for (const [a, b] of [[0, 0], [hw, hd], [-hw, hd], [hw, -hd], [-hw, -hd]]) { rcLand.set(toS([p[0] + a * c - b * s, p[1] + a * s + b * c, z + 30]), new T.Vector3(0, -1, 0)); rcLand.far = (z + 30) / 1000 + 0.001;
         const h = rcLand.intersectObjects(meshes, false)[0]; if (h) best = Math.max(best, Math.round(h.point.y * 1000)); }
       return best; }
@@ -312,7 +314,7 @@
         for (const j of doc.joints) if (j.node === n.id) vals[j.id.slice(P.length + 1)] = RUN.v[j.id];
         vals.RUN = RUN.procs[P]?.run || 0;
         if (d.pose) d.pose(o, Object.assign({}, d.params, n.params), vals, tg => !!tags[tg], P);
-        if (RUN.works[n.id]) { placeObj(o, [RUN.works[n.id].p[0], RUN.works[n.id].p[1], RUN.works[n.id].z], n.transform.rotation[2]); stageFx(o, RUN.works[n.id].stage ?? 6, n); } }
+        if (RUN.works[n.id]) { placeObj(o, [RUN.works[n.id].p[0], RUN.works[n.id].p[1], RUN.works[n.id].z], RUN.works[n.id].yaw ?? n.transform.rotation[2]); stageFx(o, RUN.works[n.id].stage ?? 6, n); } }
     }
 
     /** one step of the whole machine, as 동작 시험 runs it each frame */
