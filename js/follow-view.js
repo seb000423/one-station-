@@ -54,7 +54,8 @@
     return c ? c.yaw : head == null ? (t.ct.yaw || 0) + 90 : null; } // a standing cart: the view keeps its last heading
 
   /* ---------------------------------------------------------------- camera */
-  const ray = new T.Raycaster(), eye = new T.Vector3(), aim = new T.Vector3(), v = new T.Vector3(), bx = new T.Box3(), hitP = new T.Vector3();
+  const ray = new T.Raycaster(); ray.camera = cam; // a name sprite on a machine asks for it
+  const eye = new T.Vector3(), aim = new T.Vector3(), v = new T.Vector3(), bx = new T.Box3(), hitP = new T.Vector3();
   let solids = [], solidRoot = null, solidT = 0;
   // what may stand between the object and the camera (walls, machines), with their boxes; measured again while models arrive
   function measure() { const S = cur(); solidRoot = S.root; solidT = performance.now(); solids = [];
