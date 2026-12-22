@@ -7,7 +7,7 @@
 // the raw-material pallet to the finished-goods pallet. A browser demo run, not the server DES (R1 §2 principle 7).
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id), T = window.THREE, L = window.OneLibrary;
+  const $ = id => document.getElementById(id), T = window.THREE, L = window.OneLibrary, HUD = window.OneHud;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   /* 시뮬레이션을 고른 것만 돌립니다 (ONE BUILDER 「▶ 시뮬레이션 저장」, js/sim-saves.js): ?sim=<id>.
@@ -16,7 +16,8 @@
   const simId = qs.get('sim') || (vrFollow ? SV.current : null), chosen = simId ? SV.get(simId) : null;
   if (!chosen) { pickList(simId ? '고른 시뮬레이션을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
   const mirror = !!qs.get('mirror'); // mirror = ONE MONITOR runs this page in a hidden frame and draws it itself (js/monitor-sim.js): no picture, no clock of its own
-  if (!qs.get('measure') && !mirror) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
+  const showroom = !mirror && !qs.get('measure');
+  if (showroom) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
   // (plain copies: the example factory / machines come frozen, and the products are filtered out of them below)
   const copy = o => o && JSON.parse(JSON.stringify(o));
   const P = window.OnePlant, fdoc = copy(chosen.factory), lib = copy(P ? P.withPlant(chosen.machines || {}) : chosen.machines || {});
@@ -25,17 +26,14 @@
     for (const [id, m] of Object.entries(lib)) if (id.startsWith('plant-')) for (const d of Object.values(m.versions || {})) d.nodes = d.nodes.filter(x => !isProd(x)); }
 
   // header: this page now shows the builder's factory
-  const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
-  document.querySelector('.crumb').textContent = `시뮬레이션 · ${chosen.name}`;
-  listBtn();
-  $('modes').hidden = true; const legend = document.querySelector('.legend'), footer = document.querySelector('footer');
-  legend.hidden = true; footer.style.display = 'none';
+  $('crumb').textContent = chosen.name; monBtn();
+  $('modes').hidden = true; $('player').hidden = $('rail').hidden = $('kpi').hidden = true;
 
   // one stage for the page: a run started again (the time bar going back, ONE_SIMB.reset) keeps the renderer, the camera
   // and a VR session; the previous run takes its objects, chips, labels and loop away first
   const again = !!window.ONE_SIMB_STAGE, NEXT = window.ONE_SIMB_NEXT || {}; window.ONE_SIMB_NEXT = null;
   if (window.ONE_SIMB && window.ONE_SIMB.dispose) window.ONE_SIMB.dispose();
-  const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'))), { camera } = stage;
+  const stage = window.ONE_SIMB_STAGE || (window.ONE_SIMB_STAGE = window.OneStage.create($('c'), showroom ? { fov: 26, look: 'showroom' } : undefined)), { camera } = stage;
   let disposed = false; const mine = [];   // DOM nodes this run added (chips, labels)
   if (!fdoc || (!fdoc.machines?.length && !fdoc.blocks?.length && !fdoc.nav?.paths?.length)) { $('loading').innerHTML = `ONE BUILDER의 공장이 비어 있습니다.<br>Factory Builder에서 설비를 놓거나 ‘예시 공정 불러오기’를 누르면 여기서 돌아갑니다.<br><br><a class="btn pri" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a>`; return; }
 
@@ -50,13 +48,49 @@
   const noPeople = o => o.traverse(x => { if (x.name === 'operator' || x.name === 'person') x.visible = false; });
   const progDoc = it => { if (it.path !== 'machines' || !it.local) return null; const d = SC.localDoc(it.local); return d && d.programs?.length && d.sequence?.steps?.length ? d : null; };
   const progIds = new Set(items.filter(progDoc).map(it => it.id));
+  const linear = hex => new T.Color(hex).convertSRGBToLinear();
+  const wall = showroom && new T.MeshStandardMaterial({ color: linear(0xd3d7dc), roughness: 0.8, envMapIntensity: 0.65 });
+  const heights = [], xr = stage.renderer.xr;
+  const setHeights = vr => {
+    for (const { o, full, low } of heights) {
+      o.scale.y = vr ? full : low;
+      o.updateMatrixWorld(true);
+    }
+  };
+  const enterVR = () => setHeights(true), exitVR = () => setHeights(false);
+  if (showroom) {
+    wall.userData.noStudio = true;
+    L.mat('walkg').color.copy(linear(0xb3bfbc));
+    for (const role of ['mark', 'markw']) L.mat(role).color.copy(linear(0xdfe2e6));
+    xr.addEventListener('sessionstart', enterVR);
+    xr.addEventListener('sessionend', exitVR);
+  }
+  const styleObject = (o, path) => {
+    if (path === 'building.walls' || path === 'building.openings') {
+      const bounds = new T.Box3().setFromObject(o), height = bounds.max.y - bounds.min.y;
+      if (height > 0.35) heights.push({ o, full: o.scale.y, low: o.scale.y * 0.35 / height });
+      if (path === 'building.walls') o.traverse(x => { if (x.isMesh) x.material = wall; });
+    } else if (path === 'nav.paths') {
+      const color = linear(0x7f9fc6);
+      o.traverse(x => {
+        if (!x.isMesh && !x.isLine) return;
+        if (x.geometry.type === 'CircleGeometry') { x.visible = false; return; }
+        x.material.color.copy(color);
+        Object.assign(x.material, { transparent: true, opacity: 0.35, depthWrite: false });
+      });
+    }
+  };
   for (const it of items) { if (it.path === 'blocks' && progIds.has(it.item.parent ?? it.item.params?.cell)) continue;
-    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o); root.add(o); objs.set(it.id, { o, it }); }
+    let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o);
+    if (showroom) styleObject(o, it.path);
+    root.add(o); objs.set(it.id, { o, it }); }
+  if (showroom) setHeights(xr.isPresenting);
 
   // floor: the plant area edged by a painted yellow safety line (100 mm) on the concrete, the stage grid underneath
   const r = SC.slabRect(fdoc), w = (r.x1 - r.x0) / 1000, d = (r.y1 - r.y0) / 1000, c = SC.toS([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0]);
   const slab = new T.Group(), lw = 0.1, paint = new T.MeshStandardMaterial({ color: 0x7a3a00, metalness: 0, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
   paint.userData.noStudio = true;
+  if (showroom) { paint.color.copy(linear(0xa9b0b9)); paint.transparent = true; paint.opacity = 0.5; }
   for (const [sx, sz, px, pz] of [[w + lw, lw, 0, -d / 2], [w + lw, lw, 0, d / 2], [lw, d - lw, -w / 2, 0], [lw, d - lw, w / 2, 0]]) {
     const s = new T.Mesh(new T.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), paint); s.position.set(px, 0, pz); s.receiveShadow = true; slab.add(s); }
   slab.position.set(c.x, 0.003, c.z); stage.overlay.add(slab); stage.real();
@@ -75,7 +109,8 @@
     const ct = ctRaw && cond.mode !== 'batch' ? ctRaw / cond.parallel : ctRaw;
     return { it, code: x.tagPrefix.split('.').pop(), name: name || '설비', ct, ctRaw, ok, cond, uph: cond.perDay ? cond.perDay / 24 * ok : ct ? 3600 / ct * ok : null };
   });
-  const rated = machines.filter(x => x.uph), bn = rated.length ? rated.reduce((a, b) => (b.uph < a.uph ? b : a)) : null;
+  const flowIds = new Set((fdoc.flows || []).flatMap(f => [f.from.split('.')[0], f.to.split('.')[0]])), rated = machines.filter(x => x.uph && (!flowIds.size || flowIds.has(x.it.id))), // a machine on no flow does not hold the line up
+    bn = rated.length ? rated.reduce((a, b) => (b.uph < a.uph ? b : a)) : null;
   // the bottleneck: its cell outline on the floor in glowing amber (a thick frame just outside the cell's footprint)
   const ringAt = o => { const b = new T.Box3().setFromObject(o), s = b.getSize(new T.Vector3()), ctr = b.getCenter(new T.Vector3()), w = s.x + 0.6, d = s.z + 0.6, t = 0.12;
     const mat = new T.MeshStandardMaterial({ color: 0, emissive: new T.Color(stage.PAL.amber), emissiveIntensity: 3, roughness: 1, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false }), g = new T.Group();
@@ -101,7 +136,7 @@
       for (const pr of doc.programs || []) for (const pt of pr.points || []) if (Array.isArray(pt.tcp)) pt.tcp[1] = -pt.tcp[1]; }
     for (const n of doc.nodes) { let ob; try { ob = L.buildBlock(n.blockType, n.params); } catch (e) { continue; } if (mir && n.params?.kind !== 'robot') ob.scale.z *= -1; SC.placeObj(ob, n.transform.position, n.transform.rotation[2]); ob.userData.node = n; noPeople(ob); g.add(ob); map.set(n.id, { obj: ob }); }
     const c = { id, it, g, doc, map, name: it.item.name || doc.meta.name, rounds: 0, wait: 0 };
-    c.eng = window.OneRun.create({ doc: () => doc, objs: () => map, nodeDef, nodeCode: n => n.params.tag || '', placeObj: SC.placeObj, ov: g, rng, hits: false,
+    c.eng = window.OneRun.create({ doc: () => doc, objs: () => map, nodeDef, nodeCode: n => n.params.tag || '', placeObj: SC.placeObj, ov: g, rng, hits: false, fixed: true,
       log: txt => { if (/제품 단계: 레이저 각인/.test(txt)) c.made = (c.made || 0) + 1; } });
     return c; });
   // ready = every model of the cells has arrived (a robot still loading has no arm yet): the clock starts then, on every screen alike
@@ -114,7 +149,7 @@
   function cellStep(c, dt) { const g = c.g; keepP.copy(g.position); keepQ.copy(g.quaternion); g.position.set(0, 0, 0); g.quaternion.identity(); g.updateMatrixWorld(true);
     // params.playRate: the recorded program played faster (예시 공정 B: 1.6), in more half-steps of the same length
     c.acc = (c.acc || 0) + 2 * Math.max(1, +c.it.item.params?.playRate || 1); for (; c.acc >= 1; c.acc--) c.eng.step(dt / 2);
-    g.position.copy(keepP); g.quaternion.copy(keepQ); g.updateMatrixWorld(true);
+    g.position.copy(keepP); g.quaternion.copy(keepQ); // its objects' world matrices follow when the frame is drawn
     // the round is over when the sequence waits on its last step with every program at rest: the next round starts with the works back on the trays
     const E = c.eng, steps = c.doc.sequence.steps, idle = !Object.values(E.ROB.run).some(r => r.on) && !Object.values(E.WK.run).some(w => w.on);
     if (E.AUTO.i === steps.length - 1 && E.AUTO.phase === 'wait' && idle) { if ((c.wait += dt) > 4) { c.rounds++; cellStart(c); } } else c.wait = 0; }
@@ -125,6 +160,7 @@
     return pts[pts.length - 1].slice(); }
   const PART = [240, 180, 120]; // mm, a generic work piece
   const okMat = L.mat('work'), ngMat = new T.MeshStandardMaterial({ color: 0xd2453c, roughness: 0.6 });
+  if (showroom) ngMat.userData.noStudio = true;
   const parts = [];
   function newPart(p) { const g = L.workShape('box', PART[0] / 1000, PART[1] / 1000, PART[2] / 1000); g.traverse(o => { if (o.isMesh) o.material = okMat; }); root.add(g); const pt = { o: g, p: p.slice(), ng: false, anim: null }; setPos(pt, p); parts.push(pt); return pt; }
   function setPos(pt, p) { pt.p = p; SC.placeObj(pt.o, p, pt.yaw || 0); }
@@ -513,7 +549,7 @@
   /* ------------------------------------------------------------------ one step (dt s of factory time) */
   let simT = 0;
   function step(dt) {
-    simT += dt; for (const c of cells) cellStep(c, dt);
+    simT += dt; if (phaseAt < phases.length) phaseStep(); for (const c of cells) cellStep(c, dt);
     // a cell's finished round: one part out at its outlet, along the conveyor to the next machine (queued at its inlet)
     for (const k of cellLinks) { const c = k.cell; while (c.sent < (c.made || c.rounds) && (k.q.length + 1) * k.pitch < k.len) { c.sent++; const pt = newPart(k.pts[0]), n = k.q.length, u = Math.max(0, 1 - n * k.pitch / k.len); k.q.push(pt);
         animate(pt, [k.pts[0], ...k.pts.slice(1, -1), along(k.pts, u)], Math.max(1, k.len * u / k.v), () => { pt.ready = true; }); }
@@ -568,65 +604,97 @@
     for (const s of st.values()) if (s.fork) forkStep(s, dt);
   }
 
+  /* ------------------------------------------------------------------ 한 사이클: the way of the first part, start → first finished
+     part, as the phases of the time bar: one a machine on the longest way through the line, the furnace as 적층 · 진공로 · 냉각.
+     A phase starts when its machine first works. Until then its start is worked out from the cards (cycle, transport, how long a
+     cart and a charge take to fill), and moves to the real time once the run gets there. The run is the same every time, so the
+     real times are kept with the save (js/sim-saves.js) and the bar is exact from the next opening on. */
+  const phases = (() => { const ins = new Map(); for (const k of [...cellLinks, ...links]) { if (!ins.has(k.to)) ins.set(k.to, []); ins.get(k.to).push(k); }
+    const ctOf = id => machines.find(x => x.it.id === id)?.ct || DEF_CT, short = n => String(n || '').replace(/^[\w-]+ (?=\S)/, '').replace(/^\d+(-\d+)?\.\s*/, '');
+    // the longest way to a station, back from the end: [{ s | cell, k = the flow into it }]
+    const walk = (x, seen) => { let best = []; for (const k of ins.get(x) || []) { if (seen.has(k)) continue; const up = k.cell ? [{ id: k.cell.id, name: k.cell.name, cell: k.cell }] : walk(k.from, new Set([...seen, k])); if (up.length >= best.length) best = [...up, { k }]; }
+      const me = { id: x.id, name: x.name, s: x }; if (best.length) me.k = best.pop().k; return [...best, me]; };
+    let way = []; for (const s of st.values()) if (s.sink) { const w_ = walk(s, new Set()); if (w_.length > way.length) way = w_; }
+    if (!way.length || (way.length === 1 && !way[0].s?.ins.length && !way[0].s?.src)) return [];
+    // gap = s a part, the slowest so far (feeders side by side share); a cell with its own program: what it has really kept up so far
+    const out = []; let gap = () => 0; const add = (p, f) => { const d = p.d; p.d = () => d() + f(); };
+    for (const x of way) { const k = x.k, feeders = k ? Math.max(1, (ins.get(x.s) || []).length) : 1, g = gap, came = () => g() / feeders; gap = came;
+      const carry = !k ? 0 : k.len ? k.len / (k.v || 300) : k.kind === 'car' ? dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0]) / (k.car?.speed || 1200) + (k.carts ? 60 : 10) : 1, cart = k?.carts ? k.cap : 1;
+      const q = out[out.length - 1]; if (q) add(q, () => carry + (q.jig ? cart * (k.from.fur?.unloadT || 0) / q.jig : (cart - 1) * came()));
+      const s = x.s; if (s?.fur) { const cap = s.fur.F[0].jigIn.cap, F = s.fur.F;
+        out.push({ name: '적층', d: () => Math.max(s.fur.stackT, cap * came() * Math.min(F.length, k?.stackers || 1)), on: () => F.some(f => f.jigIn?.parts.length), k: () => Math.max(0, ...F.map(f => f.jigIn ? f.jigIn.parts.length / cap : 0)) },
+          { name: '진공로', d: () => s.fur.batchT + 150, on: () => F.some(f => f.state === 'bake') }, { name: '냉각', d: () => s.fur.coolT, jig: cap, on: () => F.some(f => f.out === 'cool') }); }
+      else if (s?.kind === 'store') continue;
+      else { const ct = ctOf(x.id), own = () => x.cell && x.cell.made >= 3 ? simT / x.cell.made : ct; gap = () => Math.max(came(), own()); out.push({ name: short(x.name), d: own, on: s ? () => s.busy > 0 : () => true }); } }
+    if (out.length) out.push({ name: '완성', d: () => 0, end: true, on: () => { for (const s of st.values()) if (s.sink && s.made) return true; return false; } });
+    const was = SV.marks(chosen.id); if (was && was.length === out.length) out.forEach((p, i) => { p.known = was[i]; });
+    return out; })();
+  let phaseAt = 0; // how many phases have started
+  function phaseStep() { while (phaseAt < phases.length && phases[phaseAt].on()) phases[phaseAt++].at = simT;
+    if (phaseAt === phases.length && phases[0].known == null) SV.setMarks(chosen.id, phases.map(p => Math.round(p.at * 10) / 10)); }
+  // the phases' starts: real, known from an earlier run, or expected (a phase under way never ends before now; 적층 by how full the jig is)
+  function phaseTimes() { let t = 0; return phases.map((p, i) => { const q = phases[i - 1];
+      t = p.at ?? p.known ?? (q ? t + (q.k && i === phaseAt && q.k() > 0.1 ? Math.max(q.d(), (simT - q.at) / q.k()) : q.d()) : 0); if (p.at == null) t = Math.max(t, simT); return t; }); }
+  const cycleT = () => { const t = phaseTimes(); return t[t.length - 1] || 0; };
+
   /* ------------------------------------------------------------------ panel */
   const stations = [...st.values()], mstations = stations.filter(s => s.kind === 'mach');
   const fmt = t => [t / 3600, t / 60 % 60, t % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
-  document.querySelector('aside').innerHTML = `
-    <section><h2>결과 <span id="kNote">${esc(fdoc.meta.name || '공장')}</span></h2>
-      <div class="kpis"><div class="kpi"><b id="kOk">0</b><span>완성</span><small id="kEta" style="display:block;color:var(--mute);font-size:11px;margin-top:2px"></small></div><div class="kpi"><b id="kUph">–</b><span>시간당 생산</span></div>
-      <div class="kpi"><b id="kWip">0</b><span>재공</span></div><div class="kpi"><b id="kNg">0</b><span>불량</span></div></div></section>
-    <section><h2>병목</h2><div class="bn-box"><b id="bnNow">–</b><span id="bnWhy">${bn ? esc(`계산상 병목 ${bn.code} (${bn.uph.toFixed(1)}개/시간)`) : ''}</span></div></section>
-    <section><h2>설비</h2>${cells.length ? '<div id="cells" style="display:grid;gap:4px;font-size:12px;margin-bottom:8px"></div>' : ''}<div id="rows"></div></section>
-    <section><h2>흐름</h2><div id="links" style="display:grid;gap:4px;font-size:12px"></div>
-      ${flows.length ? '' : '<p class="note">이어진 흐름이 없습니다</p>'}
-      <div style="display:flex;gap:8px;margin-top:10px"><a class="btn" href="/build" style="text-decoration:none">ONE BUILDER에서 고치기</a></div></section>`;
-  $('rows').innerHTML = mstations.map(s => `<div class="row" data-id="${s.id}"><span class="id"><i></i>${esc(s.code)}</span><span><span class="nm">${esc(s.name)}${s.assumed ? ' (가정)' : ''}</span><span class="util"><u style="background:var(--busy)"></u><u style="background:var(--blocked)"></u></span></span><span class="pc"></span></div>`).join('') || '<p class="note">흐름에 연결된 설비가 없습니다</p>';
-  $('links').innerHTML = [...cellLinks, ...links].map(k => `<div><b style="font-family:var(--mono)">${esc(k.from.code)} → ${esc(k.to.code)}</b> <span style="color:var(--mute)">${k.kind === 'direct' ? '바로 넘김' : VIA[k.via]}${k.ratio < 1 ? ` · ${Math.round(k.ratio * 100)}%` : ''}</span></div>`).join('') || '';
-  const rowEls = mstations.map(s => ({ s, el: $('rows').querySelector(`[data-id="${s.id}"]`) }));
-  $('rows').addEventListener('click', e => { const r_ = e.target.closest('[data-id]'); if (!r_) return; const s = st.get(r_.dataset.id); stage.fit(new T.Box3().setFromObject(s.o).expandByScalar(1.5), 1.2); });
+  $('rail').hidden = $('kpi').hidden = false;
+  $('pRes').innerHTML = `<div class="hud-big"><div><b data-k="ok">0</b><span>완성 (개)</span></div><div><b data-k="uph">–</b><span>시간당 생산 (개)</span></div><div><b data-k="wip">0</b><span>재공 (개)</span></div><div><b data-k="ng">0</b><span>불량 (개)</span></div></div>
+    <div class="hud-kv"><div id="etaRow"><span>첫 완성 예상</span><b data-k="eta"></b></div><div><span>병목</span><b data-k="bnFull">–</b></div>${bn ? `<div><span>계산상 병목</span><b>${esc(`${bn.code} · ${bn.uph.toFixed(1)}개/시간`)}</b></div>` : ''}</div>`;
+  // one row a machine: state, figures, how busy; the furnaces of a station under it. A click brings the machine into view
+  const KO = { busy: '가동', idle: '대기', blocked: '막힘' }, stOf = s => s.state === 'busy' || s.state === 'blocked' ? s.state : 'idle';
+  const cellOn = c => [...Object.values(c.eng.ROB.run), ...Object.values(c.eng.WK.run)].some(r => r.on);
+  const plain = n => String(n).replace(/^M\d+\s+/, '').replace(/^\d[\d-]*\.\s*/, '');   // 'M02 2. 도포' → '도포': the code stands before it
+  const codeOf = id => machines.find(x => x.it.id === id)?.code || '';
+  const rowHtml = (id, name, meter) => `<button type="button" class="hud-row" data-id="${esc(id)}"><span class="h"><i class="hud-dot"></i><span class="n">${esc(name)}</span><span class="s"></span></span><span class="d"></span>${meter ? '<span class="hud-meter"><i></i><i></i></span>' : ''}<span class="sub" hidden></span></button>`;
+  $('rows').innerHTML = [...cells.map(c => rowHtml(c.id, `${codeOf(c.id)} ${plain(c.name)}`.trim(), false)), ...mstations.map(s => rowHtml(s.id, `${s.code} ${plain(s.name)}${s.assumed ? ' (가정)' : ''}`, true))].join('') || '<p class="note">흐름에 연결된 설비가 없습니다</p>';
+  $('links').innerHTML = [...cellLinks, ...links].map(k => `<div style="display:flex;justify-content:space-between;gap:12px"><span style="font-weight:600">${esc(k.from.code)} → ${esc(k.to.code)}</span><span style="color:var(--mute)">${k.kind === 'direct' ? '바로 넘김' : VIA[k.via]}${k.ratio < 1 ? ` · ${Math.round(k.ratio * 100)}%` : ''}</span></div>`).join('') || '<p class="note">이어진 흐름이 없습니다</p>';
+  const rowEl = id => { const el = $('rows').querySelector(`[data-id="${id}"]`), q = c => el.querySelector(c); return { dot: q('.hud-dot'), s: q('.s'), d: q('.d'), bars: el.querySelectorAll('.hud-meter i'), sub: q('.sub') }; };
+  const cellRows = cells.map(c => ({ c, r: rowEl(c.id) })), rowEls = mstations.map(s => ({ s, r: rowEl(s.id) })), put = (el, t) => { if (el.textContent !== t) el.textContent = t; }, dot = (el, c) => { const n = 'hud-dot ' + c; if (el.className !== n) el.className = n; };
+  $('rows').onclick = e => { const r_ = e.target.closest('[data-id]'), o = r_ && (st.get(r_.dataset.id)?.o || objs.get(r_.dataset.id)?.o); if (o) stage.fit(new T.Box3().setFromObject(o).expandByScalar(1.5), 1.2); };
   let bnRing = bn0, bnId = bn ? bn.it.id : null;
-  // when the first finished part can be expected: the longest route from a source to a sink, machine cycles + conveyor time
-  // (+ one round of a feeding cell); shown under 완성 until the first part is in, so a slow line does not look stuck
-  const eta = (() => { const memo = new Map(); const walk = (s, seen) => { if (memo.has(s)) return memo.get(s); if (seen.has(s)) return 0; seen.add(s);
-      let best = 0; for (const k of s.outs) best = Math.max(best, (k.len ? k.len / (k.v || 300) : 30) + walk(k.to, seen)); const v = (s.kind === 'mach' ? s.ct : 0) + best; memo.set(s, v); return v; };
-    let e = 0; for (const s of st.values()) if (s.src || s.cellIn) e = Math.max(e, walk(s, new Set()) + (s.cellIn ? (s.cellIn.len / s.cellIn.v + 240) : 10)); return e ? Math.round(e) : 0; })();
   function drawPanel() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0), ng = mstations.reduce((a, s) => a + s.ng, 0), wip = parts.filter(p => !p.ng && !stations.some(s => (s.fin && s.fin.parts.includes(p)) || (s.raw && s.raw.parts.includes(p)))).length;
-    if (cells.length) $('cells').innerHTML = cells.map(c => { const on = [...Object.entries(c.eng.ROB.run).filter(([, r]) => r.on), ...Object.entries(c.eng.WK.run).filter(([, w]) => w.on)].length;
-      return `<div><b>${esc(c.name)}</b> <span style="color:var(--mute)">${c.rounds + 1}바퀴째 · 완성 ${c.made || 0}개 · ${on ? '가동' : '대기'}</span></div>`; }).join('');
-    $('kOk').textContent = made; $('kEta').textContent = made ? '' : eta ? `첫 완성 예상 ${fmt(eta)} 무렵${speed < 30 && eta > 1200 ? ' · ×60으로 빨리 보기' : ''}` : ''; $('kNg').textContent = ng; $('kWip').textContent = wip; $('kUph').textContent = simT > 600 ? (made / simT * 3600).toFixed(1) : '–'; $('clock').textContent = fmt(simT);
-    let top = null; for (const { s, el } of rowEls) { const T_ = s.busy + s.blocked + s.idle || 1, b = s.busy / T_, k = s.blocked / T_; const u = el.querySelectorAll('u'); u[0].style.width = b * 100 + '%'; u[1].style.width = k * 100 + '%';
-      el.querySelector('.pc').textContent = Math.round(b * 100) + '%'; el.querySelector('i').style.background = `var(--${s.state === 'busy' ? 'busy' : s.state === 'blocked' ? 'blocked' : 'idle'})`; if (!top || b > top.b) top = { s, b }; }
-    if (top && simT > 120) { $('bnNow').textContent = `${top.s.name} · 가동 ${Math.round(top.b * 100)}%`; $('bnWhy').textContent = bn ? `계산상 병목 ${bn.code}` : '';
+    for (const { c, r } of cellRows) { const on = cellOn(c); dot(r.dot, on ? 'busy' : 'idle'); put(r.s, on ? '가동' : '대기'); put(r.d, `완성 ${c.made || 0} · ${c.rounds + 1}바퀴째`); }
+    HUD.set('ok', made); HUD.set('ng', ng); HUD.set('wip', wip); HUD.set('uph', simT > 600 ? (made / simT * 3600).toFixed(1) : '–'); $('etaRow').hidden = !!made || !phases.length; if (phases.length && !made) HUD.set('eta', fmt(cycleT())); if (!dragging) $('clock').textContent = fmt(simT);
+    let top = null; for (const { s, r } of rowEls) { const T_ = s.busy + s.blocked + s.idle || 1, b = s.busy / T_, k = s.blocked / T_; r.bars[0].style.width = b * 100 + '%'; r.bars[1].style.width = k * 100 + '%';
+      dot(r.dot, stOf(s)); put(r.s, KO[stOf(s)]); put(r.d, `${s.id === bnId ? '병목 · ' : ''}가동률 ${Math.round(b * 100)}%`); if (!top || b > top.b) top = { s, b }; }
+    const nowBn = top && simT > 120 ? top : null, bs = nowBn ? nowBn.s : bn; HUD.set('bn', bs ? `${bs.code} ${plain(bs.name)}` : '–', !!bs); HUD.set('bnFull', nowBn ? `${top.s.code} · 가동률 ${Math.round(top.b * 100)}%` : bs ? bs.code : '–', !!bs);
+    if (nowBn) {
       if (bnId !== top.s.id) { if (bnRing) bnRing.parent.remove(bnRing); bnRing = ringAt(top.s.o); bnId = top.s.id; } } }
 
   // view chips: 전체 · X-RAY (see parts inside closed machines)
-  let xray = false;
-  const chip = (txt, fn) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = txt; b.onclick = () => fn(b); $('views').insertBefore(b, mine.length ? mine[mine.length - 1].nextSibling : $('views').firstChild); mine.push(b); return b; };
-  chip('전체', fitAll);
+  let xray = showroom && !!NEXT.xray;
+  const chip = (txt, fn, cls = 'hud-sw') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = () => fn(b); $('views').insertBefore(b, mine.length ? mine[mine.length - 1].nextSibling : $('views').firstChild); mine.push(b); return b; };
+  chip('전체 보기', fitAll, 'hud-act');
   // 단색: charcoal · grey · ivory with one amber accent (stage.studio), off by default (the realistic look is the default,
   // user 2026-11-05); status lamps and screens keep their colour
   let mono = !!NEXT.mono;
-  { const b = chip('단색', () => { mono = !mono; b.classList.toggle('on', mono); stage.studio(stage.world, mono); }); b.classList.toggle('on', mono); b.title = '단색 (차콜 · 회색 · 아이보리) / 원래 색'; }
+  const monoChip = () => { const b = chip('단색', () => { mono = !mono; b.classList.toggle('on', mono); stage.studio(stage.world, mono); }); b.classList.toggle('on', mono); b.title = '단색 (차콜 · 회색 · 아이보리) / 원래 색'; };
   stage.tune(stage.world); if (mono) stage.studio(stage.world, true);
   const xrayHot = o => machines.some(x => objs.get(x.it.id)?.o === o);
-  chip('X-RAY', b => { xray = !xray; if (xray) stage.addTwin(root, xrayHot); stage.ghost(xray); b.classList.toggle('on', xray); });
+  const applyXray = b => { if (xray) stage.addTwin(root, xrayHot); stage.ghost(xray); b.classList.toggle('on', xray); };
+  const xrayChip = () => { const b = chip('X-RAY', () => { xray = !xray; applyXray(b); }); if (xray) applyXray(b); return b; };
   /* 보기 켜고 끄기 (user 2026-12-20, like the builder's): floor lines, routes, cell areas and the name tags, each on its own chip.
      Remembered in this browser; nothing in the saved simulation changes. */
-  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, mtags: true, otags: true, carts: true }, read('one.sim.show') || {}, { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js)
+  const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, carts: false }, read('one.sim.view') || {}, { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js); the name tags too (OneHud.mode)
   const applyShow = () => { for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
     if (k) o.visible = SHOW[k]; o.traverse(x => { if (x.userData.cell) x.visible = SHOW.cells; }); } };
   let routeChip = null;
-  for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 경로', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'],
-    ['mtags', '설비 이름표', '설비 이름과 상태 점'], ['otags', '객체 이름표', '이름표를 단 객체 (진공로 등)'], ['carts', '대차 수량', '대차에 실린 개수 표시']]) {
-    const b = chip(txt, () => { if (k === 'routes') return OneShow.setRoutes(!SHOW.routes); SHOW[k] = !SHOW[k]; try { localStorage.setItem('one.sim.show', JSON.stringify(SHOW)); } catch (e) { /* not remembered */ } b.classList.toggle('on', SHOW[k]); applyShow(); }); b.classList.toggle('on', SHOW[k]); b.title = `${tip} 보이기 · 숨기기`; if (k === 'routes') routeChip = b; }
+  for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 경로', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'], ['carts', '대차 수량', '대차에 실린 개수 표시']]) {
+    const b = chip(txt, () => { if (k === 'routes') return OneShow.setRoutes(!SHOW.routes); SHOW[k] = !SHOW[k]; try { localStorage.setItem('one.sim.view', JSON.stringify(SHOW)); } catch (e) { /* not remembered */ } b.classList.toggle('on', SHOW[k]); applyShow(); }); b.classList.toggle('on', SHOW[k]); b.title = `${tip} 보이기 · 숨기기`; if (k === 'routes') routeChip = b; }
   const routesOff = OneShow.onRoutes(on => { SHOW.routes = on; routeChip.classList.toggle('on', on); applyShow(); });
+  monoChip(); xrayChip();
   applyShow();
   // a model that arrives while X-RAY is on gets its outline too (otherwise it would vanish in the ghost view)
   L.onModel(g => { if (disposed) return; stage.tune(g); if (xray) stage.addTwin(g, xrayHot); if (mono) stage.studio(g, true); });
 
-  // machine labels (projected HTML) with a state dot
-  const tags = $('tags'), v3 = new T.Vector3(), box = new T.Box3();
-  const els = machines.map(x => { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--idle)"></i><b>${esc(x.code)}</b>${esc(x.name)}`; mine.push(el); tags.appendChild(el); return { x, el, s: st.get(x.it.id), k: 'mtags' }; });
+  // name tags over the machines and the objects that wear one (진공로 …): a dot each, the name for those with a problem, a card
+  // on a click (js/one-hud.js). Where a tag stands is measured once a second: models load late, machines do not move
+  const tags = $('tags'), v3 = new T.Vector3(), box = new T.Box3(), pins = HUD.pins(tags);
+  const note = cls => { const el = document.createElement('div'); el.className = 'hud-note ' + cls; mine.push(el); tags.appendChild(el); return el; };
+  const spots = [];
   // area names (params.label of a 구역 marking, 구역 표기 규칙): a tag the same size as the machines', at the area's left end just
   // inside its line on the aisle side; no dot (an area is not run)
   const zoneTags = [];
@@ -635,47 +703,56 @@
   const zoneLabelAt = m => { const p = m.transform.position, a = (m.transform.rotation?.[2] || 0) * Math.PI / 180, L = +m.params.length || 0, W = +m.params.width || 0;
     const lx = -L / 2 + 300, ly = m.params.labelSide === 'back' ? W / 2 - 700 : -W / 2 + 700; return [p[0] + lx * Math.cos(a) - ly * Math.sin(a), p[1] + lx * Math.sin(a) + ly * Math.cos(a), 0]; };
   for (const m of fdoc.markings || []) if (m.params?.label && m.params.labelStyle !== 'floor') { // 바닥 글씨 is painted on the floor, not a tag
-    const el = document.createElement('div'); el.className = 'tag zone'; el.textContent = m.params.label; mine.push(el); tags.appendChild(el);
+    const el = note('zone'); el.textContent = m.params.label;
     zoneTags.push({ el, p: SC.toS(zoneLabelAt(m)), k: m.kind === 'aisle' ? 'walks' : 'zones' }); }
   // 대차 적재 수량 (user 2026-12-19): each cart in a cart flow wears a tag counting what is on it, 1/32 … 32/32
   // 적층 지그 (user 2026-12-21): each jig on its stand wears a tag too: 적층 n/320 on the 적층대, 냉각 with the time left, 냉각품 n while it is emptied
-  const jigTags = allJigs.map(j => { const el = document.createElement('div'); el.className = 'tag'; mine.push(el); tags.appendChild(el); return { j, el }; });
+  const jigTags = allJigs.map(j => ({ j, el: note('') }));
   const jigTxt = j => { for (const s of st.values()) for (const F of s.fur?.F || []) { if (j.lock) return null;
       if (F.jigIn === j) return `적층 ${j.parts.length}/${j.cap}`;
       if (F.jigOut === j) return F.out === 'cool' ? `냉각 ${fmt(Math.max(0, s.fur.coolT - F.ct))}` : F.out === 'unload' ? `냉각품 ${j.parts.length}` : '빈 지그'; } return null; };
-  const cartTags = allCarts.map(ct => { const el = document.createElement('div'); el.className = 'tag'; mine.push(el); tags.appendChild(el); return { ct, el }; });
+  const cartTags = allCarts.map(ct => ({ ct, el: note('') }));
   // blocks that wear a name tag like a machine (params.ticket), with a grey dot: they are not run as machines
   // a furnace in use also says what it is doing (user 2026-12-21): 적층 n/320, 투입, 가동 with the time left, 꺼냄 대기, 출하 n
   const furOf = new Map(); for (const s of st.values()) for (const F of s.fur?.F || []) furOf.set(F.id, { F, R: s.fur });
-  for (const b of fdoc.blocks || []) if (b.params?.ticket) { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<i style="width:7px;height:7px;border-radius:50%;display:block;background:var(--dim)"></i>${esc(b.name)}${furOf.has(b.id) ? '<span style="color:var(--mute);margin-left:6px"></span>' : ''}`; mine.push(el); tags.appendChild(el); els.push({ x: { it: { id: b.id } }, el, s: null, k: 'otags', fur: furOf.get(b.id) }); }
   const furTxt = ({ F, R }) => F.state === 'bake' ? [`가동 ${fmt(Math.max(0, R.batchT - F.t))}`, 'busy'] : F.state === 'wait' ? ['꺼냄 대기', 'blocked'] : F.state === 'load' ? ['투입', 'idle']
     : F.jigIn ? [`적층 ${F.jigIn.parts.length}/${F.jigIn.cap}`, 'idle'] : ['지그 대기', 'idle'];
-  // the same per furnace under its station in the 설비 list
-  const furRows = []; for (const st_ of st.values()) if (st_.fur?.F?.length) { const row = $('rows').querySelector(`[data-id="${st_.id}"]`); if (!row) continue;
-    const box_ = document.createElement('div'); box_.style.cssText = 'margin:2px 0 6px 22px;font-size:11px;display:grid;gap:2px'; row.after(box_);
-    for (const F of st_.fur.F) { const el = document.createElement('div'); el.style.cssText = 'display:flex;align-items:center;gap:6px'; el.innerHTML = `<i style="width:6px;height:6px;border-radius:50%;display:block"></i><span>${esc((fdoc.blocks || []).find(b => b.id === F.id)?.name || '진공로')}</span><span style="color:var(--mute);margin-left:auto;font-family:var(--mono)"></span>`; box_.appendChild(el); furRows.push({ el, f: { F, R: st_.fur } }); } }
-  const updateTags = () => { const rc = $('c').getBoundingClientRect();
-    for (const { el, f } of furRows) { const [t, c] = furTxt(f); if (el.lastChild.textContent !== t) el.lastChild.textContent = t; el.firstChild.style.background = `var(--${c})`; }
-    for (const { ct, el } of cartTags) { v3.copy(SC.toS([ct.at[0], ct.at[1], ct.z + 1700])).project(camera); el.style.display = SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
-      el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; const t = `대차 ${ct.parts.length}/${ct.cap}`; if (el.textContent !== t) el.textContent = t; }
-    for (const { j, el } of jigTags) { const t = jigTxt(j); v3.copy(SC.toS([j.at[0], j.at[1], j.z + 1900])).project(camera); el.style.display = t && SHOW.carts && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none';
-      el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; if (t && el.textContent !== t) el.textContent = t; }
-    for (const z of zoneTags) { v3.copy(z.p).project(camera); z.el.style.display = SHOW[z.k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; z.el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px'; }
-    for (const { x, el, s, k, fur } of els) { const o = objs.get(x.it.id)?.o; if (!o) continue; box.setFromObject(o); box.getCenter(v3); v3.y = box.max.y + 0.1; v3.project(camera);
-    el.style.display = SHOW[k] && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? '' : 'none'; el.style.left = ((v3.x + 1) / 2 * rc.width) + 'px'; el.style.top = ((1 - v3.y) / 2 * rc.height) + 'px';
-    if (fur) { const [t, c] = furTxt(fur); if (el.lastChild.textContent !== t) el.lastChild.textContent = t; el.firstChild.style.background = `var(--${c})`; continue; }
-    el.firstChild.style.background = !s ? 'var(--dim)' : `var(--${s.state === 'busy' ? 'busy' : s.state === 'blocked' ? 'blocked' : 'idle'})`; } };
+  // the furnaces of a station, under its row in the 설비 panel
+  const blockName = id => (fdoc.blocks || []).find(b => b.id === id)?.name || '진공로';
+  const furRows = []; for (const { s, r } of rowEls) if (s.fur?.F?.length) { r.sub.hidden = false;
+    for (const F of s.fur.F) { const el = document.createElement('span'); el.innerHTML = `<i class="hud-dot"></i><span>${esc(blockName(F.id))}</span><em></em>`; r.sub.appendChild(el); furRows.push({ el, f: { F, R: s.fur } }); } }
+  const pct = v => `${Math.round(v * 100)}`, use = s => s.busy / (s.busy + s.blocked + s.idle || 1);
+  for (const x of machines) { const id = x.it.id, s = st.get(id), c = cells.find(q => q.id === id), name = `${x.code} ${plain(x.name)}`.trim();
+    spots.push({ id, o: objs.get(id)?.o, now: () => c ? { name, state: cellOn(c) ? 'busy' : 'idle' } : s ? { name, state: stOf(s), bad: s.id === bnId || s.state === 'blocked', note: s.state === 'blocked' ? '막힘' : s.id === bnId ? '병목' : '' } : { name, state: 'idle' },
+      card: () => c ? { rows: [['상태', cellOn(c) ? '가동' : '대기'], ['완성 (개)', c.made || 0], ['바퀴', c.rounds + 1]] } : s ? { rows: [['상태', KO[stOf(s)], s.state === 'blocked'], ['생산 (개)', s.made], ['불량 (개)', s.ng], ['가동률 (%)', pct(use(s))]], pct: use(s) } : { rows: [['상태', '흐름 없음']] } }); }
+  for (const b of fdoc.blocks || []) if (b.params?.ticket) { const fur = furOf.get(b.id);
+    spots.push({ id: b.id, o: objs.get(b.id)?.o, now: () => { if (!fur) return { name: b.name, state: 'idle' }; const [t, k] = furTxt(fur); return { name: b.name, state: k, bad: k === 'blocked', note: t }; },
+      card: () => { if (!fur) return { rows: [['상태', '사용 안 함']] }; const { F, R } = fur, [t, k] = furTxt(fur), j = F.state === 'bake' ? null : F.jigIn; return { rows: [['상태', F.state === 'bake' ? '가동' : j ? '적층' : t, k === 'blocked'], ...(F.state === 'bake' ? [['남은 시간', fmt(Math.max(0, R.batchT - F.t))]] : j ? [['적층 (개)', `${j.parts.length}/${j.cap}`]] : [])], pct: F.state === 'bake' ? F.t / R.batchT : j ? j.parts.length / j.cap : null }; } }); }
+  // where every tag stands, in the scene (ONE MONITOR draws them over its own picture)
+  let spotAt = 0; const spotsNow = () => { const t = performance.now(); if (!spotAt || t - spotAt > 1000) { spotAt = t; for (const p of spots) { if (!p.o) continue; box.setFromObject(p.o); if (box.isEmpty()) { p.at = null; continue; } p.at = box.getCenter(p.at || new T.Vector3()); p.at.y = box.max.y + 0.1; } }
+    return spots.filter(p => p.at).map(p => ({ id: p.id, at: p.at, card: p.card, ...p.now() })); };
+  const updateTags = () => { const W = tags.clientWidth, H = tags.clientHeight, see = p => { v3.copy(p).project(camera); return v3.z > -1 && v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05; };
+    const px = () => [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H], place = (el, on) => { let x, y; if (on) { [x, y] = px(); const z = el.classList.contains('zone'), w = el.textContent.length * 9 + 18; on = pins.claim(z ? x : x - w / 2, z ? y - 12 : y - 24, z ? x + w : x + w / 2, z ? y + 12 : y); }
+      const d = on ? '' : 'none'; if (el.style.display !== d) el.style.display = d; if (on) el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) ${el.classList.contains('zone') ? 'translate(0,-50%)' : 'translate(-50%,-100%)'}`; };
+    for (const { el, f } of furRows) { const [t, c] = furTxt(f); put(el.lastChild, t); dot(el.firstChild, c); }
+    pins.set(spotsNow().map(p => { p.on = see(p.at); [p.x, p.y] = px(); return p; }));
+    for (const { ct, el } of cartTags) { if (SHOW.carts) put(el, `대차 ${ct.parts.length}/${ct.cap}`); place(el, SHOW.carts && see(SC.toS([ct.at[0], ct.at[1], ct.z + 1700]))); }
+    for (const { j, el } of jigTags) { const t = SHOW.carts && jigTxt(j); if (t) put(el, t); place(el, !!t && see(SC.toS([j.at[0], j.at[1], j.z + 1900]))); }
+    for (const z of zoneTags) place(z.el, HUD.mode === 'all' && SHOW[z.k] && see(z.p)); };
 
   // clock: play / pause, speed
   const onKey = e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); $('play').click(); } };
   const live = links.length > 0 || cells.length > 0; let playing = NEXT.playing ?? live, speed = NEXT.speed ?? (cells.length ? 1 : 10); // a cell running its program is watched at real speed
-  if (live) { footer.style.display = ''; legend.hidden = false; legend.innerHTML = '<span><i class="st-busy"></i>가동</span><span><i class="st-idle"></i>대기</span><span><i class="st-blocked"></i>막힘</span>';
-    $('play').textContent = playing ? '❚❚' : '▶';
-    $('speeds').innerHTML = [1, 2, 10, 30, 60].map(v => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">×${v}</button>`).join('');
-    $('speeds').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; speed = +b.dataset.v; $('speeds').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
-    $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '❚❚' : '▶'; };
+  const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>', PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg>', SPEEDS = [1, 2, 10, 30, 60];
+  if (live) { $('player').hidden = false; const icon = () => { $('play').innerHTML = playing ? PAUSE : PLAY; }, rate = () => { $('speed').firstChild.textContent = `×${speed}`; }; icon(); rate();
+    $('speed').onclick = () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; rate(); paceT = simT; paceAt = performance.now(); $('pace').hidden = true; };
+    $('play').onclick = () => { if (seekTo != null) { stopJump(); return; } playing = !playing; icon(); };
     addEventListener('keydown', onKey); }
   setTimeout(stage.resize, 0);
+  // the pace the run really keeps (this computer may be slower than the speed picked): shown when it falls short
+  let paceT = simT, paceAt = performance.now(), pace = 0;
+  function drawPace(now) { if (now - paceAt < 1000) return; pace = (simT - paceT) / ((now - paceAt) / 1000); paceT = simT; paceAt = now;
+    const slow = playing && seekTo == null && !follow && pace < speed * 0.85; $('pace').hidden = !slow; if (slow) $('pace').textContent = `실제 ×${pace < 10 ? pace.toFixed(1) : Math.round(pace)}`; }
 
   // status effects of the cells' own objects (tower lamps, sensors, operator screens), once a frame
   const wp = new T.Vector3();
@@ -693,20 +770,37 @@
   // steps until it is level (looking ahead at most 0.12 s of real time, so it does not run past a desktop that paused).
   let last = performance.now(), fr = 0, acc = 0, follow = null;
   /* time bar: jump to any moment. Forward = the run steps there at once; back = the run starts again from 0 and steps
-     there (same steps, same result: nothing is stored, the run is deterministic). The bar spans 5 min, or up to the
-     furthest moment reached, rounded up to a minute. */
-  let seekTo = NEXT.seekTo ?? null, far = Math.max(NEXT.far || 0, seekTo || 0), dragging = false;
-  const seek = $('seek'), horizon = () => Math.max(300, Math.ceil(Math.max(far, simT) / 60) * 60);
-  const drawSeek = () => { const h = horizon(); if (+seek.max !== h) { seek.max = h; $('horizonL').textContent = fmt(h); } if (!dragging) seek.value = Math.round(seekTo ?? simT); };
-  function goTo(t) { t = Math.max(0, t); far = Math.max(far, simT);
+     there (same steps, same result: nothing is stored, the run is deterministic). The bar spans one cycle (start → first finished
+     part, 한 사이클 above) or whole days, picked with the button at its right end; past the first finished part it goes over to
+     days by itself. Under it the phases of the cycle, the one on screen lit. */
+  const DAY = 86400; let seekTo = NEXT.seekTo ?? null, dragging = false, span = NEXT.span || 'cycle';
+  const seek = $('seek'), spanBtn = $('horizonL'), days = () => Math.max(1, Math.ceil((Math.max(simT, seekTo || 0) + 1) / DAY)) * DAY;
+  const horizon = () => { const c = cycleT(), at = Math.max(simT, seekTo || 0); if (!c) return at < 3600 ? 3600 : days(); if (span === 'cycle' && at > c + 1) span = 'day'; return span === 'cycle' ? Math.max(60, Math.ceil(c)) : days(); };
+  const segs = phases.slice(0, -1).map(p => { const el = document.createElement('span'); el.textContent = p.name; $('phases').appendChild(el); mine.push(el); return el; });
+  const fill = () => { $('fill').style.width = `calc((100% - 16px) * ${Math.min(1, seek.value / seek.max)})`; };
+  const drawSeek = () => { if (dragging) return; const h = horizon(), T_ = phaseTimes(), exact = phaseAt === phases.length || phases[0]?.known != null; if (+seek.max !== h) seek.max = h; seek.value = Math.round(seekTo ?? simT); fill();
+    const lab = !phases.length ? fmt(h) : span === 'cycle' ? `${exact ? '' : '약 '}${fmt(h)}` : `${h / DAY}일`; if (spanBtn.textContent !== lab) spanBtn.textContent = lab; spanBtn.disabled = !phases.length || phaseAt === phases.length;
+    segs.forEach((el, i) => { const a = T_[i] / h * 100, w = (T_[i + 1] - T_[i]) / h * 100; el.style.left = a + '%'; el.style.width = w + '%'; el.classList.toggle('on', i === phaseAt - 1); el.classList.toggle('thin', w < 5); el.title = `${phases[i].name} ${fmt(T_[i])} – ${fmt(T_[i + 1])}`; });
+    const now = !phases.length ? '' : phaseAt === phases.length ? '연속 생산' : phases[phaseAt - 1]?.name || ''; if ($('phaseNow').textContent !== now) $('phaseNow').textContent = now; };
+  // a jump: the picture stays, a note says how far it is and how long it takes; ▶ (or the note) stops it where it is
+  let jumpAt = 0, jumpT = 0;
+  const jumpNote = () => { const el = $('jump'), on = seekTo != null; el.hidden = !on; if (!on) { jumpAt = 0; return; } const now = performance.now(); if (!jumpAt) { jumpAt = now; jumpT = simT; }
+    const v = (simT - jumpT) / Math.max(1, now - jumpAt) * 1000, left = v > 0 && now - jumpAt > 1000 ? (seekTo - simT) / v : null;
+    el.firstChild.textContent = `이동 중 ${fmt(simT)} → ${fmt(seekTo)}${left == null ? '' : left < 60 ? ` · ${Math.ceil(left)}초 남음` : ` · 약 ${Math.round(left / 60)}분 남음`}`; };
+  function stopJump() { seekTo = null; jumpNote(); drawPanel(); drawSeek(); }
+  function goTo(t) { t = Math.max(0, t); jumpAt = 0;
     if (t >= simT) { seekTo = t; return; }
     reset({ seekTo: t }); }
   let resetting = false;
-  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, far: Math.max(far, simT), ...o };
+  function reset(o = {}) { if (resetting) return; resetting = true; window.ONE_SIMB_NEXT = { playing, speed, mono, xray, span, ...o };
     const el = document.createElement('script'); el.src = 'js/sim-build.js'; document.body.appendChild(el); }
   if (live) { seek.hidden = false; seek.step = 1;
-    seek.oninput = () => { dragging = true; $('clock').textContent = fmt(+seek.value); };
-    seek.onchange = () => { dragging = false; goTo(+seek.value); }; drawSeek(); }
+    // let go anywhere ends the drag, also back where it began (no change event then: the bar would stay stuck)
+    let from = 0; const drop = () => { if (!dragging) return; dragging = false; const v = +seek.value; if (v !== from) goTo(v); drawPanel(); drawSeek(); };
+    seek.onpointerdown = () => { from = +seek.value; };
+    seek.oninput = () => { dragging = true; fill(); $('clock').textContent = fmt(+seek.value); };
+    seek.onchange = drop; seek.onpointerup = () => setTimeout(drop, 0); seek.onpointercancel = drop; seek.onblur = drop;
+    spanBtn.onclick = () => { span = span === 'cycle' ? 'day' : 'cycle'; drawSeek(); }; $('jump').lastChild.onclick = stopJump; drawSeek(); }
   const H = 0.1;
   let ready = !cells.length, readyT = performance.now();
   const loop = () => { const now = performance.now(), real = Math.min(0.1, (now - last) / 1000); last = now;
@@ -714,14 +808,15 @@
     if (!ready) { /* the clock waits for the models */ }
     else if (seekTo != null) { const end = performance.now() + 150;   // a jump may take whole frames: the view need not be smooth while it runs
       while (simT + H / 2 < seekTo && performance.now() < end) step(H);
-      if (simT + H / 2 >= seekTo) { seekTo = null; $('loading').hidden = true; } else { $('loading').hidden = false; $('loading').textContent = `이동 중… ${fmt(simT)} / ${fmt(seekTo)}`; } drawPanel(); }
+      if (simT + H / 2 >= seekTo) seekTo = null; jumpNote(); drawPanel(); }
     else if (follow) { const target = follow.simT + (follow.playing ? Math.min(0.12, (now - follow.at) / 1000) * follow.speed : 0), cap = target - simT > 120 ? 3000 : 60;
       if (target < simT - 1) { reset(); return; }   // the desktop went back in time: start again and catch up
       const end = performance.now() + (target - simT > 120 ? 50 : 25);   // a time budget, not a step count: a headset frame must not freeze
       for (let n = 0; simT + H / 2 < target && n < cap && (n < 2 || performance.now() < end); n++) step(H);
       $('loading').hidden = target - simT < 120; if (!$('loading').hidden) $('loading').textContent = `데스크톱 시각까지 따라가는 중… ${fmt(simT)} / ${fmt(target)}`; }
-    else if (playing) { acc += real * speed; while (acc >= H) { step(H); acc -= H; } }
-    updateFx(); stage.render(); updateTags(); if (live && (fr++ % 10 === 0)) { drawPanel(); drawSeek(); } };
+    // a time budget: a speed this computer cannot keep runs as fast as it can (shown next to the speeds) and the page stays smooth
+    else if (playing) { acc = Math.min(acc + real * speed, speed * 0.1 + H); const end = performance.now() + 60; while (acc >= H && performance.now() < end) { step(H); acc -= H; } }
+    updateFx(); stage.render(); updateTags(); if (live) { drawPace(now); if (fr++ % 10 === 0) { drawPanel(); drawSeek(); } } };
   if (!mirror) stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
   /* the line as plain data for scenario compare / optimisation (js/sim-lab.js, engine buildFactoryLine): the same
      machines, storages and flows this run animates, with the conveyor lengths and carrier drives measured here */
@@ -741,40 +836,45 @@
         : { from: k.from.id, to: k.to.id, kind: 'car', len: Math.max(1, dist([k.pick[0], k.pick[1], 0], [k.drop[0], k.drop[1], 0])), speed: k.car.speed, ratio: k.ratio, via: VIA[k.via] || 'AMR', handling: k.via === 'amr' && cartOf(k.from.id) > 1 ? 60 : 4, load: k.via === 'amr' ? cartOf(k.from.id) : 1, count: 1 })] };
   if (SV && chosen) SV.setGraph(chosen.id, graph); // kept with the save: scenario compare runs saves that are not open
   window.ONE_SIMB = { st, links, newPart, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; }, get fork() { return fork; },
-    stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
+    stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; }, get pace() { return pace; }, phaseTimes: () => phaseTimes().map((t, i) => ({ name: phases[i].name, t, real: phases[i].at != null })),
     // for ONE MONITOR (mirror): steps without the panel, whether every model is in, and the figures of this page's panel as data
     hop(n) { for (let i = 0; i < n; i++) step(0.1); }, get disposed() { return disposed; },
     ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!wait && !ready) { ready = true; cells.forEach(cellStart); } return !wait; },
+    spots: spotsNow, // the name tags: { id, at (scene, m), name, state, bad, note, card() }
     info() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0);
-      return { name: chosen.name, t: simT, area: { x: c.x, z: c.z, width: w, depth: d, height: 4 }, made, ng: mstations.reduce((a, s) => a + s.ng, 0), perHour: simT > 600 ? made / simT * 3600 : null,
-        rows: [...cells.map(c => ({ name: c.name, state: [...Object.values(c.eng.ROB.run), ...Object.values(c.eng.WK.run)].some(x => x.on) ? 'busy' : 'idle', made: c.made || 0, util: null })),
-          ...mstations.map(s => ({ name: s.name, state: s.state || 'idle', made: s.made, util: s.busy / (s.busy + s.blocked + s.idle || 1), note: s.fur ? s.fur.F.map(F => furTxt({ F, R: s.fur })[0]).join(' · ') : '' }))] }; },
+      return { name: chosen.name, t: simT, cycle: cycleT(), phase: phaseAt === phases.length ? '연속 생산' : phases[phaseAt - 1]?.name || '', phases: phaseTimes().map((t, i) => ({ name: phases[i].name, t })), area: { x: c.x, z: c.z, width: w, depth: d, height: 4 }, made, ng: mstations.reduce((a, s) => a + s.ng, 0), perHour: simT > 600 ? made / simT * 3600 : null, wip: parts.filter(p => !p.ng && !stations.some(s => (s.fin && s.fin.parts.includes(p)) || (s.raw && s.raw.parts.includes(p)))).length,
+        rows: [...cells.map(c => ({ name: `${codeOf(c.id)} ${plain(c.name)}`.trim(), state: [...Object.values(c.eng.ROB.run), ...Object.values(c.eng.WK.run)].some(x => x.on) ? 'busy' : 'idle', made: c.made || 0, util: null })),
+          ...mstations.map(s => ({ name: `${s.code} ${plain(s.name)}`, state: s.state || 'idle', made: s.made, util: s.busy / (s.busy + s.blocked + s.idle || 1), sub: (s.fur?.F || []).map(F => { const [text, state] = furTxt({ F, R: s.fur }); return { name: blockName(F.id), text, state }; }) }))] }; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,
     dispose() { disposed = true; routesOff(); stage.renderer.setAnimationLoop(null); removeEventListener('keydown', onKey);
+      if (showroom) {
+        xr.removeEventListener('sessionstart', enterVR);
+        xr.removeEventListener('sessionend', exitVR);
+        wall.dispose();
+      }
       stage.world.remove(root); for (const g of [bnRing, bn0]) if (g && g.parent) g.parent.remove(g); stage.overlay.remove(slab);
-      for (const el of mine) el.remove(); } };
+      pins.clear(); for (const el of mine) el.remove(); } };
   document.dispatchEvent(new Event('one-sim-ready'));
   /* 시뮬레이션 목록: 고르면 ?sim=<id>로 열려 바로 재생합니다. 이름 바꾸기(✎)와 지우기(×)도 여기서 합니다. */
   function pickList(note) {
-    const back = document.querySelector('.back'); back.href = '/build'; back.textContent = '← ONE BUILDER';
-    document.querySelector('.crumb').textContent = '시뮬레이션'; $('modes').hidden = true;
-    const lg = document.querySelector('.legend'); if (lg) lg.hidden = true; const ft = document.querySelector('footer'); if (ft) ft.style.display = 'none';
-    const box = $('loading'); box.hidden = false; box.classList.add('picker'); document.querySelector('main').classList.add('picking');   // the results panel waits for a run
+    document.querySelector('.hud-app').classList.add('picking');   // the figures and panels wait for a run
+    const box = $('loading'); box.hidden = false; box.classList.add('picker');
     const hi = qs.get('new'), fmtD = s => { const d = new Date(s); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     const draw = () => { const l = SV.list();
       box.innerHTML = `<div class="pick"><h2>시뮬레이션 <small>${l.length}개 · 이 브라우저에 저장</small></h2>
         ${note ? `<p class="pnote">${esc(note)}</p>` : ''}
-        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 시뮬레이션을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
+        ${l.length ? `<ul>${l.map(m => `<li class="${m.id === hi ? 'hi' : ''}" data-id="${esc(m.id)}"><button class="go" data-a="play" title="이 시뮬레이션을 재생합니다"><b>${esc(m.name)}</b><span>${fmtD(m.savedAt)} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button><button class="ic" data-a="ren" title="이름 바꾸기">✎</button><button class="ic" data-a="del" title="지우기">×</button><button class="btn" data-a="mon" title="ONE MONITOR에서 봅니다">모니터</button><button class="btn pri" data-a="play">▶ 재생</button></li>`).join('')}</ul>`
           : `<p class="pnote">아직 시뮬레이션이 없습니다.<br>ONE BUILDER의 Factory Builder에서 공장을 꾸민 뒤 <b>▶ 시뮬레이션 저장</b>을 누르면 여기에 나옵니다.</p>`}
         <div class="pacts"><a class="btn" href="/build" style="text-decoration:none">ONE BUILDER로 가기</a></div></div>`; };
     box.onclick = e => { const b = e.target.closest('[data-a]'), li = b && b.closest('li'); if (!li) return; const id = li.dataset.id, m = SV.list().find(x => x.id === id); if (!m) return;
       if (b.dataset.a === 'play') location.href = '/sim?sim=' + encodeURIComponent(id);
+      else if (b.dataset.a === 'mon') location.href = '/monitor?sim=' + encodeURIComponent(id);
       else if (b.dataset.a === 'ren') { const n = prompt('시뮬레이션 이름', m.name); if (n && n.trim()) { SV.rename(id, n); draw(); } }
       else if (b.dataset.a === 'del' && confirm(`「${m.name}」 시뮬레이션을 지울까요? 되돌릴 수 없습니다. (ONE BUILDER의 공장은 그대로입니다)`)) { SV.remove(id); draw(); } };
     draw();
   }
-  // header: back to the list from a running simulation
-  function listBtn() { if (document.getElementById('bList')) return; const a = document.createElement('a'); a.id = 'bList'; a.className = 'back'; a.href = '/sim'; a.textContent = '시뮬레이션 목록';
-    a.title = '시뮬레이션 목록에서 다른 것을 고릅니다'; document.querySelector('.crumb').after(a); }
+  // header: the same simulation on ONE MONITOR, from the moment on screen when that is not far in (the monitor counts from 0 again)
+  function monBtn() { const a = $('bMon'); a.hidden = false;
+    const to = () => { const t = Math.floor(window.ONE_SIMB?.t || 0), pace = 40; a.href = '/monitor?sim=' + encodeURIComponent(chosen.id) + (t >= 5 && t / pace <= 60 ? '&t=' + t : ''); }; to(); a.onpointerdown = a.onfocus = a.onclick = to; }
 })();

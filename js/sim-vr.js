@@ -16,8 +16,8 @@
 
   /* ---------------------------------------------------------------- chips */
   const views = $('views');
-  const chip = (txt, fn) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = txt; b.onclick = () => fn(b); views.appendChild(b); return b; };
-  const note = document.createElement('div'); note.className = 'chip'; note.style.cursor = 'default'; note.hidden = true; views.appendChild(note);
+  const chip = (txt, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'hud-act'; b.textContent = txt; b.onclick = () => fn(b); views.appendChild(b); return b; };
+  const note = document.createElement('div'); note.className = 'note'; note.style.marginTop = '8px'; note.hidden = true; views.appendChild(note);
   const say = (t, on) => { note.hidden = !t; note.textContent = t || ''; note.classList.toggle('on', !!on); };
   if (window.ONE_VR_STATUS) say(window.ONE_VR_STATUS.text, window.ONE_VR_STATUS.state === 'open');
   window.ONE_VR_SAY = say;
@@ -32,6 +32,7 @@
     }).title = 'Quest 3에서 이 화면을 VR로 봅니다 (같은 Wi-Fi)';
   }
 
+  if (isHeadset || following) window.OneHud.panel('view');   // on a headset the VR button is what is looked for first
   if (isHeadset && !following) chip('PC 연결', () => { location.href = '/vr'; });
 
   let session = null;

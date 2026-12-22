@@ -1,0 +1,100 @@
+/* ONE SIMULATION · ONE MONITOR 공통 화면 틀: 3D가 창 전체를 채우고, 그 위에 이름 · 숫자 · 메뉴 · 재생 막대만 얹습니다.
+   패널은 왼쪽 메뉴에서 한 번에 하나만 열리고(.hud-app[data-p]), 「화면만」(.bare)이면 모두 숨습니다. 동작은 js/one-hud.js. */
+:root{
+  --bg:#f2f3f5;--panel:#fff;--panel2:#f3f5f8;--line:rgba(20,28,38,.11);--fg:#141c26;--mute:#566170;--dim:#6f7a88;
+  --accent:#17202b;--accent-ink:#fff;--key:#eec539;--key-ink:#1d1600;--busy:#12945f;--idle:#7d8896;--blocked:#c25a08;--down:#c8322f;--setup:#2b6fc2;
+  --ok:var(--busy);--ng:var(--down);--warn:var(--blocked);--track:rgba(20,28,38,.13);--soft:rgba(20,28,38,.055);
+  --sans:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;--mono:var(--sans);
+  --edge:max(16px,env(safe-area-inset-left,0px));color-scheme:light;
+}
+body{font-family:var(--sans);font-size:14px;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--fg);background:var(--bg)}
+.hud-app{position:relative;height:100%;overflow:hidden}
+.glass{background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.9);
+  border-radius:14px;box-shadow:0 1px 2px rgba(20,28,38,.08),0 14px 36px rgba(20,28,38,.13);color:var(--fg)}
+.hud-app button:focus-visible,.hud-app a:focus-visible,.hud-app input:focus-visible,.hud-app select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.hud-app svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* 위: 이름 · 숫자 한 줄 · 화면 전환 */
+.hud-l,.hud-r{position:absolute;top:16px;height:56px;display:flex;align-items:center;z-index:12}
+.hud-l{left:var(--edge);padding:0 16px 0 6px;gap:6px;max-width:min(30vw,380px)}
+.hud-r{right:var(--edge);padding:0 6px 0 7px;gap:2px}
+.hud-ic{width:42px;height:42px;display:grid;place-items:center;border:0;background:none;color:inherit;border-radius:10px;cursor:pointer;flex:none}
+.hud-ic:hover{background:var(--soft)}
+.hud-name{display:grid;min-width:0}
+.hud-name small{font-size:11.5px;line-height:15px;font-weight:650;letter-spacing:.13em;color:var(--mute);white-space:nowrap;text-decoration:none}
+.hud-name b,.hud-name a.nm,.hud-name button{font:inherit;font-size:16px;line-height:22px;font-weight:650;letter-spacing:-.02em;color:inherit;background:none;border:0;padding:0;text-align:left;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud-name button{cursor:pointer}
+.hud-r a,.hud-r button.t{height:42px;padding:0 14px;border-radius:10px;border:0;background:none;color:inherit;font:inherit;font-size:14px;font-weight:500;display:inline-flex;align-items:center;white-space:nowrap;text-decoration:none;cursor:pointer}
+.hud-r a:hover,.hud-r button.t:hover{background:var(--soft)}
+.hud-r button.t.on{background:var(--accent);color:var(--accent-ink);font-weight:650}
+.hud-r .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+.hud-kpi{position:absolute;left:50%;top:16px;transform:translateX(-50%);height:56px;padding:0 24px;display:flex;align-items:center;z-index:11}
+.hud-kpi>span{display:grid;gap:1px;white-space:nowrap;padding-right:22px;margin-right:22px;border-right:1px solid var(--line)}
+.hud-kpi>span:last-child{padding-right:0;margin-right:0;border-right:0}
+.hud-kpi small{font-size:12px;line-height:15px;color:var(--mute)}
+.hud-kpi b{font-size:19px;line-height:23px;font-weight:650;letter-spacing:-.02em}.hud-kpi b i{font-style:normal;font-size:13px;font-weight:450;color:var(--mute);margin-left:4px}
+.hud-kpi b.warn{color:var(--blocked)}
+
+/* 왼쪽 메뉴와 패널 */
+.hud-rail{position:absolute;left:var(--edge);top:84px;width:60px;padding:5px;display:grid;gap:2px;z-index:11}
+.hud-rail button{height:56px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;font-size:12px;line-height:14px;font-weight:500;display:grid;place-content:center;justify-items:center;gap:5px;cursor:pointer}
+.hud-rail button:hover{background:var(--soft)}
+.hud-rail button.on{background:var(--accent);color:var(--accent-ink)}
+.hud-p{position:absolute;left:calc(var(--edge) + 70px);top:84px;width:304px;max-height:calc(100% - 184px);overflow-y:auto;padding:16px 20px 18px;z-index:11;display:none;border-bottom:1px solid rgba(255,255,255,.9)}
+.hud-app[data-p="res"] .hud-p[data-p="res"],.hud-app[data-p="mac"] .hud-p[data-p="mac"],.hud-app[data-p="flow"] .hud-p[data-p="flow"],.hud-app[data-p="view"] .hud-p[data-p="view"]{display:grid;gap:14px;align-content:start}
+.hud-p[data-p="view"]{width:256px}.hud-p[data-p="flow"]{width:264px}
+.hud-p h2{margin:0;font-family:inherit;font-size:17px;line-height:32px;font-weight:650;letter-spacing:-.02em;color:var(--fg);text-transform:none;display:flex;justify-content:space-between;align-items:center}
+.hud-p h2 .hud-x{margin-right:-8px}
+.hud-x{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mute);cursor:pointer}.hud-x:hover{background:var(--soft)}.hud-x svg.ic{width:18px;height:18px}
+.hud-big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px}
+.hud-big b{display:block;font-size:30px;line-height:34px;font-weight:650;letter-spacing:-.035em}.hud-big span{font-size:12.5px;line-height:17px;color:var(--mute)}
+.hud-kv{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.hud-kv>div{display:flex;justify-content:space-between;gap:12px;font-size:14px;line-height:20px}.hud-kv span{color:var(--mute);white-space:nowrap}.hud-kv b{font-weight:600;text-align:right}.hud-kv b.warn{color:var(--blocked)}
+.hud-row{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;padding:11px 0}
+.hud-row:first-child{border-top:0;padding-top:0}button.hud-row{cursor:pointer}button.hud-row:hover .n{text-decoration:underline;text-underline-offset:3px}
+.hud-row .h{display:flex;align-items:center;gap:9px;font-size:14.5px;line-height:20px}.hud-row .n{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hud-row .s{font-weight:650;white-space:nowrap}
+.hud-row .d{display:block;font-size:12.5px;line-height:17px;color:var(--mute);margin:2px 0 0 17px}
+.hud-row .sub{display:grid;gap:3px;margin:6px 0 0 17px;font-size:12.5px;line-height:17px}.hud-row .sub>span{display:flex;align-items:center;gap:7px}.hud-row .sub em{font-style:normal;margin-left:auto;color:var(--mute)}
+.hud-dot{width:8px;height:8px;border-radius:50%;flex:none;display:block;background:var(--idle)}.hud-dot.busy,.hud-dot.ok{background:var(--busy)}.hud-dot.blocked,.hud-dot.warn{background:var(--blocked)}
+.hud-meter{display:flex;height:3px;border-radius:2px;background:var(--track);overflow:hidden;margin:8px 0 0 17px}.hud-meter i{display:block;height:100%;background:var(--busy)}.hud-meter i+i,.hud-meter i.warn{background:var(--blocked)}
+.hud-sw,.hud-act{font:inherit;color:inherit;border:0;cursor:pointer}
+.hud-sw{display:flex;align-items:center;justify-content:space-between;width:100%;height:38px;background:none;padding:0;font-size:14.5px;text-align:left}
+.hud-sw::after{content:"";width:36px;height:21px;border-radius:11px;flex:none;background:radial-gradient(circle at 10.5px 50%,#fff 7px,transparent 7.6px) var(--track)}
+.hud-sw.on::after{background:radial-gradient(circle at 25.5px 50%,#fff 7px,transparent 7.6px) var(--accent)}
+.hud-act{width:100%;min-height:40px;border-radius:10px;background:var(--soft);font-size:14px;font-weight:600;padding:8px 12px;margin-top:8px}.hud-act:hover{background:var(--track)}.hud-act.on{background:var(--accent);color:var(--accent-ink)}
+.hud-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:3px;border-radius:10px;background:var(--soft)}
+.hud-seg button{height:32px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-size:13.5px;font-weight:550;cursor:pointer}.hud-seg button.on{background:var(--accent);color:var(--accent-ink)}
+.hud-lab{font-size:12.5px;color:var(--mute);margin-bottom:7px}
+
+/* 이름표: 점은 늘, 이름은 문제 설비만(보기에서 바꿈), 누르면 카드 */
+.hud-pins{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+.hud-pin{position:absolute;left:0;top:0;width:0;height:0}
+.hud-pin>button{position:absolute;left:-15px;top:-15px;width:30px;height:30px;padding:0;border:0;background:none;display:grid;place-items:center;pointer-events:auto;cursor:pointer}
+.hud-pin>button i{width:12px;height:12px;border-radius:50%;border:2px solid #fff;background:var(--idle);box-shadow:0 0 0 1px rgba(20,28,38,.35),0 2px 6px rgba(20,28,38,.3)}
+.hud-pin.busy>button i{background:var(--busy)}.hud-pin.blocked>button i,.hud-pin.bad>button i{background:var(--blocked)}
+.hud-pin>span{position:absolute;left:0;bottom:40px;transform:translateX(-50%);display:none;gap:8px;align-items:center;padding:6px 11px;border-radius:9px;font-size:13.5px;line-height:18px;font-weight:600;white-space:nowrap}
+.hud-pin>span b{font-weight:inherit}.hud-pin>span em{font-style:normal;color:var(--mute);font-weight:550}.hud-pin.bad>span em{color:var(--blocked);font-weight:600}
+.hud-pin.tag>span{display:flex}.hud-pin.tag::before{content:"";position:absolute;left:0;bottom:6px;width:1px;height:34px;background:rgba(20,28,38,.55)}
+.hud-pin.bad{z-index:2}
+.hud-card{position:absolute;left:0;top:0;width:252px;padding:14px 18px 16px;display:grid;gap:9px;pointer-events:auto;z-index:5}
+.hud-card[hidden]{display:none}
+.hud-card h3{margin:0;font-size:16px;line-height:32px;font-weight:650;letter-spacing:-.02em;display:flex;justify-content:space-between;gap:8px}.hud-card h3>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hud-card h3 .hud-x{margin-right:-8px;flex:none}
+.hud-card .hud-kv{border:0;padding:0}.hud-card .hud-meter{margin:11px 0 0;height:4px}
+.hud-note{position:absolute;left:0;top:0;padding:3px 8px;border-radius:7px;background:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(20,28,38,.16);font-size:12px;line-height:16px;font-weight:550;white-space:nowrap}
+.hud-note.zone{color:var(--mute)}
+
+/* 화면만 보기 */
+.hud-show{position:absolute;right:var(--edge);top:16px;height:44px;padding:0 16px;font:inherit;font-size:14px;font-weight:550;display:none;align-items:center;gap:8px;cursor:pointer;z-index:12}
+.hud-app.bare .hud-show{display:flex}
+.hud-app.bare :is(.hud-l,.hud-r,.hud-kpi,.hud-rail,.hud-p,.hud-pins,.hud-player){display:none!important}
+
+@media (max-width:1180px){.hud-kpi{top:84px;height:52px;left:auto;right:var(--edge);transform:none}.hud-l{max-width:44vw}}
+@media (min-width:761px) and (max-width:980px){.hud-app:not([data-p=""]) .hud-kpi{display:none}}
+@media (max-width:760px){
+  .hud-l{max-width:calc(100% - 100px)}.hud-r .wide{display:none}
+  .hud-r{top:auto;bottom:104px;height:50px}.hud-r a,.hud-r button.t{padding:0 10px;font-size:13px}
+  .hud-kpi{left:var(--edge);right:var(--edge);transform:none;overflow-x:auto;padding:0 16px;scrollbar-width:none}.hud-kpi>span{padding-right:14px;margin-right:14px}
+  .hud-rail{top:146px}.hud-p{top:146px;width:min(304px,calc(100% - 102px));max-height:calc(100% - 320px)}
+  .hud-show{top:auto;bottom:24px}
+}
+@media (prefers-reduced-transparency:reduce){.glass{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}}
