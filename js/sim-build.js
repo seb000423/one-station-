@@ -15,7 +15,8 @@
   const SV = window.OneSimSaves, qs = new URLSearchParams(location.search), vrFollow = /^\d{6}$/.test(qs.get('vr') || '') || location.pathname.replace(/\/$/, '') === '/vr';
   const simId = qs.get('sim') || (vrFollow ? SV.current : null), chosen = simId ? SV.get(simId) : null;
   if (!chosen) { pickList(simId ? '고른 시뮬레이션을 이 브라우저에서 찾지 못했습니다 · 목록에서 다시 골라 주세요' : ''); return; }
-  if (!qs.get('measure')) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
+  const mirror = !!qs.get('mirror'); // mirror = ONE MONITOR runs this page in a hidden frame and draws it itself (js/monitor-sim.js): no picture, no clock of its own
+  if (!qs.get('measure') && !mirror) SV.current = chosen.id; // measure = opened in a hidden frame by scenario compare, only to read this save's line
   // (plain copies: the example factory / machines come frozen, and the products are filtered out of them below)
   const copy = o => o && JSON.parse(JSON.stringify(o));
   const P = window.OnePlant, fdoc = copy(chosen.factory), lib = copy(P ? P.withPlant(chosen.machines || {}) : chosen.machines || {});
@@ -719,7 +720,7 @@
       $('loading').hidden = target - simT < 120; if (!$('loading').hidden) $('loading').textContent = `데스크톱 시각까지 따라가는 중… ${fmt(simT)} / ${fmt(target)}`; }
     else if (playing) { acc += real * speed; while (acc >= H) { step(H); acc -= H; } }
     updateFx(); stage.render(); updateTags(); if (live && (fr++ % 10 === 0)) { drawPanel(); drawSeek(); } };
-  stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
+  if (!mirror) stage.renderer.setAnimationLoop(loop);   // not requestAnimationFrame: a VR session only drives the renderer's loop
   /* the line as plain data for scenario compare / optimisation (js/sim-lab.js, engine buildFactoryLine): the same
      machines, storages and flows this run animates, with the conveyor lengths and carrier drives measured here */
   /* 공정 조건 (the machine's card: 처리 방식, 동시 처리 수, 배치 수용량 · 시간) and the cart load of a carrier flow go along, so
@@ -739,6 +740,13 @@
   if (SV && chosen) SV.setGraph(chosen.id, graph); // kept with the save: scenario compare runs saves that are not open
   window.ONE_SIMB = { st, links, newPart, graph, parts, patrols, cells, step: n => { for (let i = 0; i < n; i++) step(0.1); drawPanel(); }, get t() { return simT; }, get fork() { return fork; },
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; },
+    // for ONE MONITOR (mirror): steps without the panel, whether every model is in, and the figures of this page's panel as data
+    hop(n) { for (let i = 0; i < n; i++) step(0.1); }, get disposed() { return disposed; },
+    ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!wait && !ready) { ready = true; cells.forEach(cellStart); } return !wait; },
+    info() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0);
+      return { name: chosen.name, t: simT, area: { x: c.x, z: c.z, width: w, depth: d, height: 4 }, made, ng: mstations.reduce((a, s) => a + s.ng, 0), perHour: simT > 600 ? made / simT * 3600 : null,
+        rows: [...cells.map(c => ({ name: c.name, state: [...Object.values(c.eng.ROB.run), ...Object.values(c.eng.WK.run)].some(x => x.on) ? 'busy' : 'idle', made: c.made || 0, util: null })),
+          ...mstations.map(s => ({ name: s.name, state: s.state || 'idle', made: s.made, util: s.busy / (s.busy + s.blocked + s.idle || 1), note: s.fur ? s.fur.F.map(F => furTxt({ F, R: s.fur })[0]).join(' · ') : '' }))] }; },
     follow(c) { follow = c ? { ...c, at: performance.now() } : null; if (!c) $('loading').hidden = true; },
     seek: goTo, reset,
     dispose() { disposed = true; stage.renderer.setAnimationLoop(null); removeEventListener('keydown', onKey);
