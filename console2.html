@@ -265,6 +265,17 @@ main{display:block;position:absolute;inset:0}
 #motionList h4{margin:6px 0 0;font-size:10.5px;letter-spacing:.14em;font-family:var(--mono);color:var(--dim);font-weight:500}
 #safeWarn{color:var(--ng);font-size:12px;line-height:1.5}
 #cellPick{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);padding:8px 10px;border-radius:3px;font:inherit;font-size:12.5px}
+.app.sim .hud.views [data-view="scale"],.app.sim .side .sec:not(:first-child),.app.sim .side .ronote,.app.sim .side .foot,.app.sim .savepick{display:none}
+#simList{display:grid;gap:4px;max-height:260px;overflow:auto}
+#simList button{display:grid;gap:2px;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:7px 10px;cursor:pointer;color:var(--fg);font:inherit;min-width:0}
+#simList button:hover{border-color:var(--mute)}
+#simList button.on{border-color:var(--accent)}
+#simList b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#simList span{font-size:11px;color:var(--mute);font-family:var(--mono)}
+#simList .empty{font-size:11.5px;color:var(--dim);margin:0}
+.simnum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.simnum b{display:block;font-family:var(--mono);font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.simnum span{font-size:11px;color:var(--mute)}
 .foot{border-radius:0 0 6px 6px}
 @media (max-width: 900px){
   body{overflow:hidden}
@@ -320,6 +331,7 @@ main{display:block;position:absolute;inset:0}
           <li><b>1</b>지그 로딩·센서</li><li><b>2</b>START·도어 닫힘</li><li><b>3</b>픽업</li><li><b>4</b>DMC 판독</li><li><b>5</b>계량 (전)</li><li><b>6</b>Ni 페이스트 도포</li><li><b>7</b>계량 (후)</li><li><b>8</b>지그 복귀</li><li><b>9</b>판정·도어 열림</li>
         </ol>
       </div>
+      <div class="offline" id="simMsg" hidden><div class="card"><h2 id="simMsgT"></h2></div></div>
       <div class="offline" id="pickFirst" hidden>
         <div class="card">
           <h2>모니터링할 저장본을 고르세요</h2>
@@ -340,6 +352,10 @@ main{display:block;position:absolute;inset:0}
       <div class="dhead"><b>모니터링 목록</b><button type="button" id="closeData" aria-label="닫기">×</button></div>
       <div class="scroll">
         <div class="sec">
+          <div class="field">
+            <div class="lbl">시뮬레이션 <small id="simCount"></small></div>
+            <div id="simList" aria-label="시뮬레이션 목록"></div>
+          </div>
           <div class="field">
             <div class="lbl">모니터링 대상 <small id="saveInfo"></small></div>
             <div class="savepick"><select id="savePick" aria-label="저장된 스테이션"><option value="">— 저장본 선택 —</option></select><button type="button" id="saveDel" hidden>삭제</button></div>
@@ -446,6 +462,8 @@ main{display:block;position:absolute;inset:0}
 </div>
 <script src="js/sim-panel.js"></script>
 <script src="js/save-edit.js"></script>
+<script src="js/sim-saves.js"></script>
+<script src="js/monitor-sim.js"></script>
 <script>
 (() => {
   const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
@@ -457,7 +475,11 @@ main{display:block;position:absolute;inset:0}
   // ROOT: the loaded timeline (v2 factory: one console-1 timeline per cell; v1: a single station).
   // TL: the timeline the panels show (the chosen cell).
   let ROOT = null, TL = null, lastF = -1, lastRes = null, viewer = null;
+  // SIM: a simulation of ONE BUILDER playing on the viewer (js/monitor-sim.js) instead of a recorded save
+  let SIM = null, simId = null, simNo = 0;
+  function closeSim() { simNo++; if (SIM) SIM.close(); SIM = null; simId = null; $('.app').classList.remove('sim'); $('#simMsg').hidden = true; simPanel.el.hidden = true; panel.el.hidden = false; }
   function setTarget(t) {
+    closeSim();
     GLB = t.glb; TIMELINE = t.timeline; // ?glb= needs an absolute URL
     URL_RV = new URL('realvirtual/?mode=viewer&glb=' + encodeURIComponent(GLB), location.href).href;
     $('#rvLink').href = URL_RV; $('#rvLink').textContent = '스테이션 뷰어';
@@ -487,6 +509,7 @@ main{display:block;position:absolute;inset:0}
   frame.addEventListener('load', () => { skin(); setTimeout(() => frame.classList.add('ready'), 6000); });
 
   const load = () => {
+    if (simId) return chooseSim(simId);
     Promise.all([fetch(GLB, { method: 'HEAD', cache: 'no-store' }), fetch(TIMELINE).then(r => r.ok ? r.json() : null)])
       .then(([g, tl]) => {
         if (!g.ok) throw 0;
@@ -508,7 +531,7 @@ main{display:block;position:absolute;inset:0}
   const label = s => { const m = s.summary || {}, d = s.created ? new Date(s.created) : null; return [s.name, VARIANT_KO[m.variant] || m.variant, m.slots ? '지그 ' + m.slots + '개' : '', d ? d.toLocaleDateString('ko-KR') : ''].filter(Boolean).join(' · '); };
   // nothing on screen: no 3D view, no panels, just the hint to pick a save
   function showNone() { setTarget(DEFAULT); frame.src = 'about:blank'; frame.classList.remove('ready'); off.hidden = true; $('#pickFirst').hidden = false; $('.app').classList.add('no-target');
-    $('#savePick').value = ''; $('#saveDel').hidden = true; $('#crumbTarget').textContent = '선택 안 함'; $('#saveInfo').textContent = ''; const u = new URL(location.href); u.searchParams.delete('save'); history.replaceState(null, '', u); renderList(); }
+    $('#savePick').value = ''; $('#saveDel').hidden = true; $('#crumbTarget').textContent = '선택 안 함'; $('#saveInfo').textContent = ''; const u = new URL(location.href); u.searchParams.delete('save'); u.searchParams.delete('sim'); history.replaceState(null, '', u); renderList(); }
   function choose(id) {
     const s = saves.find(x => x.id === id); if (!s) return showNone();
     $('#pickFirst').hidden = true; $('.app').classList.remove('no-target');
@@ -518,10 +541,52 @@ main{display:block;position:absolute;inset:0}
     $('#crumbTarget').textContent = s ? s.name : '기본 스테이션';
     const m = s && s.summary;
     $('#saveInfo').textContent = m && m.cycleTotal ? `C/T ${(m.cycleTotal / m.parts).toFixed(1)} s · OK ${m.ok} / NOK ${m.ng}` : '';
-    const u = new URL(location.href); if (s) u.searchParams.set('save', s.id); else u.searchParams.delete('save'); history.replaceState(null, '', u);
+    const u = new URL(location.href); if (s) u.searchParams.set('save', s.id); else u.searchParams.delete('save'); u.searchParams.delete('sim'); history.replaceState(null, '', u);
     renderList();
     load();
   }
+  /* ---------- simulations saved in ONE BUILDER (this browser) ---------- */
+  async function chooseSim(id) {
+    const m = window.OneSimSaves.list().find(x => x.id === id); if (!m) return showNone();
+    setTarget(DEFAULT); const no = simNo; simId = id; off.hidden = true; $('#pickFirst').hidden = true;
+    const say = (t, bad) => { if (no !== simNo) return; $('#simMsg').hidden = !t; $('#simMsgT').textContent = bad ? '시뮬레이션을 열지 못했습니다 · ' + t : t; };
+    $('.app').classList.remove('no-target'); $('.app').classList.add('sim'); panel.el.hidden = true; simPanel.el.hidden = false;
+    $('#savePick').value = ''; $('#saveDel').hidden = true; $('#saveInfo').textContent = ''; $('#crumbTarget').textContent = m.name; $('#cellPickWrap').hidden = true;
+    const u = new URL(location.href); u.searchParams.delete('save'); u.searchParams.set('sim', id); history.replaceState(null, '', u); renderList(); say('realvirtual 여는 중…');
+    // an empty viewer of its own each time: the scene is handed over once the viewer is up (the query only makes the address new)
+    frame.classList.remove('ready'); frame.src = new URL('realvirtual/?mode=viewer&scene=empty&n=' + no, location.href).href;
+    try {
+      await new Promise(r => frame.addEventListener('load', r, { once: true }));
+      for (const t0 = Date.now(); !(viewer = findViewer());) { if (no !== simNo) return; if (Date.now() - t0 > 40000) throw new Error('realvirtual 응답 없음'); await new Promise(r => setTimeout(r, 200)); }
+      const s = await window.MonitorSim.open(id, viewer, say); if (no !== simNo) return s.close();
+      SIM = s; tuneLights(viewer); simLights(viewer); frame.classList.add('ready'); simHud();
+    } catch (e) { say(e.message, true); }
+  }
+  // the simulation's white machines burn out under the lights tuned for the dark station model
+  function simLights(v) { if (v.scene && 'environmentIntensity' in v.scene) v.scene.environmentIntensity = 0.55; if (v.ambientLight) v.ambientLight.intensity = 0.15; if (v.dirLight) v.dirLight.intensity = 0.9; if (v.markRenderDirty) v.markRenderDirty(); }
+  function simHud() {
+    const I = SIM.info(); if (!I) return; const on = SIM.playing, KO = { busy: '가동', idle: '대기', blocked: '막힘' };
+    const st = $('.hud.tl .status .eyebrow'); st.textContent = '시뮬레이션'; delete st.dataset.line;
+    $('#phase').textContent = on ? '가동' : '일시정지'; $('#phase').dataset.p = on ? 'running' : 'idle'; $('#prog').textContent = ''; $('#progBar').style.width = '0'; $('#clock').textContent = window.SimPanel.fmt(I.t);
+    $('#rlines').innerHTML = `<div class="simnum"><div><b>${I.made}</b><span>완성 (개)</span></div><div><b>${I.perHour == null ? '–' : I.perHour.toFixed(1)}</b><span>시간당 (개)</span></div><div><b>${I.ng}</b><span>불량 (개)</span></div></div>`;
+    $('#ikwarn').hidden = $('#safeWarn').hidden = true; $('#lineSec').hidden = false;
+    $('#lineCells').innerHTML = I.rows.map(c => { const u = c.util == null ? null : Math.round(c.util * 100); return `<div class="lc"><i class="${c.state}"></i><b>${esc(c.name)}</b><span>${KO[c.state] || ''}</span><small>생산 ${c.made}${u == null ? '' : ` · 가동률 ${u}%`}${c.note ? '<br>' + esc(c.note) : ''}</small></div>`; }).join('');
+    $('#tw').innerHTML = ['red', 'amber', 'green'].map(k => `<i class="${k} ${k === (on ? 'green' : 'amber') ? 'on' : ''}"></i>`).join('');
+  }
+  let simFar = 0;
+  const simPanel = window.SimPanel.mount($('.view'), { eyebrow: '시뮬레이션', speeds: [1, 2, 10, 30, 60], speed: 10,
+    onToggle: () => { if (SIM) SIM.playing = !SIM.playing; }, onRestart: () => { if (SIM) SIM.restart(0); }, onSpeed: v => { simSpeed = v; if (SIM) SIM.speed = v; },
+    onSeek: x => { if (SIM) SIM.seek(x * simTotal()); } });
+  let simSpeed = 10; const simTotal = () => Math.max(300, Math.ceil(simFar / 60) * 60);
+  function simTick() { if (!SIM) { simFar = 0; simPanel.update({ playing: false, title: '불러오는 중', t: 0, total: 0 }); $('#live').classList.remove('on'); $('#live').lastChild.textContent = '재생 대기'; return; }
+    SIM.speed = simSpeed; simFar = Math.max(simFar, SIM.t); simHud();
+    simPanel.update({ playing: SIM.playing, title: SIM.seeking != null ? '이동 중' : SIM.playing ? '재생 중' : '일시정지', t: SIM.t, total: simTotal() });
+    $('#live').classList.toggle('on', SIM.playing); $('#live').lastChild.textContent = SIM.playing ? '재생 중' : '일시정지'; }
+  requestAnimationFrame(function run(now) { requestAnimationFrame(run); if (SIM) SIM.tick(performance.now()); });
+  function renderSims() { const l = window.OneSimSaves.list(); $('#simCount').textContent = l.length ? l.length + '개' : '';
+    $('#simList').innerHTML = l.length ? l.map(m => `<button type="button" data-sim="${esc(m.id)}" class="${m.id === simId ? 'on' : ''}"><b>${esc(m.name)}</b><span>${new Date(m.savedAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개</span></button>`).join('') : '<p class="empty">저장한 시뮬레이션이 없습니다</p>';
+    $('#simList').querySelectorAll('[data-sim]').forEach(b => b.addEventListener('click', () => chooseSim(b.dataset.sim))); }
+  addEventListener('storage', e => { if (e.key === 'one.build.sims') renderSims(); });
   $('#pickOpen').addEventListener('click', () => $('#openTarget').click());
   async function loadSaves() {
     try {
@@ -533,6 +598,7 @@ main{display:block;position:absolute;inset:0}
   }
   const esc = t => String(t).replace(/[<>&"]/g, '');
   function renderList() {
+    renderSims();
     const cur = $('#savePick').value, card = (id, name, sub, fixed, note) => `<div class="card"><button type="button" data-id="${id}" class="pick ${id === cur ? 'on' : ''}"><b>${esc(name)}</b>${note ? `<span class="note">${esc(note)}</span>` : ''}<span>${esc(sub)}</span></button>${id && !fixed ? `<button type="button" class="edit" data-edit="${id}" title="이름 · 설명 수정" aria-label="${esc(name)} 수정">✎</button><button type="button" class="del" data-del="${id}" title="삭제 (불러오지 않음)" aria-label="${esc(name)} 삭제">×</button>` : ''}</div>`;
     $('#saveList').innerHTML = (saves.length ? saves.map(s => {
       const m = s.summary || {}, f = m.layout && m.layout.factory, d = s.created ? new Date(s.created).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '';
@@ -719,11 +785,11 @@ main{display:block;position:absolute;inset:0}
     }
   }
   let vpLast = performance.now();
-  setInterval(() => { const now = performance.now(); if (VP.on) VP.tick(Math.min(0.5, (now - vpLast) / 1000)); vpLast = now; if (TL || ROOT) render(currentFrame()); panelTick(); }, 100);
+  setInterval(() => { const now = performance.now(); if (VP.on) VP.tick(Math.min(0.5, (now - vpLast) / 1000)); vpLast = now; if (simId) return simTick(); if (TL || ROOT) render(currentFrame()); panelTick(); }, 100);
   // objects a recording parks out of sight (moved under the floor while 'hidden') are never drawn, in any save (older ones parked them
   // 50 m down) and from any camera: a mesh whose whole bounding sphere is below the floor is switched off until it comes back up
   setInterval(() => { try { if (!viewer || !viewer.scene) return; const V = new viewer.camera.position.constructor();
-    viewer.scene.traverse(o => { if (!o.isMesh || !o.geometry) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = g.boundingSphere; if (!bs) return;
+    if (simId) return; viewer.scene.traverse(o => { if (!o.isMesh || !o.geometry) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = g.boundingSphere; if (!bs) return;
       V.copy(bs.center).applyMatrix4(o.matrixWorld); const sc = o.matrixWorld.getMaxScaleOnAxis ? o.matrixWorld.getMaxScaleOnAxis() : 1, below = V.y + bs.radius * sc < -0.2;
       if (below && o.visible) { o.visible = false; o.userData.__oneUnder = true; } else if (!below && o.userData.__oneUnder) { o.visible = true; o.userData.__oneUnder = false; } });
   } catch (e) {} }, 200);
@@ -795,7 +861,7 @@ main{display:block;position:absolute;inset:0}
     if (!viewer || !viewer.camera || !viewer.animateCameraTo) return;
     const V3 = viewer.camera.position.constructor, cam = viewer.camera, el = frame.contentDocument && frame.contentDocument.querySelector('canvas');
     const aspect = el ? el.clientWidth / Math.max(1, el.clientHeight) : cam.aspect || 1.6, vf = cam.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * aspect);
-    const fac = (ROOT && ROOT.version === 2 && ROOT.factory) || (TL && TL.panel.layout && TL.panel.layout.factory) || { width: 6, depth: 5, height: 3 };
+    const area = SIM && SIM.info().area, fac = area || (ROOT && ROOT.version === 2 && ROOT.factory) || (TL && TL.panel.layout && TL.panel.layout.factory) || { width: 6, depth: 5, height: 3 };
     const { width: W, depth: D, height: H } = fac, k = b.dataset.view;
     let pos, tgt;
     if (k === 'top') { const d = Math.max((W / 2) / Math.tan(hf / 2), (D / 2) / Math.tan(vf / 2)) * 1.08 + H; pos = new V3(0, d, 0.001); tgt = new V3(0, 0, 0); }
@@ -809,13 +875,14 @@ main{display:block;position:absolute;inset:0}
       const r = Math.max(1.1, Math.hypot(sc[0] - r2[0], sc[1] - r2[1]) / 2 + 0.5), d = Math.max(2.2, r / Math.sin(Math.min(vf, hf) / 2) * 1.15);
       pos = new V3(-0.35 * co + 0.75 * si, 0.62, 0.35 * si + 0.75 * co).normalize().multiplyScalar(d).add(tgt);
     }
+    if (area) for (const p of [pos, tgt]) { p.x += area.x; p.z += area.z; }   // a simulation's factory is not centred on the origin
     viewer.animateCameraTo(pos, tgt, 0.8);
     $$('[data-view]').forEach(x => x.classList.toggle('on', x === b));
   }));
 
   setTarget(DEFAULT);
-  const wanted = new URL(location.href).searchParams.get('save');
-  loadSaves().then(() => { renderList(); if (wanted && saves.some(s => s.id === wanted)) choose(wanted); else choose(BUILTIN[0].id); });   // no save asked for: the example process
+  const wanted = new URL(location.href).searchParams.get('save'), wantedSim = new URL(location.href).searchParams.get('sim');
+  loadSaves().then(() => { renderList(); if (wantedSim && window.OneSimSaves.list().some(s => s.id === wantedSim)) chooseSim(wantedSim); else if (wanted && saves.some(s => s.id === wanted)) choose(wanted); else choose(BUILTIN[0].id); });   // no save asked for: the example process
 })();
 </script>
 </body>
