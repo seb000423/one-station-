@@ -566,9 +566,9 @@ main{display:block;position:absolute;inset:0}
     } catch (e) { say(e.message, true); }
   }
   /* AMR 경로 켜고 끄기: the same setting as in ONE BUILDER and ONE SIMULATION (js/one-show.js). A simulation shows and hides its own
-     routes and the view copies that; in a saved station the painted route bands are found by their colour. */
+     routes and the view copies that; in a saved station the painted route bands are found by their colour (js/monitor-look.js). */
   function applyRoutes() { const on = window.OneShow.routes, b = $('#routeChip'); let found = !!SIM;
-    if (SIM) SIM.routes(on); else if (viewer && viewer.scene) viewer.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.type === 'MeshBasicMaterial' && m.color && /^(1aa7c2|6fb03f)$/.test(m.color.getHexString())) { m.visible = on; found = true; } });
+    if (SIM) SIM.routes(on); else if (viewer && viewer.scene) viewer.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.userData.oneRoute) { m.visible = on; found = true; } });
     b.hidden = !found; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (viewer && viewer.markRenderDirty) viewer.markRenderDirty(); }
   $('#routeChip').addEventListener('click', () => window.OneShow.setRoutes(!window.OneShow.routes)); window.OneShow.onRoutes(applyRoutes);
   function simHud() {

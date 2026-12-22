@@ -1,5 +1,5 @@
 // ONE MONITOR: the realistic look of the realvirtual view, set through the viewer's own renderer (its lit mode, hall HDRI, soft
-// shadows, ambient occlusion, bloom, floor mirror) plus surface detail its materials do not carry: a polished concrete floor that
+// shadows, ambient occlusion, bloom, floor mirror) plus surface detail its materials do not carry: a pale polished floor that
 // mirrors the machines, and fine grain, smudges and brush marks on paint and metal, from one tileable texture made here.
 //   MonitorLook.apply(viewer, { area })   area = { x, z, width, depth } of the factory floor (m), or null = around the model
 (() => {
@@ -24,40 +24,49 @@
   // the viewer's three classes are not exported: a texture of its own kind is made from one of its objects
   function texture(Tex) { const t = new Tex(); t.isDataTexture = true; t.image = { data: detail(), width: N, height: N }; t.wrapS = t.wrapT = 1000; t.magFilter = 1006; t.minFilter = 1008; t.generateMipmaps = true; t.flipY = false; t.unpackAlignment = 1; t.anisotropy = 8; t.needsUpdate = true; return t; }
 
-  const HEAD = 'uniform sampler2D uDet; varying vec3 vDet; varying vec3 vDetN; varying vec3 vWpos;\n';
-  const VERT = s => s.replace('#include <common>', '#include <common>\nvarying vec3 vDet; varying vec3 vDetN; varying vec3 vWpos;')
+  const HEAD = 'uniform sampler2D uDet, uMir; uniform float uMirOn, uCalm; varying vec4 vMir; varying vec3 vDet; varying vec3 vDetN; varying vec3 vWpos;\n';
+  const VERT = s => s.replace('#include <common>', '#include <common>\nvarying vec3 vDet; varying vec3 vDetN; varying vec3 vWpos; varying vec4 vMir; uniform mat4 uMirM; uniform vec3 uMirP;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
-vDet = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vDetN = normal; vWpos = (modelMatrix * vec4(position, 1.0)).xyz;`);
+vDet = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vDetN = normal; vWpos = (modelMatrix * vec4(position, 1.0)).xyz; vMir = uMirM * vec4((vWpos.x - uMirP.x) / uMirP.z, (uMirP.y - vWpos.z) / uMirP.z, 0., 1.);`);
+  const FRES = '(.13 + .70 * pow(1. - clamp(V.y, 0., 1.), 3.))'; // how much the floor mirrors at the angle it is seen from
   // painted steel: orange-peel grain, hand marks, a little dirt near the floor · bare metal: brush marks. Sized in metres on the object
   // itself, so it stays put on a moving machine; seen along the axis the face points to
-  function surface(m, det) {
+  function surface(m, det, U) {
     if (!m.isMeshStandardMaterial || m.userData.oneLook || m.transparent) return; m.userData.oneLook = true;
     const was = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
-    m.onBeforeCompile = function (s, r) { if (was) was.call(m, s, r); s.uniforms.uDet = { value: det }; s.vertexShader = VERT(s.vertexShader);
+    m.onBeforeCompile = function (s, r) { if (was) was.call(m, s, r); Object.assign(s.uniforms, U, { uDet: { value: det }, uCalm: { value: /emergency|e_?stop|lamp|led|signal/i.test(m.name) ? 0 : 0.5 } }); s.vertexShader = VERT(s.vertexShader);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD + 'uniform mat3 normalMatrix;')
         .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 dAx = abs(vDetN); vec3 dU, dV; vec2 dP;
 if (dAx.y >= dAx.x && dAx.y >= dAx.z) { dP = vDet.xz; dU = vec3(1., 0., 0.); dV = vec3(0., 0., 1.); } else if (dAx.x >= dAx.z) { dP = vDet.zy; dU = vec3(0., 0., 1.); dV = vec3(0., 1., 0.); } else { dP = vDet.xy; dU = vec3(1., 0., 0.); dV = vec3(0., 1., 0.); }
-vec3 dDx = dFdx(vDet), dDy = dFdy(vDet); vec2 dGx = dU.x > .5 ? (dV.z > .5 ? dDx.xz : dDx.xy) : dDx.zy, dGy = dU.x > .5 ? (dV.z > .5 ? dDy.xz : dDy.xy) : dDy.zy;
+float dPaint = step(vWpos.y, .035) * step(.9, dAx.y); vec3 dDx = dFdx(vDet), dDy = dFdy(vDet); vec2 dGx = dU.x > .5 ? (dV.z > .5 ? dDx.xz : dDx.xy) : dDx.zy, dGy = dU.x > .5 ? (dV.z > .5 ? dDy.xz : dDy.xy) : dDy.zy;
 vec4 dFine = textureGrad(uDet, dP * 2.2, dGx * 2.2, dGy * 2.2), dBig = textureGrad(uDet, dP * .42 + .37, dGx * .42, dGy * .42);
 float dSm = dBig.b * .6 + dFine.b * .4 - .5;
-if (vWpos.y < .06 && dAx.y > .9 && distance(diffuseColor.rgb, vec3(.1176, .1176, .1412)) < .006) discard; // a saved station's own dark floor slab: the concrete floor shows instead
-diffuseColor.rgb = diffuseColor.rgb / (1. + .55 * max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) * max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b)) * (1. + dSm * .09);
-float dDirt = smoothstep(.45, 0., vWpos.y) * smoothstep(.35, .75, dBig.b); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .58, .52), dDirt * .5);`)
+if (vWpos.y < .06 && distance(diffuseColor.rgb, vec3(.1176, .1176, .1412)) < .006) discard; // a saved station's own dark floor slab: the concrete floor shows instead
+diffuseColor.rgb = diffuseColor.rgb / (1. + .55 * max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) * max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b)) * (1. + dSm * .05);
+{ float dMx = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b), dMn = min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b), dL = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(mix(dL, dMx, .45)), uCalm * (1. - dPaint) * (1. - .8 * smoothstep(.2, .5, min(diffuseColor.r, diffuseColor.g) - diffuseColor.b)) * smoothstep(.02, .5, dMx - dMn)); diffuseColor.rgb = max(diffuseColor.rgb, vec3(.016, .017, .018)); diffuseColor.rgb *= mix(vec3(1.), vec3(1., .99, .955), smoothstep(.25, .5, dMn));
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 1.7, vec3(.55), .28), dPaint * step(.05, dMx)); }
+float dDirt = smoothstep(.45, 0., vWpos.y) * smoothstep(.35, .75, dBig.b); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .58, .52), dDirt * .15);`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + dSm * mix(.42, .3, metalnessFactor) + (dFine.a - .5) * .34 * metalnessFactor + dDirt * .2, .07, 1.);`)
+metalnessFactor *= .22; roughnessFactor = clamp(roughnessFactor + dSm * mix(.26, .12, metalnessFactor) + (dFine.a - .5) * .2 * metalnessFactor + dDirt * .08, .07, 1.);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{ vec2 dN = (dFine.rg - .5) * mix(.10, .05, metalnessFactor); normal = normalize(normal - normalMatrix * (dU * dN.x + dV * dN.y) / max(length(normalMatrix[0]), 1e-6)); }`); };
-    m.customProgramCacheKey = () => key + '|one-look-1'; m.needsUpdate = true;
+{ vec2 dN = (dFine.rg - .5) * mix(.10, .05, metalnessFactor); normal = normalize(normal - normalMatrix * (dU * dN.x + dV * dN.y) / max(length(normalMatrix[0]), 1e-6)); }`)
+        // seen edge-on, the surroundings' reflection turns neutral and stays below white (thin plates would glow pink otherwise)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{ vec3 dS = reflectedLight.indirectSpecular; float dG = dot(dS, vec3(.2126, .7152, .0722)); reflectedLight.indirectSpecular = mix(dS, vec3(dG), .75) / (1. + 1.6 * dG); }`)
+        // what is painted on the floor (lines, walkways) mirrors like the floor around it
+        .replace('#include <opaque_fragment>', `if (dPaint > .5 && uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); outgoingLight = mix(outgoingLight, texture2D(uMir, vMir.xy / vMir.w).rgb, clamp(${FRES}, 0., .6)); }\n#include <opaque_fragment>`); };
+    m.customProgramCacheKey = () => key + '|one-look-3'; m.needsUpdate = true;
   }
 
-  // the floor: light polished concrete inside the factory (saw cuts every 6 m, blotches, worn sheen, a mirror that is clearer at a flat
+  // the floor: pale grey-green, polished, the same outside the factory (saw cuts every 6 m, blotches, worn sheen, a mirror that is clearer at a flat
   // angle and breaks up where the floor is worn), dark ground outside it that runs into the backdrop
   function floor(v, det, A) {
-    const g = v.groundMesh, Std = v.__oneStd; if (!g || !Std) return null; const R = v._groundReflector, m = new Std();
+    const g = v.groundMesh, Std = v.__oneStd; if (!g || !Std) return null; const m = new Std(), M = v.__oneMirU;
     m.name = 'one_floor'; m.color.set(0xffffff); m.roughness = 0.5; m.metalness = 0; m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 8; m.userData.oneLook = true;
-    const U = { uDet: { value: det }, uArea: { value: [A.x, A.z, A.width / 2, A.depth / 2] }, uBack: { value: v.scene.background && v.scene.background.isColor ? v.scene.background : m.color.clone().set(0x14161a) },
-      uMir: R ? R.material.uniforms.tDiffuse : { value: null }, uMirM: R ? R.material.uniforms.textureMatrix : { value: null }, uMirOn: v.__oneMir = { value: R ? 1 : 0 } };
+    const U = { uDet: { value: det }, uArea: { value: [A.x, A.z, A.width / 2, A.depth / 2] }, uBack: { value: m.color.clone().set(0xbfc7c6) },
+      uMir: M.uMir, uMirM: M.uMirM, uMirOn: M.uMirOn };
     m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWpos; varying vec4 vMir; uniform mat4 uMirM;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWpos = (modelMatrix * vec4(position, 1.0)).xyz; vMir = uMirM * vec4(position, 1.0);');
@@ -67,21 +76,23 @@ roughnessFactor = clamp(roughnessFactor + dSm * mix(.42, .3, metalnessFactor) + 
 vec4 a = texture2D(uDet, p / 13.), b = texture2D(uDet, p / 3.1 + .31), c = texture2D(uDet, p / .55), w = texture2D(uDet, vec2(p.x + p.y * .4, p.y - p.x * .4) / 37. + .7);
 fBlot = a.b * .55 + b.b * .3 + c.b * .15; fWear = smoothstep(.38, .72, w.b * .6 + a.b * .4); fGr = (c.rg - .5) + (b.rg - .5) * .5;
 vec2 j = abs(fract((p - uArea.xy + uArea.zw) / 6. + .5) - .5) * 6., fw = fwidth(p) + 1e-4; vec2 cut = 1. - smoothstep(vec2(.004), vec2(.004) + fw * 1.2, j); cut *= min(vec2(1.), .012 / fw); fCut = max(cut.x, cut.y);
-vec3 inC = mix(vec3(.205, .211, .219), vec3(.300, .303, .304), fBlot) * (1. - .55 * fCut) * (1. - .10 * fWear) * (.97 + .06 * c.b);
-vec3 outC = vec3(.030, .032, .037) * (.8 + .4 * fBlot);
+vec3 inC = mix(vec3(.375, .412, .408), vec3(.425, .460, .455), fBlot) * (1. - .22 * fCut) * (1. - .10 * fWear) * (.97 + .06 * c.b);
+vec3 outC = vec3(.40, .435, .43);
 diffuseColor.rgb = mix(outC, inC, fIn); }`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.85, clamp(.30 + (fBlot - .5) * .35 + fWear * .22 + fCut * .4, .16, .9), fIn);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.6, clamp(.28 + (fBlot - .5) * .08 + fWear * .05 + fCut * .4, .16, .9), fIn);')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(fGr.x, 0., fGr.y, 0.)).xyz * .05);')
         .replace('#include <opaque_fragment>', `
-if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); float F = .10 + .80 * pow(1. - clamp(V.y, 0., 1.), 3.); float gl = fIn * (1. - .65 * fWear) * (1. - .7 * fCut);
-  vec2 mu = vMir.xy / vMir.w + fGr * .010; outgoingLight = mix(outgoingLight, texture2D(uMir, mu).rgb, clamp(F * gl * 1.35, 0., .7)); }
+if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); float F = ${FRES}; float gl = (1. - .25 * fWear) * (1. - .5 * fCut);
+  vec2 mu = vMir.xy / vMir.w + fGr * .003; outgoingLight = mix(outgoingLight, texture2D(uMir, mu).rgb, clamp(F * gl, 0., .6)); }
 { vec2 q = max(abs(vWpos.xz - uArea.xy) - uArea.zw, 0.); outgoingLight = mix(outgoingLight, uBack, smoothstep(4., 45., length(q))); }
 #include <opaque_fragment>`); };
-    m.customProgramCacheKey = () => 'one-floor-1'; g.material = m; g.receiveShadow = true; g.visible = true; return U;
+    m.customProgramCacheKey = () => 'one-floor-2'; g.material = m; g.receiveShadow = true; g.visible = true; return U;
   }
 
+  // the routes' own colours (js/one-scene.js: 1aa7c2, 6fb03f), as they come through the model file
+  const routeColor = c => [[26, 167, 194], [111, 176, 63]].some(q => { const near = f => [c.r, c.g, c.b].every((x, i) => Math.abs(x - f(q[i] / 255)) < 0.01); return near(x => x) || near(x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)); });
   // what comes in later (another model) gets the same surfaces
-  const dress = v => v.scene.traverse(x => { if (x.isMesh) for (const m of [].concat(x.material)) if (m) surface(m, v.__oneDet); });
+  const dress = v => v.scene.traverse(x => { if (x.isMesh) for (const m of [].concat(x.material)) if (m && m.type === 'MeshBasicMaterial' && m.color && routeColor(m.color)) { m.userData.oneRoute = true; m.color.set(0x8ea3b4); m.transparent = true; m.opacity = 0.8; m.needsUpdate = true; } else if (m) surface(m, v.__oneDet, v.__oneMirU); });
   function apply(v, o = {}) {
     if (!v || !v.scene || !v.renderer || v.renderer.isWebGPURenderer) return false;
     let std = null; v.scene.traverse(x => { if (!std && x.isMesh) for (const m of [].concat(x.material)) if (m && m.type === 'MeshStandardMaterial' && m.name !== '__rvUberMaterial') { std = m; break; } });
@@ -89,14 +100,15 @@ if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); fl
     let Tex = null; if (v.dirLight) { const c = v.scene.environment || (v._checkerCanvas && v.groundMesh && v.groundMesh.material.map); if (c) { let P = c.constructor; while (Object.getPrototypeOf(P) && Object.getPrototypeOf(P).DEFAULT_IMAGE !== undefined && Object.getPrototypeOf(P).DEFAULT_ANISOTROPY !== undefined) P = Object.getPrototypeOf(P); Tex = P; } }
     if (!Tex) return false; const det = v.__oneDet || (v.__oneDet = texture(Tex));
     // light: the viewer's lit mode with its hall HDRI, one warm key light high at the side, little flat light
-    v.renderMode = 'default'; v.toneMapping = 'aces'; v.toneMappingExposure = 0.95;
-    v.ambientColor = '#dfe6f0'; v.ambientLight.intensity = 0.06; const hemi = v.scene.getObjectByName('one_hemi'); if (hemi) hemi.intensity = 0.15;
-    v.dirLightEnabled = true; v.dirLightColor = '#fff0dc'; v.dirLight.intensity = 2.3; v.scene.environmentIntensity = 0.55;
-    v.shadowEnabled = true; v.shadowIntensity = 0.92; v.shadowMapSize = 4096; v.shadowRadius = 2.5;
-    v.aoMode = 'n8ao'; v.ssaoIntensity = 1.5; v.ssaoRadius = 0.035; v.bloomEnabled = true; v.bloomIntensity = 0.18; v.bloomThreshold = 0.95; v.bloomRadius = 0.5;
+    v.renderMode = 'default'; v.toneMapping = 'neutral'; v.toneMappingExposure = 1.0;
+    v.ambientColor = '#dfe6f0'; v.ambientLight.intensity = 0.55; const hemi = v.scene.getObjectByName('one_hemi'); if (hemi) hemi.intensity = 0.5;
+    v.dirLightEnabled = true; v.dirLightColor = '#fffaf1'; v.dirLight.intensity = 1.5; v.scene.environmentIntensity = 0.75;
+    v.shadowEnabled = true; v.shadowIntensity = 0.6; v.shadowMapSize = 4096; v.shadowRadius = 5;
+    v.aoMode = 'n8ao'; v.ssaoIntensity = 0.9; v.ssaoRadius = 0.035; v.bloomEnabled = true; v.bloomIntensity = 0.08; v.bloomThreshold = 1.2; v.bloomRadius = 0.5;
     v.reflectionEnabled = true; v.reflectionBlur = 0.5;
-    if (v.scene.background && v.scene.background.isColor) v.scene.background.set(0x262c35);
+    if (v.scene.background && v.scene.background.isColor) v.scene.background.set(0xbfc7c6);
     const A = o.area || (() => { const s = v.groundMesh.scale.x * 200 / 6; return { x: v.groundMesh.position.x, z: v.groundMesh.position.z, width: s, depth: s }; })();
+    if (!v.__oneMirU) { const R = v._groundReflector, g = v.groundMesh; v.__oneMirU = { uMir: R ? R.material.uniforms.tDiffuse : { value: null }, uMirM: R ? R.material.uniforms.textureMatrix : { value: g.matrixWorld }, uMirOn: { value: R ? 1 : 0 }, uMirP: { get value() { return [(R || g).position.x, (R || g).position.z, (R || g).scale.x]; } } }; }
     if (!v.__oneFloor) v.__oneFloor = floor(v, det, A); else v.__oneFloor.uArea.value = [A.x, A.z, A.width / 2, A.depth / 2];
     dress(v); if (!v.__oneOn && v.on) { v.__oneOn = true; v.on('model-loaded', () => setTimeout(() => dress(v), 0)); }
     // the occlusion pass arrives a moment later and would encode the colours a second time
@@ -116,7 +128,7 @@ if (uMirOn > .5 && vMir.w > 0.) { vec3 V = normalize(cameraPosition - vWpos); fl
   }
   // a slow graphics card: the costly parts go one at a time (floor mirror, occlusion, fine resolution) until it runs at 24 frames a second
   function easeOff(v) {
-    if (v.__oneEase) return; v.__oneEase = true; const steps = [() => { v.reflectionEnabled = false; if (v.__oneMir) v.__oneMir.value = 0; }, () => { v.aoMode = 'off'; }, () => { v.shadowMapSize = 2048; v.maxDpr = 1; }];
+    if (v.__oneEase) return; v.__oneEase = true; const steps = [() => { v.reflectionEnabled = false; v.__oneMirU.uMirOn.value = 0; }, () => { v.aoMode = 'off'; }, () => { v.shadowMapSize = 2048; v.maxDpr = 1; }];
     let n = 0, t0 = 0; const w = v.renderer.domElement.ownerDocument.defaultView;
     const tick = now => { if (!steps.length || !MonitorLook.auto || !v.renderer.domElement.isConnected) return; w.requestAnimationFrame(tick);
       if (document.hidden) { t0 = 0; return; } if (!t0) { t0 = now; n = 0; return; } n++; if (now - t0 < 2500) return;
