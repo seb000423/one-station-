@@ -10,7 +10,7 @@
   const IDX = 'one.build.sims', CUR = 'one.build.sim.current', body = id => 'one.build.sim.' + id;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));   // throws when the browser is full: the caller says so
-  const GV = 2, MV = 1;
+  const GV = 2, MV = 2;
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const list = () => { const l = read(IDX); return Array.isArray(l) ? l.filter(x => x && x.id) : []; };
   const summary = f => ({ machines: (f.machines || []).length, flows: (f.flows || f.process?.flows || []).length });
