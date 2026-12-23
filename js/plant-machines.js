@@ -336,15 +336,16 @@
     // waiting left of 투입 1 facing the furnaces
     X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: opt.autoPaste ? [109300, 20950] : [111000, 15500], yaw: -90, params: { variant: 'amr' } });
     const route = (name, points, spur) => { const id = X('add_path', { kind: 'amr', name, points, oneway: false }); if (spur) X('set_param', { id, key: 'patrol', value: false }); return id; };
+    const DN = K ? 104600 : 104000; // the lane down to the furnaces (구성안 C: 0.6 m further out, clear of the AMRs waiting beside it)
     if (B) { // one way round between the main aisle and the furnaces: down x 104 m with the full carts, up x 132.5 m
-      route('AMR 본선 통로', [[K ? 59000 : 24000, 36000], [104000, 36000], [132500, 36000]]); route('AMR 브레이징 앞 통로', [[151000, 18200], [132500, 18200], [112500, 18200], [104000, 18200]]); }
+      route('AMR 본선 통로', [[K ? 59000 : 24000, 36000], [DN, 36000], [132500, 36000]]); route('AMR 브레이징 앞 통로', [[151000, 18200], [132500, 18200], [112500, 18200], [DN, 18200]]); }
     else { route('AMR 본선 통로', [[24000, 36000], [85500, 36000], [95500, 36000], [101000, 36000], [132500, 36000]]); // y 36 m: behind the carts at the 감마 조립 ends
       route('AMR 브레이징 앞 통로', [[150500, 11000], [150500, 18200], [132500, 18200], [112500, 18200], [112500, 11000]]); }
     // a spur from the aisle in front of the furnaces onto each 투입 · 출하 spot (the AMR drives under the cart there)
     inUse.forEach((x, n) => { const i = FUR_USE[n] + 1; route(`AMR 적층 입고 ${i}`, [[x + IN_CART, 18200], [x + IN_CART, BY]], true); route(`AMR 냉각품 출하 ${i}`, [[x + OUT_CART, 18200], [x + OUT_CART, BY]], true); });
     BUF.forEach(([x, y], j) => route(`AMR 적층 입고 대기 ${j + 1}`, [[x, 18200], [x, y]], true));
     if (B) {
-      for (const [name, a, b] of [['AMR 도포 → 브레이징 통로', [104000, 36000], [104000, 18200]], ['AMR 오른쪽 세로 통로', [132500, 18200], [132500, 36000]]]) X('set_param', { id: X('add_path', { kind: 'amr', name, points: [a, b], oneway: true }), key: 'patrol', value: false });
+      for (const [name, a, b] of [['AMR 도포 → 브레이징 통로', [DN, 36000], [DN, 18200]], ['AMR 오른쪽 세로 통로', [132500, 18200], [132500, 36000]]]) X('set_param', { id: X('add_path', { kind: 'amr', name, points: [a, b], oneway: true }), key: 'patrol', value: false });
       SPOTS.forEach(([x, y], i) => route(`AMR 도포 대차 ${i + 1}`, [[x, 36000], [x, y]], true));
       if (K) IC.forEach(([x, y], i) => route(`AMR 검사 대차 ${i + 1}`, [[x, 36000], [x, y]], true)); // each cart spot needs a lane of its own
     } else {
@@ -353,10 +354,15 @@
       route('AMR 도포 투입', [[101000, 36000], [101000, 29300], [Math.round(116000 - PX), 29300]]); }
     /* AMR 스테이션 (user 2026-12-21): below the walkway in front of 2, off the aisle before the furnaces; the lift AMRs wait
        there between jobs, one slot each (params.amrSlots, read by the simulation) */
+    if (K) { // 구성안 C (user 2026-12-23): in the gap beside 1-2 조립, as long as its area; the slots open straight onto the lane down to the furnaces
+      const AS = [28000, 25000, 22000, 19000].map(y => [102900, y]), asz = zone('AMR 스테이션', 102200, 16000, 103600, 31000, null); X('set_param', { id: asz, key: 'amrSlots', value: AS });
+      AS.forEach(([x, y], i) => route(`AMR 스테이션 ${i + 1}`, [[DN, y], [x, y]], true)); }
+    else {
     const AS = [112500, 115000, 117500, 120000].map(x => [x, 22800]); // y 22.8 m: clear of the 지게차 AMR turning in front of 투입 1 · 출하 1
     const asz = zone('AMR 스테이션', 111000, 19500, 121500, 23500, 'back'); X('set_param', { id: asz, key: 'labelStyle', value: 'floor' }); X('set_param', { id: asz, key: 'amrSlots', value: AS });
     // a lane along the station with a spur onto each slot, so an AMR leaving its slot passes no other AMR parked on theirs
     route('AMR 스테이션', [[112500, 18200], [112500, 19800], [120000, 19800]], true); AS.forEach(([x, y], i) => route(`AMR 스테이션 ${i + 1}`, [[x, 19800], [x, y]], true));
+    }
     const lines = e.doc.machines.filter(x => /^1(-2)?\. 감마 조립$/.test(x.name)), flow = (a, b, via, ratio = 1) => X('connect_flow', { from: `${a}.outlet`, to: `${b}.inlet`, via, ratio });
     if (B) { lines.forEach((m, i) => { for (const c of PCELL.slice(2 * i, 2 * i + 2)) flow(m.id, c.id, 'conveyor', 0.5); }); for (const c of PCELL) flow(c.id, ST['plant-brazing'], 'amr'); }
     else { for (const m of lines) flow(m.id, ST['plant-paste'], 'amr'); flow(ST['plant-paste'], ST['plant-brazing'], 'amr'); }
