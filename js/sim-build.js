@@ -450,9 +450,16 @@
     if (ti >= 0 && !claim(c, ti)) { const o = holdBy.get(ti); c.waitT = (c.waitT || 0) + dt; setWait(c, true); releaseFar(c);
       if (!(c.waitT > 20 && o.waiting && o.want >= 0 && holdBy.get(o.want) === c && c.no < o.no)) return false;
       holdBy.set(ti, c); c.held.add(ti); }
+    if (forkBars(c, tgt)) { setWait(c, true); releaseFar(c); return false; }
     setWait(c, false); const got = driveTo(c, tgt, dt); releaseFar(c); if (!got) return false;
     if (c.way.length > 1) { c.way.shift(); return false; }
     c.way = null; return true; }
+  /* 지게차 and AMR keep apart in front of the furnaces (user 2026-12-23: a cart ran through the jig on the forks). The forklift
+     takes the floor it is about to work on (forkNeeds: rectangles x0, x1, y0, y1) once no AMR is on it, all it needs at once;
+     an AMR stops at the edge until the forklift has left. The forklift holds nothing while it waits, so neither waits for ever */
+  const inRect = (r, q, m) => q[0] > r[0] - m && q[0] < r[1] + m && q[1] > r[2] - m && q[1] < r[3] + m, reachOf = c => c.cart ? 700 : 500;
+  function forkBars(c, to) { const m = reachOf(c), d = Math.hypot(to[0] - c.p[0], to[1] - c.p[1]) || 1, u = Math.min(d, 200) / d, q = [c.p[0] + (to[0] - c.p[0]) * u, c.p[1] + (to[1] - c.p[1]) * u];
+    return !!fork?.zones && fork.zones.some(r => inRect(r, q, m) && !inRect(r, c.p, m)); }
   // the far end of the spur a cart stands on: the network point next to its spot
   const aisleBy = at => { const i = NET ? nodeIdx(at) : -1, n = i >= 0 && NET.adj[i][0]; return n ? NET.nodes[n[0]].slice() : [at[0], at[1] + 1400]; };
   function placeCar(c) { SC.placeObj(c.g, [c.p[0], c.p[1], 0], c.yaw); }
@@ -588,7 +595,25 @@
   const unloadJob = F => [...doorIn(F), { lift: () => F.inside }, { back: at_(F, [FUR.door[0], FUR.aisle]) }, { door: F, open: false },
     ...dropAt(F, FUR.out, j => { F.jigOut = j; F.inside = null; F.state = 'fill'; F.out = 'cool'; F.ct = 0; })];
   const returnJob = F => [...pickAt(F, FUR.out, () => F.jigOut), ...dropAt(F, FUR.in, j => { F.jigIn = j; F.jigOut = null; F.out = null; })];
-  function forkJob(dt) { const c = fork; if (!c.job) { return; } const st_ = c.job.steps[c.job.i]; if (!st_) { c.job = null; return; }
+  /* the floor the forklift needs for its step, in furnace frame F0 (X along the aisle): the whole front of the furnace it works at
+     (it swings there with a jig on the forks), its station with the way out of it, and each AMR lane it drives across */
+  const FORK = { fore: 1850, aft: 1050, swing: 2200, y0: 6950, y1: 11600 };
+  function forkNeeds(R) { const c = fork, j = c.job, F0 = R.F[0], q = j.steps[j.i], r = F0.yaw * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+    const loc = p => { const x = p[0] - F0.at[0], y = p[1] - F0.at[1]; return [x * cs + y * sn, -x * sn + y * cs]; };
+    const rect = (x0, x1, y0 = FORK.y0, y1 = FORK.y1) => { const a = furW(F0, [x0, y0]), b = furW(F0, [x1, y1]); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; };
+    const bayX = F => { const x = loc(F.at)[0]; return [x + FUR.in[0] - FORK.swing, x + FUR.out[0] + FORK.swing]; }, has = (b, x) => x > b[0] && x < b[1];
+    if (!R.cross) { R.cross = []; if (NET) NET.adj.forEach((l, i) => l.forEach(([n]) => { const a = loc(NET.nodes[i]), b = loc(NET.nodes[n]), u = (FUR.aisle - a[1]) / (b[1] - a[1]); if (u > 0 && u < 1) { const x = a[0] + (b[0] - a[0]) * u; if (!R.cross.some(v => Math.abs(v - x) < 100)) R.cross.push(x); } })); }
+    const x = loc(c.p)[0], out = [], bays = new Set(), first = j.i === j.enter, turned = Math.abs(Math.sin((c.yaw - F0.yaw) * Math.PI / 180)) > 0.09; // turned = not along the aisle
+    if (j.F && j.i > j.enter) bays.add(j.F);
+    if (first && turned) { const G = R.F.find(F => has(bayX(F), x)); if (G) bays.add(G); else out.push(rect(x - FORK.fore, x + FORK.fore)); }
+    if (c.home) { const g = loc(c.home.at)[0], d = Math.abs(x - g); if (j.park ? j.i > 0 || d < 2 * FORK.fore + 200 : j.i < j.enter || (first && d < 2450)) out.push(rect(g - FORK.fore, g + FORK.fore + 50)); }
+    if (q.go || q.back) { const to = loc(q.go || q.back)[0], s_ = Math.sign(to - x); if (Math.abs(to - x) > 1) for (const v of R.cross) { const d = (v - x) * s_; if (d < -FORK.aft - 650 || d > FORK.fore + 650) continue;
+      out.push(rect(v - 100, v + 100, FUR.aisle - 500, FUR.aisle + 500)); if (j.F && has(bayX(j.F), v)) bays.add(j.F); } } // a lane inside the bay it is going to: both at once
+    for (const F of bays) out.push(rect(...bayX(F))); return out; }
+  function forkMay(R) { const c = fork, need = forkNeeds(R), had = c.zones || [], same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1);
+    const cars = new Set([...links.map(k => k.car), ...patrols.map(p => p.c)].filter(a => a && a.kind === 'amr')), ok = need.every(r => had.some(h => same(h, r)) || ![...cars].some(a => inRect(r, a.p, reachOf(a))));
+    c.zones = ok ? need : need.filter(r => had.some(h => same(h, r))); setWait(c, !ok); return ok; } // waiting, it keeps no floor it has already left
+  function forkJob(dt, R) { const c = fork; if (!c.job) { c.zones = null; return; } const st_ = c.job.steps[c.job.i]; if (!st_) { c.job = null; c.zones = null; return; } if (!forkMay(R)) return;
     const next = () => { c.job.i++; c.t = 0; };
     if (st_.go || st_.back) { c.state = st_.back ? 'back' : 'go'; c.speed = c.jig ? 800 : 1200; if (driveTo(c, st_.go || st_.back, dt)) next(); carryJig(); }
     else if (st_.turn !== undefined) { const d = ((st_.turn - c.yaw + 540) % 360) - 180, tr = 60 * dt; c.yaw += Math.sign(d) * Math.min(Math.abs(d), tr); placeCar(c); carryJig(); if (Math.abs(d) <= tr) next(); }
@@ -612,10 +637,10 @@
        turned as it was put there; it turns back and backs out to the aisle. Still on the aisle, it takes a new job at once */
     const hm = fork.home, off = hm && Math.hypot(fork.p[0] - hm.at[0], fork.p[1] - hm.at[1]) > 50, gate = hm && [hm.at[0], at_(R.F[0], [0, FUR.aisle])[1]];
     if (fork.job?.park && !fork.job.i && R.jobs.some(ok)) fork.job = null;
-    if (hm && off && !fork.job && !R.jobs.some(ok)) { fork.job = { park: true, steps: [{ go: gate }, { turn: face(R.F[0]) }, { go: hm.at }, { turn: hm.yaw }], i: 0 }; fork.t = 0; }
+    if (hm && off && !fork.job && !R.jobs.some(ok)) { fork.job = { park: true, steps: [{ go: gate }, { turn: face(R.F[0]) }, { go: hm.at }, { turn: hm.yaw }], i: 0, enter: 0 }; fork.t = 0; }
     if (!fork.job && R.jobs.some(ok)) { R.jobs.sort((a, b) => rank[a.kind] - rank[b.kind]); const j = R.jobs.find(ok); R.jobs.splice(R.jobs.indexOf(j), 1);
-      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0 }; if (hm && !off) fork.job.steps.unshift({ turn: face(j.F) }, { back: gate }); fork.t = 0; }
-    forkJob(dt);
+      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0, F: j.F, enter: 0 }; if (hm && !off) { fork.job.steps.unshift({ turn: face(j.F) }, { back: gate }); fork.job.enter = 2; } fork.t = 0; }
+    forkJob(dt, R);
     const state = R.F.some(F => F.state === 'bake') ? 'busy' : R.F.some(F => F.state === 'load' || F.state === 'wait') ? 'blocked' : 'idle'; s[state] += dt; s.state = state; }
   for (const s of st.values()) if (s.furBlocks?.length) furnaceInit(s);
   /* ------------------------------------------------------------------ 자동 도포 셀 (예시 공정 B, user 2026-12-22)
