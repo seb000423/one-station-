@@ -426,7 +426,7 @@ tr.ngrow td{background:rgba(255,77,79,.07)}
     SIM.speed = simSpeed; simFar = Math.max(simFar, SIM.t); simHud(); const I = SIM.info();
     simPanel.update({ playing: SIM.playing, title: SIM.seeking != null ? '이동 중' : I?.phase || '', t: SIM.t, total: simTotal(), marks: I?.phases }); }
   requestAnimationFrame(function run(now) { requestAnimationFrame(run); if (SIM) SIM.tick(performance.now()); simTags(); });
-  function renderSims() { const l = [...window.OneSimSaves.examples, ...window.OneSimSaves.list()]; $('#simCount').textContent = l.length + '개';
+  function renderSims() { const l = [...window.OneSimSaves.examples.filter(m => !m.unlisted), ...window.OneSimSaves.list()]; $('#simCount').textContent = l.length + '개';
     $('#simList').innerHTML = l.map(m => `<button type="button" data-sim="${esc(m.id)}" class="${m.id === simId ? 'on' : ''}"><b>${esc(m.name)}</b><span>${m.make ? m.note : `${new Date(m.savedAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} · 설비 ${m.machines ?? 0}대 · 흐름 ${m.flows ?? 0}개`}</span></button>`).join('');
     $('#simList').querySelectorAll('[data-sim]').forEach(b => b.addEventListener('click', () => chooseSim(b.dataset.sim))); }
   addEventListener('storage', e => { if (e.key === 'one.build.sims') renderSims(); });

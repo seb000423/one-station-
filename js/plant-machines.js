@@ -263,7 +263,7 @@
     const PCELL = [[81900, 1], [87000, -1], [94450, 1], [99550, -1]], CART_Y = 34600, CART_DX = 1300, SPOTS = [];
     if (B) { zone('2. 자동 도포 1 · 2', ZX['1. 감마 조립'][0], 31200, ZX['1. 감마 조립'][1], 35300, 'back'); zone('2. 자동 도포 3 · 4', ZX['1-2. 감마 조립'][0], 31200, ZX['1-2. 감마 조립'][1], 35300, 'back');
       PCELL.forEach(([x, side], i) => { const cx = x + PASTE_AMR[0], spots = [[cx - CART_DX, CART_Y], [cx + CART_DX, CART_Y]]; SPOTS.push(...spots);
-        PCELL[i].id = station('plant-pastecell', x, 32300, 0, i ? 6 + i : 2, `2-${i + 1}. 자동 도포`, { area_d: 2600, area_y: 150, cartLoad: CART_LOAD, cartSpots: spots, ngAt: [x + side * 1850, 32100] }); }); }
+        PCELL[i].id = station('plant-pastecell', x, 32300, 0, i ? 6 + i : 2, `2-${i + 1}. 자동 도포`, { area_d: 2600, area_y: 150, cartLoad: CART_LOAD, cartSpots: spots, ngAt: [x + side * 1770, 32100] }); }); }
     else { zone('2. 수동 페이스트 도포', 100500, 26000, 132000, 33300, 'back'); station('plant-paste', 116000, 29300, 0, 2, '2. 수동 페이스트 도포', { cartLoad: CART_LOAD }); }
     /* 공정 조건 (user 2026-12-20, the figures the simulation compares with): 조립 20 s a part; 수동 도포 30 s a part a person, two people
        at once (the number of people is an assumption); 자동 도포 90 s a cell (the target, user 2026-12-21; recorded 146 s), four cells; 검사 30 s a part.
@@ -376,6 +376,47 @@
   }
   /** 예시 공정 B (user 2026-12-20): 예시 공정 A with the manual paste station replaced by the automatic paste cells. */
   const exampleB = () => defaultFactory({ autoPaste: true });
+  /** 구성안 C (user 2026-12-23): one compact cell, only the machines the work goes through: 조립 → 도포 → 브레이징 → 검사. One 감마 조립 line with its
+      two 자동 도포 cells at the end, two vacuum furnaces facing it across one aisle, and 검사 beside the line, its inlet on the same
+      aisle. No other machine, area, wall or walkway. Same machines, cards and rules as 예시 공정 B. */
+  function compactCell() {
+    const { schema: S, core: C } = window.OneTwin, W = 21500, H = 40500, CART_LOAD = 32;
+    const e = new C.Editor('factory', S.Factory.parse({ schema: S.FACTORY_SCHEMA, meta: { id: S.uuidv7(), name: '구성안 C · 조립 → 도포 → 브레이징 → 검사', levels: [{ id: 'L1', name: '1F', height: 8000 }] },
+      building: { slabs: [{ id: S.uuidv7(), polygon: [[0, 0], [W, 0], [W, H], [0, H]] }] } }));
+    const X = (...a) => e.exec(...a), set = (id, o) => { for (const [key, value] of Object.entries(o)) X('set_param', { id, key, value }); };
+    const zone = (name, x0, y0, x1, y1, side, floor) => { const id = X('add_marking', { kind: 'zone', name, polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], params: { variant: 'zone', length: x1 - x0, width: y1 - y0, line: 'yellow', ...(side ? { label: name, labelSide: side } : {}) } }); if (floor) set(id, { labelStyle: 'floor' }); return id; };
+    const station = (id, x, y, yaw, no, name, params = {}) => { const m = X('place_machine', { ref: `local:${id}@1`, name, tagPrefix: `ST01.M${String(no).padStart(2, '0')}`, position: [x, y], yaw, params }); explode(e, m); return m; };
+    const AISLE = 23000, CART_Y = 21600, LX = 6500; // the lift AMR's aisle; the paste cells' carts; the line's middle
+    // 1 조립, 2 도포: as in 예시 공정 B, line 1
+    zone('1. 조립', 1000, 3000, 10900, 18000, 'front'); zone('2. 도포', 1000, 18200, 10900, 22300, 'back');
+    const asm = station('plant-assembly-mark', LX, 11750, -90, 1, '1. 조립', { area_w: 15000, area_x: 1250 }); X('set_card', { id: asm, card: { cycle_time: 20 } }); set(asm, { playRate: 1.6 });
+    const paste = [[2900, 1], [8000, -1]].map(([x, side], i) => { const cx = x + PASTE_AMR[0], m = station('plant-pastecell', x, 19300, 0, i ? 5 : 2, `2-${i + 1}. 도포`, { area_d: 2600, area_y: 150, cartLoad: CART_LOAD, cartSpots: [[cx - 1300, CART_Y], [cx + 1300, CART_Y]], ngAt: [x + side * 1770, 19100] });
+      X('set_card', { id: m, card: { cycle_time: PASTE_CT, mode: 'piece' } }); return m; });
+    // 4 검사: beside the line, its inlet toward the aisle
+    zone('4. 검사', 11400, 800, 17000, 20500, 'front'); const insp = station('plant-inspection', 14200, 11750, -90, 4, '4. 검사'); X('set_card', { id: insp, card: { cycle_time: 30 } });
+    /* 3 브레이징: the first two furnaces of 브레이징 투입 with their support units, doors toward the aisle. Spots in the furnace's frame (js/sim-build.js FUR) */
+    const FY = 35700, FX = [6200, 16100], BY = FY - 6201; zone('3. 브레이징', 300, 30900, 21000, 40000, 'back');
+    const braz = station('plant-brazing', (FX[0] + FX[1]) / 2, FY, 180, 3, '3. 브레이징', { cartLoad: CART_LOAD, area_w: 20700, area_d: 9100, area_x: 500, area_y: 250 });
+    const own = e.doc.blocks.filter(b => b.parent === braz), node = n => own.find(b => b.params.node === n);
+    for (const b of own) if (!['P_furnace_1', 'P_furnace_2', 'P_vacuum_side_object', 'P_vacuum_side_object_2'].includes(b.params.node)) X('delete', { id: b.id });
+    const at = (n, x, y) => X('move', { id: node(n).id, position: [x, y, node(n).transform.position[2]] });
+    FX.forEach((x, i) => { const f = node(`P_furnace_${i + 1}`); at(`P_furnace_${i + 1}`, x, FY); X('rename', { id: f.id, name: `브레이징 ${i + 1}` }); set(f.id, { ticket: true }); });
+    at('P_vacuum_side_object', FX[1] - 4517, FY - 3087); at('P_vacuum_side_object_2', FX[1] - 4526, FY + 1820);
+    X('set_card', { id: braz, card: { cycle_time: Math.round(5400 / 320), parallel: 2 } });
+    for (const [i, x] of FX.entries()) for (const [name, dx, w, h] of [['적층 입고', 3035, 1300, 1600], ['적층대', 1385, 1900, 2400], ['냉각대', -2315, 1900, 2400], ['냉각품 출하', -3965, 1300, 1600]]) zone(`${name} ${i + 1}`, x + dx - w / 2, BY - h / 2, x + dx + w / 2, BY + h / 2, 'front', true);
+    set(braz, { furnaces: [0, 1], cartBuffer: [], stackTime: 5400, coolTime: 3600, unloadTime: 3600, stackers: 1, ngAt: false, cartDrop: FX.map(x => [x + 3035, BY]), cartSpots: FX.map(x => [x - 3965, BY]) });
+    X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: [10600, 25300], yaw: 90, params: { variant: 'amr' } });
+    // lift AMR: the aisle between the line and the furnaces, a lane along the furnaces' carts, one way round between the two
+    const route = (name, points, oneway = false, spur = true) => { const id = X('add_path', { kind: 'amr', name, points, oneway }); if (spur) set(id, { patrol: false }); };
+    const FA = BY - 1450, L = 1100, R = 20500;
+    route('AMR 통로', [[L, AISLE], [R, AISLE]]); route('AMR 브레이징 앞 통로', [[R, FA], [L, FA]]); route('AMR 왼쪽 통로', [[L, AISLE], [L, FA]], true); route('AMR 오른쪽 통로', [[R, FA], [R, AISLE]], true);
+    paste.forEach((id, i) => e.doc.machines.find(m => m.id === id).params.cartSpots.forEach(([x, y], j) => route(`AMR 도포 대차 ${2 * i + j + 1}`, [[x, AISLE], [x, y]])));
+    FX.forEach((x, i) => { route(`AMR 적층 입고 ${i + 1}`, [[x + 3035, FA], [x + 3035, BY]]); route(`AMR 냉각품 출하 ${i + 1}`, [[x - 3965, FA], [x - 3965, BY]]); });
+    const AS = [18300, 19900].map(x => [x, 20800]); set(zone('AMR 대기', 17400, 19900, 20800, 21700, 'front', true), { amrSlots: AS }); AS.forEach(([x, y], i) => route(`AMR 대기 ${i + 1}`, [[x, AISLE], [x, y]]));
+    for (const m of paste) { X('connect_flow', { from: `${asm}.outlet`, to: `${m}.inlet`, via: 'conveyor', ratio: 0.5 }); X('connect_flow', { from: `${m}.outlet`, to: `${braz}.inlet`, via: 'amr', ratio: 1 }); }
+    X('connect_flow', { from: `${braz}.outlet`, to: `${insp}.inlet`, via: 'amr', ratio: 1 });
+    return e.doc;
+  }
   /** A placed cell → its objects as factory blocks of their own (모델 객체, params.cell = the cell), the cell keeps its card,
       ports and flows (params.exploded). Works on any placed machine made of 모델 객체 blocks; returns the new block ids. */
   function explode(e, machineId, lib = withPlant(JSON.parse(localStorage.getItem('one.build.machines') || '{}'))) {
@@ -395,5 +436,5 @@
     out.unshift({ key: 'product:0', src: 'product', node: PRODUCT[0], kind: 'static', name: '제품 (낱개)', station: '작업 대상', size: PRODUCT[3], cls: 'work' });
     return out; }
   const splittable = doc => !!doc && doc.nodes.length > 0 && doc.nodes.every(n => ['model-part', 'operator', 'product-cart', 'belt-conveyor'].includes(n.blockType)); // a 작업자 and the line's own cart stay with the machine (no factory blocks)
-  window.OnePlant = { STATIONS, withPlant, builtins, defaultFactory, exampleA: () => defaultFactory(), exampleB, explode, splittable, partsCatalog, size: src => D[src].size };
+  window.OnePlant = { STATIONS, withPlant, builtins, defaultFactory, exampleA: () => defaultFactory(), exampleB, exampleC: compactCell, explode, splittable, partsCatalog, size: src => D[src].size };
 })();
