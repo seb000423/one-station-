@@ -557,6 +557,7 @@
       // a cart on each furnace's 출하 spot: carts the flow had elsewhere (by the next machine) move there, missing ones are added
       for (const sp of src) if (!k.carts.some(c => c.spot === sp)) { const spare = k.carts.find(c => !src.includes(c.spot)); if (spare) spare.spot = sp;
         else { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0, ...(CART.low ? { clear: CART.base, pitch: CART.pitch } : {}) }); root.add(g); const cart = { g, spot: sp, at: k.spots[sp].slice(), z: 0, parts: [], cap: k.cap }; allCarts.push(cart); k.carts.push(cart); } }
+      k.car.both = true; // out of the spot the way it came in: beside another cart there is no room to swing the cart round
       k.src = src; for (const c of k.carts) if (k.spots[c.spot]) { c.at = k.spots[c.spot].slice(); placeCart(c); } }
   }
   function setForks() { const f = fork.g.getObjectByName('forks'); if (f) f.position.y = fork.h / 1000 - 0.1; }
