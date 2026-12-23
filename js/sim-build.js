@@ -656,14 +656,16 @@
   const pcM = new T.Matrix4(), pcS = new T.Vector3();
   function robots(s) { const { rob } = s.pc, x = Math.min(rob.t, PCD.cycle) * (PCD.tracks.hold.length - 1) / PCD.cycle, i = Math.min(PCD.tracks.hold.length - 2, Math.floor(x)), f = x - i;
     for (const [nm, tr] of [['hold', PCD.tracks.hold], ['disp', PCD.tracks.disp]]) { const rig = s.cellParts[nm].o.userData.rig; if (rig) L.rigSet(rig, tr[i].map((v, n) => v + (tr[i + 1][n] - v) * f)); }
+    const J = PCD.jaws, u = Math.min(1, Math.max(0, rob.t < 40 ? (PCD.grip - rob.t) / 0.4 : (rob.t - PCD.release) / 0.4)); L.jawSet(s.cellParts.hold.o, J.shut + (J.open - J.shut) * u); // round the end flange, between its bolt lobes
     const pt = rob.pt; if (!pt) return; let fl = s.pc.flange; if (!fl) { s.cellParts.hold.o.traverse(o => { if (!fl && /^hold_flange/.test(o.name)) fl = o; }); s.pc.flange = fl; } if (!fl) return;
     root.updateWorldMatrix(true, false); fl.updateWorldMatrix(true, false); pcM.copy(root.matrixWorld).invert().multiply(fl.matrixWorld).multiply(pcIn).decompose(pt.o.position, pt.o.quaternion, pcS); const q = pt.o.position; pt.p = [q.x * 1000, -q.z * 1000, q.y * 1000]; }
   const layDown = (s, pt, jig) => { pt.o.rotation.set(0, 0, 0); pt.yaw = s.pc.F.yaw + PCD.jigYaw; setPos(pt, s.pc.W(jig, jig[2])); };
   // the cart of this cell to load: the one already begun, else an empty one
   const halfDone = x => x.first !== undefined && !x.turned && x.parts.length === x.cap / 2; // one side is full: the lift AMR turns the cart round
   const pasteCart = pc => pc.own.map(sp => pc.k.carts.find(x => x.spot === sp)).filter(x => x && x.parts.length < x.cap && !halfDone(x) && pc.k.car.job?.cart !== x).sort((a, b) => b.parts.length - a.parts.length)[0] || null;
-  // the seconds of the cycle the 파지 로봇 is over jig B. It stops before them, not in them: the AMR keeps out while they last, so the two would wait for each other
-  const AT_B = [74, 86];
+  /* the seconds of the cycle the 파지 로봇 works at the jigs' AMR side: it takes the cooler by the flange that faces the AMR. pc.over = it is there now, the AMR keeps
+     out of both jigs; pc.atA / atB = the AMR is there, the robot waits before it starts and before AT_B. While it waits it is not over: the two never wait for each other */
+  const AT_A = 9, AT_B = [77, 87];
   /* the AMR's jobs as lists of steps: go (x, y: it turns to where it is going, then drives ahead; straight back where that is behind it. It never slides sideways), yaw, out / h (the right hand), grip (its fingers), sup (the left hand: 0 beside the
      chest … 1 under the cooler), together in one step when given together; run = something done at that moment; wait = until true.
      The right hand picks and sets down by itself (a pocket has room for one arm); the left one holds from below while the AMR drives */
@@ -674,9 +676,9 @@
   function loadJobAm(s) { const pc = s.pc, am = pc.am, B = s.belt, z = pc.beltZ + PH.z, a = inOut(PCD.jigA), b = inOut(pc.belt, 210), az = PCD.jigA[2] + PH.z, d = Math.hypot(a.b[0] - b.b[0], a.b[1] - b.b[1]), off = b.b.map((v, i) => v + (a.b[i] - v) * 650 / d); // off = clear of the belt's end, on its way to jig A
     return [{ h: z + AM.rise, out: AM.near, grip: AM.open }, { wait: () => !B.by || B.by === s, then: () => { B.by = s; B.took = false; } }, { go: b.b }, face_, { wait: () => B.on.length && B.on[0].ready && B.on[0].s >= B.end - 1 }, b.in, { h: z },
       ...grab(s, () => { const e = B.on.shift(); B.took = true; return e.pt; }), { h: z + 60 }, b.back, ...both, { go: off }, { run: () => { B.by = null; B.took = false; } }, { go: a.b }, face_,
-      ...one, { h: az + 40 }, { wait: () => !pc.A && (!pc.rob.on || pc.rob.t > 8) }, a.in, { h: az }, { run: () => { const pt = am.part; am.part = null; pc.A = pt; pc.Aok = false; layDown(s, pt, PCD.jigA); } }, { grip: AM.open }, { h: az + AM.rise }, a.back, { run: () => { pc.Aok = true; } }]; }
-  function unloadJobAm(s, cart) { const pc = s.pc, am = pc.am, b = inOut(PCD.jigB), h = PCD.jigB[2] + PH.z, clear = () => !pc.rob.on || pc.rob.t < AT_B[0] || pc.rob.t > AT_B[1], end = { go: inOut(PCD.jigA).b, h: AM.carry };
-    const take = [{ go: b.b, h: h + AM.rise, out: AM.near, grip: AM.open }, face_, { wait: clear }, { run: () => { pc.atB = true; } }, b.in, { h }, ...grab(s, () => { const pt = pc.B; pc.B = null; return pt; }), { h: h + 40 }, b.back, { run: () => { pc.atB = false; } }, ...both];
+      ...one, { h: az + 40 }, { wait: () => !pc.A && !pc.over, then: () => { pc.atA = true; } }, a.in, { h: az }, { run: () => { const pt = am.part; am.part = null; pc.A = pt; pc.Aok = false; layDown(s, pt, PCD.jigA); } }, { grip: AM.open }, { h: az + AM.rise }, a.back, { run: () => { pc.Aok = true; pc.atA = false; } }]; }
+  function unloadJobAm(s, cart) { const pc = s.pc, am = pc.am, b = inOut(PCD.jigB), h = PCD.jigB[2] + PH.z, end = { go: inOut(PCD.jigA).b, h: AM.carry };
+    const take = [{ go: b.b, h: h + AM.rise, out: AM.near, grip: AM.open }, face_, { wait: () => !pc.over, then: () => { pc.atB = true; } }, b.in, { h }, ...grab(s, () => { const pt = pc.B; pc.B = null; return pt; }), { h: h + 40 }, b.back, { run: () => { pc.atB = false; } }, ...both];
     if (!cart) { const nb = s.ngBin, n = nb.n % 4, z = 650 + n * 165 + PH.z, g = inOut(pc.bin, 400, AM.cart);
       return [...take, { go: g.b }, face_, ...one, { h: z + 40 }, g.in, { h: z }, { run: () => { if (!n) { for (const q of nb.pile || []) { root.remove(q.o); parts.splice(parts.indexOf(q), 1); } nb.pile = []; } nb.pile.push(am.part); am.part = null; nb.n++; } }, { grip: AM.open }, { h: z + AM.rise }, g.back, end]; } // a full stand is emptied
     const c = pc.toCart(cart), i = cart.parts.length, sd = c.side; if (!i) { cart.first = c.col; cart.turned = false; }
@@ -694,13 +696,14 @@
     if (moved) placeAm(s); if (q.on) q.on(); if (done) { am.job.shift(); if (!am.job.length) am.job = null; } return true; }
   function pasteStep(s, dt) { const pc = s.pc, { rob } = pc;
     // the robots: a cooler on A → one cycle; they stop before B while the last one is still there
-    if (!rob.on && pc.A && pc.Aok) { rob.on = true; rob.t = 0; }
+    if (!rob.on && pc.A && pc.Aok && !pc.atB) { rob.on = true; rob.t = 0; }
     let state = 'idle';
-    if (rob.on) { const hold = rob.t >= AT_B[0] - 0.5 && rob.t < PCD.release && (pc.B || pc.atB); state = hold ? 'blocked' : 'busy';
+    if (rob.on) { const hold = rob.t >= AT_B[0] && rob.t < AT_B[0] + 0.2 && (pc.B || pc.atB || pc.atA); state = hold ? 'blocked' : 'busy';
       if (!hold) { const t0 = rob.t; rob.t += dt; const past = v => t0 < v && rob.t >= v;
         if (past(PCD.grip)) { rob.pt = pc.A; pc.A = null; }
         if (past(PCD.release)) { const pt = rob.pt; rob.pt = null; layDown(s, pt, PCD.jigB); pc.B = pt; if (rng() > s.ok) { markNg(pt); s.ng++; s.alarmAt = performance.now(); } }
         robots(s); if (rob.t >= PCD.cycle) { rob.on = false; rob.t = 0; robots(s); } } }
+    pc.over = rob.on && (rob.t < AT_A || (rob.t >= AT_B[0] && rob.t < AT_B[1])) && state !== 'blocked';
     s.cur = rob.pt; s.t = rob.on ? rob.t : 0; s[state] += dt; s.state = state;
     if (!pc.am.j) placeAm(s); // its model has just arrived
     if (!pc.am.job) { const cart = pasteCart(pc), out = pc.B && (pc.B.ng || cart), stuck = rob.on && rob.t > 60;

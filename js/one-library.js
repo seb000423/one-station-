@@ -669,6 +669,19 @@
       for (const [n, s] of [['finger_a', 1], ['finger_b', -1]]) { const f = new T.Group(); f.name = n; f.userData.side = s;
         add(f, 'dark', 0.03, 0.02, 0.014, 0, s * 0.013, 0.102); add(f, 'body', 0.022, 0.01, 0.066, 0, s * 0.008, 0.114); add(f, 'rubber', 0.022, 0.003, 0.034, 0, s * 0.0015, 0.146); f.position.y = s * 0.02; h.add(f); }
       o.add(h); } }
+  /* 자동 도포 셀: the two jig plates (받침 · 클램프 · 노란 테두리) where the 파지 로봇 reaches the flange of the cooler on either of them (tools/plant-assets/paste-motion.mjs JIG):
+     plate A 140 mm toward B, the rear clamps 25 mm forward, clear of the arm. Then the 파지 로봇's hand: its three jaws as parts of their own, to open and close */
+  function pasteCell(sc) { sc.updateMatrixWorld(true); const done = new Set(), v = new T.Vector3();
+    sc.traverse(o => { if (!o.isMesh || !/^cell_[3-7](_\d+)?$/.test(o.name) || done.has(o.geometry)) return; let b = o; while (b && !/^P_cell_base/.test(b.name)) b = b.parent; if (!b) return; done.add(o.geometry);
+      const m = b.matrixWorld.clone().invert().multiply(o.matrixWorld), back = m.clone().invert(), P = o.geometry.attributes.position, clamps = /^cell_[56]/.test(o.name);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); if (clamps && -v.z > 0.005 && -v.z < 0.06) v.z -= 0.025; if (v.x < 0.12) v.x += 0.14; v.applyMatrix4(back); P.setXYZ(i, v.x, v.y, v.z); }
+      P.needsUpdate = true; o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere(); });
+    const hands = []; sc.traverse(o => { if (!o.isMesh || !/^hold_flange/.test(o.name)) return; const g = o.geometry; g.computeBoundingBox(); if (g.boundingBox.min.z > 0.045 && g.index) hands.push(o); });
+    for (const o of hands) { const g = o.geometry, P = g.attributes.position, ix = [[], [], []], at = [17, 137, 257].map(a => a * Math.PI / 180), of = i => { const a = [0, 1, 2].map(k => P.getX(i) * Math.cos(at[k]) + P.getY(i) * Math.sin(at[k])); return a.indexOf(Math.max(...a)); };
+      for (let i = 0; i < g.index.count; i += 3) { const t = [0, 1, 2].map(k => g.index.getX(i + k)); ix[of(t[0])].push(...t); }
+      const box = new T.Group(); box.name = 'jaws'; ix.forEach((l, k) => { const q = g.clone(); q.setIndex(l); const m = new T.Mesh(q, o.material); m.name = 'jaw_' + k; m.userData.jaw = at[k]; m.castShadow = m.receiveShadow = true; box.add(m); }); o.parent.add(box); o.parent.remove(o); } }
+  // the jaws `out` mm further from the middle than the model has them
+  const jawSet = (o, out) => o.traverse(f => { const a = f.userData.jaw; if (a !== undefined) f.position.set(Math.cos(a) * out / 1000, Math.sin(a) * out / 1000, 0); });
   const fingerSet = (o, open) => o.traverse(f => { if (f.userData.side && /^finger_/.test(f.name)) f.position.y = f.userData.side * open / 1000; });
   function plantGlb(src) {
     if (GLB[src]) return GLB[src];
@@ -678,7 +691,7 @@
     const code = window.ONE_PLANT_CODE?.[src]; if (code) { const sc = code(); GLB_READY[src] = sc; return (GLB[src] = Promise.resolve(sc)); }
     const original = () => new Promise((ok, bad) => loader().load(`assets/models/plant/${src}.glb`, g => ok(g.scene), undefined, bad));
     const scene = mirror && (src === 'brazing' || src === 'autopaste') ? monitorFile(src).catch(original) : original();
-    return (GLB[src] = scene.then(sc => { if (src === 'autopaste') amrHands(sc); sc.updateMatrixWorld(true); flatGlowOff(sc); GLB_READY[src] = sc; return sc; }));
+    return (GLB[src] = scene.then(sc => { if (src === 'autopaste') { amrHands(sc); pasteCell(sc); } sc.updateMatrixWorld(true); flatGlowOff(sc); GLB_READY[src] = sc; return sc; }));
   }
   /* ---- 내 GLB: a model file the user loads from their own computer. The file stays in this browser (IndexedDB
      'one-station-uploads'), it is never sent to the site, so a customer's product can be used without publishing it.
@@ -971,5 +984,5 @@
   const FACE_Y = { P_OTC_fd_v8: { x: -14.7 }, P_OTC_fd_v8_2: { x: -14.7 } };
   function mirrorAt(n) { const [x, y, z] = n.transform.position, a = n.transform.rotation[2] || 0, f = n.params?.kind === 'robot' && FACE_Y[n.params.node]; if (!f) return { position: [x, -y, z], yaw: -a };
     const r = a * Math.PI / 180; return { position: [x + 2 * f.x * Math.cos(r), -y - 2 * f.x * Math.sin(r), z], yaw: 180 - a }; }
-  window.OneLibrary = { plantGlb, fingerSet, mirrorAt, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, liftSet, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
+  window.OneLibrary = { plantGlb, fingerSet, jawSet, mirrorAt, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, liftSet, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
 })();

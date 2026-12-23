@@ -2,7 +2,7 @@
 //
 // The cycle recorded in the robot simulator has the cooler in the hand from start to end and the dispenser reaching through it.
 // This one is worked out from the same two arms (assets/models/plant/autopaste.glb) and the product's own shape
-// (product-lite.glb): the 파지 로봇 picks the cooler off jig A, holds one side and then the other toward the 도포 로봇, whose needle
+// (product-lite.glb): the 파지 로봇 takes the cooler off jig A by its end flange, holds one side and then, turned over, the other toward the 도포 로봇, whose needle
 // runs along the side 2 mm off the surface, always from outside, and sets it down on jig B. Joint angles by damped least
 // squares on the arms' own joint chain; the run ends with an error when a point is out of reach or the tool comes into the cooler.
 // The 양팔 AMR picks the cooler up with its own grippers: its arm angles for how far out and how high the hand is, as a table.
@@ -16,8 +16,8 @@ const ROOT = new URL('../../', import.meta.url), at = p => new URL(p, ROOT);
 const CYCLE = 90, HZ = 10;
 // where the parts of the cell stand in the cell frame (js/plant-data-autopaste.js: part position − base position)
 const HOLD = [0.525, -0.098, 0.75], DISP = [-0.649, 0.030, 0.75];
-const JIG = { A: [-0.19, 0.205, 0.805], B: [0.31, 0.205, 0.805] }, JIG_YAW = -90; // the cooler on its jig (set-in-jigs.mjs): bottom centre, long side along Y, its end flange toward the AMR
-const SHOW = [0.15, -0.10, 1.15], TILT = 25, GAP = 0.002; // where it is held up; the needle's slope (deg); its distance off the surface
+const JIG = { A: [-0.062, 0.205, 0.805], B: [0.298, 0.205, 0.805] }, JIG_YAW = -90; // the cooler on its jig (js/one-library.js pasteJigs, set-in-jigs.mjs): bottom centre, long side along Y, its end flange toward the AMR
+const SHOW = [0.20, -0.05, 1.12], TILT = 25, GAP = 0.002; // where it is held up; the needle's slope (deg); its distance off the surface
 
 /* ---- small maths: 4×4 row-major */
 const I4 = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -63,30 +63,36 @@ const side = (s, x, z) => { let y = -Infinity; for (const [dx, dz] of [[0, 0], [
 
 /* ---- 파지 / 도포 로봇 */
 const J6 = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'], place = p => fromTQ(p, [0, 0, 0, 1]);
-const H = chain('P_robot_hold', J6, 'hold_flange', null, place(HOLD)), N = chain('P_robot_disp', J6, 'disp_flange', null, place(DISP)), TIP = [0, 0, 0.3], GRIP = [0, 0, 0.087];
-const home = [0, 0, 0, 0, 0, 0], hx = unit((() => { const d = dir(fk(H, home), [1, 0, 0]); return [d[0], d[1], 0]; })());
-const turn = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a), v[2]];
-const down = [0, 0, -1], bite = topZ; // the pads lie on the top face
-const keysH = [], keysN = []; let ah = home, an = home;
-const hold = (t, p, yaw, what) => { const r = ik(H, ah, GRIP, [p[0], p[1], p[2] + bite], down, turn(hx, yaw * D)); if (r.e > 0.002 || r.ang > 1.5) throw new Error(`파지 ${what}: ${(r.e * 1000).toFixed(1)} mm, ${r.ang.toFixed(1)}°`); ah = r.a; keysH.push([t, ah]); };
-const G0 = 0; // the gripper's turn over the cooler (deg)
-const up = p => [p[0], p[1], p[2] + 0.12]; // jig A is at the far end of the arm: no higher
-const TG = 5, TR = 82; // the hand closes on the cooler at jig A / opens at jig B (s)
-keysH.push([0, home]); hold(3, up(JIG.A), G0, 'A 위'); hold(4.5, JIG.A, G0, 'A'); keysH.push([5.2, ah]); hold(6.5, up(JIG.A), G0, 'A 위'); hold(8, [-0.05, 0.05, 1.12], G0, '이동'); hold(9.5, SHOW, G0, '들기 1'); keysH.push([41.5, ah]);
-for (let k = 1; k <= 6; k++) hold(41.5 + k * 0.6, SHOW, G0 + 30 * k, '들기 2'); keysH.push([77, ah]);
-for (let k = 1; k <= 6; k++) hold(77 + k * 0.4, add(SHOW.map((v, i) => v * (1 - k / 6) + up(JIG.B)[i] * k / 6), [0, 0, 0.04 * Math.sin(Math.PI * k / 6)]), G0 + 180 - 30 * k, 'B로'); // turned back on the way: it lies on B as it lay on A
-hold(81.3, JIG.B, G0, 'B'); keysH.push([82.4, ah]); hold(83.6, up(JIG.B), G0, 'B 위'); keysH.push([86.5, home], [CYCLE, home]);
+const H = chain('P_robot_hold', J6, 'hold_flange', null, place(HOLD)), N = chain('P_robot_disp', J6, 'disp_flange', null, place(DISP)), TIP = [0, 0, 0.3];
+/* the 파지 로봇's three jaws close round the cooler's end flange, between its bolt lobes, as the hand was designed to: the hand's axis square to
+   the plate, through its middle. GRIP = the hand's frame (origin at the flange's middle between the jaws, JAW from the hand's own origin) in the cooler's frame */
+const OUTW = [-0.7809, 0.6247, 0], ALONG = [0.6247, 0.7809, 0], MID = add(add([0, 0, 0.054], OUTW, 0.1365), ALONG, -0.092), JAW = [0, 0, 0.0765], ROLL = -17;
+const GRIP = (() => { const c = Math.cos(ROLL * D), n = Math.sin(ROLL * D), x = [ALONG[0] * c, ALONG[1] * c, n], z = OUTW.map(v => -v), y = cross(z, x); return [x[0], y[0], z[0], MID[0], x[1], y[1], z[1], MID[1], x[2], y[2], z[2], MID[2], 0, 0, 0, 1]; })();
+/** the cooler standing at p, turned over by `over` (deg) about its own long line */
+const put = (p, yaw, over = 0) => mul(mul(fromTQ(add(p, [0, 0, MID[2]]), [0, 0, 0, 1]), rot([0, 0, 1], yaw * D)), mul(rot([1, 0, 0], over * D), fromTQ([0, 0, -MID[2]], [0, 0, 0, 1])));
+const rad = q => q.map(v => v * D);
+const keysH = [], keysN = []; let ah = rad([-51, 100, -57, 47, 78, -17]), an = rad([-156, -14, -38, 115, 22, 0]);
+/** the hand where it holds a cooler standing at p (or `off` back from it along its own axis) */
+const hold = (t, p, what, off = 0, over = 0) => { const G = mul(put(p, JIG_YAW, over), GRIP), z = dir(G, [0, 0, 1]), r = ik(H, ah, JAW, add(pt(G, [0, 0, 0]), z, -off), z, dir(G, [1, 0, 0])); if (r.e > 0.002 || r.ang > 1) throw new Error(`파지 ${what}: ${(r.e * 1000).toFixed(1)} mm, ${r.ang.toFixed(1)}°`); ah = r.a; keysH.push([t, ah]); };
+const up = p => [p[0], p[1], p[2] + 0.13], BACK = 0.04, REST = [0.20, -0.05, 1.20], OVER = 180;
+const TG = 5, TR = 82; // the jaws close on the flange at jig A / open at jig B (s)
+/** from one place to another in small steps, turned over on the way */
+const carry = (t0, t1, p, o0, q, o1, n, what) => { for (let k = 1; k <= n; k++) { const u = k / n; hold(t0 + (t1 - t0) * u, p.map((v, i) => v + (q[i] - v) * u), what, 0, o0 + (o1 - o0) * u); } };
+hold(0, REST, '대기'); hold(3, JIG.A, 'A 앞', BACK); hold(4.5, JIG.A, 'A'); keysH.push([5.4, ah]); hold(6.5, up(JIG.A), 'A 위'); carry(6.5, 9.5, up(JIG.A), 0, SHOW, 0, 4, '들기 1'); keysH.push([41.5, ah]);
+carry(41.5, 46, SHOW, 0, SHOW, OVER, 12, '뒤집기'); keysH.push([77, ah]); // the other side: turned over about its long line, the flange still on the AMR's side
+carry(77, 80, SHOW, OVER, up(JIG.B), 0, 10, 'B로'); // back the same way: it lies on B as it lay on A
+hold(81.3, JIG.B, 'B'); keysH.push([82.4, ah]); hold(83.4, JIG.B, 'B 앞', BACK); hold(84.6, up(JIG.B), 'B 앞 위', BACK); keysH.push([87, keysH[0][1]], [CYCLE, keysH[0][1]]);
 
 /** the needle's way over the side held toward it: up one seam, along the top edge, down the other, back along the bottom */
-const yawAt = s => (JIG_YAW + (s ? 180 : 0)) * D, needle = [Math.cos(TILT * D), 0, -Math.sin(TILT * D)]; // from the 도포 로봇 (−X) toward the cooler
-function bead(s) { const X = 0.085, z0 = 0.045, z1 = Math.min(0.12, topZ - 0.02), way = [[-X, z0], [-X, z1], [X, z1], [X, z0], [-X, z0]], out = []; const c = Math.cos(yawAt(s)), sn = Math.sin(yawAt(s)), fs = sn > 0 ? 1 : -1; // the cooler's +Y points to −X when it is turned +90°
-  for (let k = 1; k < way.length; k++) { const n = Math.max(2, Math.round(len(sub(way[k], way[k - 1])) / 0.01)); for (let i = k > 1 ? 1 : 0; i <= n; i++) { const [x, z] = way[k - 1].map((v, q) => v + (way[k][q] - v) * i / n), y = side(fs, x, z) * fs; out.push([SHOW[0] + x * c - y * sn, SHOW[1] + x * sn + y * c, SHOW[2] + z]); } }
+const heldAt = s => put(SHOW, JIG_YAW, s ? OVER : 0), needle = [Math.cos(TILT * D), 0, -Math.sin(TILT * D)]; // from the 도포 로봇 (−X) toward the cooler
+function bead(s) { const X = 0.085, z0 = 0.045, z1 = Math.min(0.12, topZ - 0.02), way = [[-X, z0], [-X, z1], [X, z1], [X, z0], [-X, z0]], out = []; const M = heldAt(s), fs = dir(M, [0, 1, 0])[0] < 0 ? 1 : -1; // the side that faces −X
+  for (let k = 1; k < way.length; k++) { const n = Math.max(2, Math.round(len(sub(way[k], way[k - 1])) / 0.01)); for (let i = k > 1 ? 1 : 0; i <= n; i++) { const [x, z] = way[k - 1].map((v, q) => v + (way[k][q] - v) * i / n), y = side(fs, x, z) * fs; out.push(pt(M, [x, y, z])); } }
   // no jumps in depth between points: the needle keeps to the outermost of its neighbours
   const dep = out.map((_, i) => Math.min(...out.slice(Math.max(0, i - 2), i + 3).map(q => q[0]))); return out.map((q, i) => [dep[i], q[1], q[2]]); }
 const point = (t, p, off, what) => { const q = add(p, needle, -off), r = ik(N, an, TIP, q, needle, null); if (r.e > 0.001 || r.ang > 1.5) throw new Error(`도포 ${what}: ${(r.e * 1000).toFixed(1)} mm, ${r.ang.toFixed(1)}°`); an = r.a; keysN.push([t, an]); };
-keysN.push([0, home], [8, home]);
+point(0, bead(0)[0], 0.24, '대기'); const wait_ = an; keysN.push([9, an]);
 for (const [s, t0, t1] of [[0, 12, 40], [1, 48, 76]]) { const b = bead(s); point(t0 - 1.4, b[0], 0.12, '접근'); b.forEach((p, i) => point(t0 + (t1 - t0) * i / (b.length - 1), p, GAP, `${s + 1}면 ${i}`)); point(t1 + 1, b[b.length - 1], 0.12, '빠짐'); if (!s) keysN.push([46, an]); }
-keysN.push([80, home], [CYCLE, home]);
+keysN.push([80, wait_], [CYCLE, wait_]);
 
 const ease = u => u * u * (3 - 2 * u);
 const sample = keys => { const out = []; for (let i = 0; i <= CYCLE * HZ; i++) { const t = i / HZ; let k = 1; while (k < keys.length - 1 && keys[k][0] < t) k++; const [t0, a] = keys[k - 1], [t1, b] = keys[k], long = t1 - t0 > 0.95, u = Math.max(0, Math.min(1, (t - t0) / (t1 - t0 || 1))), w = long ? ease(u) : u; out.push(a.map((v, j) => v + (b[j] - v) * w)); } return out; };
@@ -141,4 +147,4 @@ if (off > 0.002) throw new Error('표가 너무 성김');
 
 const deg = Q => Q.map(r => r.map(v => +(v / D).toFixed(2))), mm = v => v.map(x => Math.round(x * 1000));
 writeFileSync(at('js/plant-data-pastecell.js'), `// 자동 도포 셀 한 대의 동작 (tools/plant-assets/paste-motion.mjs): one cycle of the two arms, J1…J6 in deg from their built pose, ${HZ} rows a\n// second; when the hand closes on the cooler and opens (s); where the cooler lies on jig A / B (mm, cell frame, yaw deg); the cooler in\n// the 파지 로봇's flange frame (row-major 4 × 4, m); the 양팔 AMR's right arm\n// (deg) for its finger tips out × up, its left arm from beside the chest to under the cooler. Generated, do not edit by hand.\n`
-  + `window.ONE_PLANT_DATA.pastecell = ${JSON.stringify({ cycle: CYCLE, grip: TG, release: TR, jigA: mm(JIG.A), jigB: mm(JIG.B), jigYaw: JIG_YAW, inHand: rel.map(v => +v.toFixed(5)), arms: { out: OUT, up: UP, axes: AX, shoulder: +SHOULDER.toFixed(4), side: SIDE, neck: NECK, carry: CARRY, r: right.map(q => q.map(a => a.map(v => +(v / D).toFixed(2)))), l: left.map(a => a.map(v => +(v / D).toFixed(2))) } }).slice(0, -1)},\n"tracks":{\n"hold":${JSON.stringify(deg(TH))},\n"disp":${JSON.stringify(deg(TN))}}};\n`);
+  + `window.ONE_PLANT_DATA.pastecell = ${JSON.stringify({ cycle: CYCLE, grip: TG, release: TR, jigA: mm(JIG.A), jigB: mm(JIG.B), jigYaw: JIG_YAW, inHand: rel.map(v => +v.toFixed(5)), jaws: { shut: 13.5, open: 20 }, arms: { out: OUT, up: UP, axes: AX, shoulder: +SHOULDER.toFixed(4), side: SIDE, neck: NECK, carry: CARRY, r: right.map(q => q.map(a => a.map(v => +(v / D).toFixed(2)))), l: left.map(a => a.map(v => +(v / D).toFixed(2))) } }).slice(0, -1)},\n"tracks":{\n"hold":${JSON.stringify(deg(TH))},\n"disp":${JSON.stringify(deg(TN))}}};\n`);
