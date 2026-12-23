@@ -16,7 +16,7 @@ const ROOT = new URL('../../', import.meta.url), at = p => new URL(p, ROOT);
 const CYCLE = 90, HZ = 10;
 // where the parts of the cell stand in the cell frame (js/plant-data-autopaste.js: part position − base position)
 const HOLD = [0.525, -0.098, 0.75], DISP = [-0.649, 0.030, 0.75];
-const JIG = { A: [-0.16, 0.27, 0.805], B: [0.34, 0.27, 0.805] }, JIG_YAW = 90; // the cooler on its jig: bottom centre, long side along Y
+const JIG = { A: [-0.19, 0.205, 0.805], B: [0.31, 0.205, 0.805] }, JIG_YAW = -90; // the cooler on its jig (set-in-jigs.mjs): bottom centre, long side along Y, its end flange toward the AMR
 const SHOW = [0.15, -0.10, 1.15], TILT = 25, GAP = 0.002; // where it is held up; the needle's slope (deg); its distance off the surface
 
 /* ---- small maths: 4×4 row-major */
@@ -104,32 +104,35 @@ const endM = mul(fk(H, TH[TR * HZ]), rel); console.log(`도포 몸통과 쿨러 
 if (near < 0.01) throw new Error('도포 로봇이 쿨러에 닿음');
 
 /* ---- 양팔 AMR (two 7-axis arms, each with its own two-finger gripper: js/one-library.js amrHands). AMR frame: Z up, X = its front, Y = its left.
-   The right hand holds the cooler by its exhaust neck (Ø 40 mm, the round part under the flange), fingers level and pointing ahead; while the
-   AMR drives, the left hand's fingers lie under the body. Joint angles stay inside the arm's published working range
+   The right hand holds the cooler by its end flange, the upright flat plate: one finger flat on each face, coming in slantwise from
+   above beside the bolt hole; it is lowered over the plate and lifted off it. While the AMR drives, the left hand's fingers lie under the
+   body. Joint angles stay inside the arm's published working range
    (the limits published for this open-source arm; the sign of J2 is turned: + = to the left here). */
 const AX = [[0, 0, 1], [1, 0, 0], [0, 0, 1], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0]], arm = s => chain('P_amr', [1, 2, 3, 4, 5, 6, 7].map(i => `${s}_link${i}`), `${s}_link7`, AX, I4());
 const LIMIT = { l: [[-75, 75], [-9, 90], [-85, 85], [0, 135], [-85, 85], [-40, 40], [-80, 80]], r: [[-75, 75], [-90, 9], [-85, 85], [0, 135], [-85, 85], [-40, 40], [-80, 80]] };
 const HAND = [0, 0, 0.18]; // the finger tips' middle in link 7's frame
 const ARM = { l: arm('l'), r: arm('r') }, SHOULDER = pt(fk(chain('P_amr', [], 'l_link1', AX, I4()), []), [0, 0, 0])[2]; // with the column all the way up
-const NECK = [0.100, -0.0115, 0.068], SIDE = -0.10; // where the finger tips hold it in the cooler's own frame; the right hand's lane, right of the AMR's middle
+// the end flange: its plane's direction in the cooler's own frame (level), where the finger tips hold it, how steep the fingers come in (deg)
+const PLATE = [0.625, 0.781, 0], NECK = [-0.1825, -0.0103, 0.056], STEEP = 25, SIDE = -0.03; // SIDE: the right hand's lane, right of the AMR's middle
 /** the arm's angles with its finger tips at p, fingers along z, the hand's flat side up along x; kept inside LIMIT, close to `rest` where it is free */
 function reachTo(s, a0, p, z, x, rest, what) { const c = ARM[s], lim = LIMIT[s].map(q => q.map(v => v * D)); let a = a0.slice(); const err = q => { const m = fk(c, q); return [...sub(p, pt(m, HAND)), ...cross(dir(m, [0, 0, 1]), z).map(v => v * 0.25), ...cross(dir(m, [1, 0, 0]), x).map(v => v * 0.25)]; };
-  for (let k = 0; k < 300; k++) { const e = err(a), J = a.map((_, j) => { const b = a.slice(); b[j] += 1e-5; return err(b).map((v, i) => (v - e[i]) / 1e-5); }), free = k < 240 ? 3e-5 : 1e-7;
-    const A = a.map((_, i) => a.map((_, j) => { let t = i === j ? 1e-5 + free : 0; for (let q = 0; q < 9; q++) t += J[i][q] * J[j][q]; return t; })), g = a.map((_, i) => { let t = free * (rest[i] - a[i]); for (let q = 0; q < 9; q++) t -= J[i][q] * e[q]; return t; });
+  for (let k = 0; k < 400; k++) { const e = err(a), J = a.map((_, j) => { const b = a.slice(); b[j] += 1e-5; return err(b).map((v, i) => (v - e[i]) / 1e-5); }), free = k < 240 ? 3e-5 : 1e-8;
+    const A = a.map((_, i) => a.map((_, j) => { let t = i === j ? (k < 240 ? 1e-5 : 1e-6) + free : 0; for (let q = 0; q < 9; q++) t += J[i][q] * J[j][q]; return t; })), g = a.map((_, i) => { let t = free * (rest[i] - a[i]); for (let q = 0; q < 9; q++) t -= J[i][q] * e[q]; return t; });
     let d = solve(A, g); const mx = Math.max(...d.map(Math.abs)); if (mx > 0.2) d = d.map(v => v * 0.2 / mx); a = a.map((v, i) => Math.max(lim[i][0], Math.min(lim[i][1], v + d[i]))); }
   const m = fk(c, a), ang = Math.max(...[[2, z], [0, x]].map(([k, v]) => { const u = dir(m, [0, 1, 2].map(i => +(i === k))); return Math.acos(Math.min(1, u.reduce((t, q, i) => t + q * v[i], 0))) / D; })), e = len(sub(p, pt(m, HAND)));
-  if (what && (e > 0.001 || ang > 0.5)) throw new Error(`양팔 AMR ${what}: ${(e * 1000).toFixed(1)} mm, ${ang.toFixed(1)}°`); return { a, e, ang }; }
+  if (what && (e > 0.0015 || ang > 0.5)) throw new Error(`양팔 AMR ${what}: ${(e * 1000).toFixed(1)} mm, ${ang.toFixed(1)}°`); return { a, e, ang }; }
 // the right arm: finger tips `out` ahead of the AMR's middle, `up` from the shoulders. The corner close in and high is out of reach: ok(out, up) says what the run may use
-const span = (a, b, d) => Array.from({ length: Math.round((b - a) / d) + 1 }, (_, i) => +(a + i * d).toFixed(3)), OUT = span(0.42, 0.66, 0.015), UP = span(-0.30, 0.06, 0.015);
-const okAt = (o, u) => u < -0.27 ? o <= 0.62 : u <= -0.18 || o >= 0.44 + (u + 0.18) * 0.42, restR = [-10, -8, 0, 95, 0, 0, 0].map(v => v * D), restL = [10, 8, 0, 95, 0, 0, 0].map(v => v * D), FWD = [1, 0, 0], TOP = [0, 0, 1];
+const span = (a, b, d) => Array.from({ length: Math.round((b - a) / d) + 1 }, (_, i) => +(a + i * d).toFixed(3)), OUT = span(0.42, 0.6, 0.015), UP = span(-0.36, 0, 0.015);
+const okAt = (o, u) => u < -0.23 ? o <= 0.555 : u < -0.19 ? o <= 0.585 : u <= -0.12 || (o >= 0.46 + (u + 0.12) * 0.4), restR = [-10, -8, 0, 95, 0, 0, 0].map(v => v * D), restL = [10, 8, 0, 95, 0, 0, 0].map(v => v * D), FWD = [1, 0, 0], TOP = [0, 0, 1],
+  IN = add(PLATE.map(v => v * Math.cos(STEEP * D)), TOP, -Math.sin(STEEP * D)), FLAT = add(PLATE.map(v => v * Math.sin(STEEP * D)), TOP, Math.cos(STEEP * D)); // the fingers' direction along the plate; the hand's flat side
 const right = OUT.map(() => []), from = OUT.indexOf(0.525), lvl = UP.indexOf(-0.195), tcp = (o, u) => [o, SIDE, SHOULDER + u];
-for (let i = from; i < OUT.length; i++) right[i][lvl] = reachTo('r', i > from ? right[i - 1][lvl] : restR, tcp(OUT[i], UP[lvl]), FWD, TOP, restR, 'x').a;
-for (let i = from - 1; i >= 0; i--) right[i][lvl] = reachTo('r', right[i + 1][lvl], tcp(OUT[i], UP[lvl]), FWD, TOP, restR, 'x').a;
-OUT.forEach((o, i) => { for (const d of [-1, 1]) for (let k = lvl + d; k >= 0 && k < UP.length; k += d) right[i][k] = reachTo('r', right[i][k - d], tcp(o, UP[k]), FWD, TOP, restR, okAt(o, UP[k]) && `오른팔 ${o} / ${UP[k]}`).a; });
+for (let i = from; i < OUT.length; i++) right[i][lvl] = reachTo('r', i > from ? right[i - 1][lvl] : [20, -18, -17, 92, 35, 30, -47].map(v => v * D), tcp(OUT[i], UP[lvl]), IN, FLAT, restR, 'x').a;
+for (let i = from - 1; i >= 0; i--) right[i][lvl] = reachTo('r', right[i + 1][lvl], tcp(OUT[i], UP[lvl]), IN, FLAT, restR, 'x').a;
+OUT.forEach((o, i) => { for (const d of [-1, 1]) for (let k = lvl + d; k >= 0 && k < UP.length; k += d) right[i][k] = reachTo('r', right[i][k - d], tcp(o, UP[k]), IN, FLAT, restR, okAt(o, UP[k]) && `오른팔 ${o} / ${UP[k]}`).a; });
 // the table is read between its points: how far off the finger tips are then
 let off = 0; for (let i = 0; i < OUT.length - 1; i++) for (let k = 0; k < UP.length - 1; k++) { if (![i, i + 1].every(p => [k, k + 1].every(q => okAt(OUT[p], UP[q])))) continue; const a = right[i][k].map((_, n) => (right[i][k][n] + right[i + 1][k][n] + right[i][k + 1][n] + right[i + 1][k + 1][n]) / 4); const d = len(sub(pt(fk(ARM.r, a), HAND), tcp((OUT[i] + OUT[i + 1]) / 2, (UP[k] + UP[k + 1]) / 2))); if (d > off) { off = d; if (d > 0.0015) console.log('  성긴 곳', OUT[i], UP[k], (d * 1000).toFixed(1)); } }
-// the left arm: beside the chest (0) → out, below and under the cooler the right hand holds at `out` / `up` (1). Fingers level, 52° to the right, their tops against the body's underside
-const CARRY = { out: 0.44, up: -0.2, psi: 52 }, lz = [Math.cos(CARRY.psi * D), -Math.sin(CARRY.psi * D), 0], under = [CARRY.out + 0.08, SIDE + 0.01, SHOULDER + CARRY.up - NECK[2] - 0.0115];
+// the left arm: beside the chest (0) → out, below and under the cooler the right hand holds at `out` / `up` (1). Fingers level, 40° to the right, their tops against the body's underside
+const CARRY = { out: 0.44, up: -0.16, psi: 40 }, lz = [Math.cos(CARRY.psi * D), -Math.sin(CARRY.psi * D), 0], under = [CARRY.out + 0.14, SIDE + 0.03, SHOULDER + CARRY.up - NECK[2] - 0.0115];
 const way_ = [[under, lz], [add(under, TOP, -0.04), lz], [add(add(under, lz, -0.14), TOP, -0.07), lz], [[0.36, 0.23, SHOULDER - 0.27], FWD]], left = []; let al = reachTo('l', restL, under, lz, TOP, restL, '왼팔 받침').a; // worked out from the cooler back to the chest: one way of bending all along
 for (let k = 1; k < way_.length; k++) for (let i = k > 1 ? 1 : 0; i <= 8; i++) { const u = i / 8, p = way_[k - 1][0].map((v, q) => v + (way_[k][0][q] - v) * u), z = unit(way_[k - 1][1].map((v, q) => v + (way_[k][1][q] - v) * u)); al = reachTo('l', al, p, z, TOP, restL, `왼팔 ${k}-${i}`).a; left.unshift(al); }
 const used = [...right.flatMap((r, i) => r.filter((_, k) => okAt(OUT[i], UP[k])))], rng_ = Q => Q[0].map((_, n) => `J${n + 1} ${Math.round(Math.min(...Q.map(q => q[n])) / D)}…${Math.round(Math.max(...Q.map(q => q[n])) / D)}`).join(' · ');

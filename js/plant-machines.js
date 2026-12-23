@@ -99,7 +99,7 @@
     /* with the marking: CF 검사 → P24 레이저 각인 → the belt; the 작업자 lets go of the next one only when the belt's start is free */
     const bx = MARK.belt.from[0] - MARK.belt.drop, by = MARK.belt.from[1];
     if (mark) { wk2.name = '적재함 → P21 / P19 → CF 검사 → 각인 → 컨베이어'; wk2.points = wk2.points.filter(q => !['KL', 'KC', 'PS', 'O1', 'O2'].includes(q.id)).concat(pt('MV', '각인 부스 옆 통로', [-5850, 2300, 0]), pt('MS', 'P24 앞', [-5500, 50, 0]), pt('M', 'P24 레이저 각인', [...markPos([-7350, 200, 1644])]),
-      pt('OS', '컨베이어 앞', [bx, by + 800, 0]), Object.assign(pt('O', '컨베이어', [bx, by, MARK.belt.h + 163]), { yaw: 180 })); }
+      pt('OS', '컨베이어 앞', [bx, by + 800, 0]), Object.assign(pt('O', '컨베이어', [bx, by, MARK.belt.h + 163]), { yaw: 0 })); }
     const finishMark = (P, from) => [WAIT(`${P}_FIN`, true), ...from, J(`${P}S`), Lm(P), G(true), SET(`${P}_CLAMP`, false), J(`${P}B`), J('KA'), J('KB'), J('ES'), Lm('E'), G(false), SET('P23_START', true), WAIT('P23_DONE', true), SET('P23_START', false), Lm('E'), G(true),
       J('MV'), J('MS'), Lm('M'), G(false), SET('P24_START', true), WAIT('P24_DONE', true), SET('P24_START', false), Lm('M'), G(true), J('OS'), WAIT('BT1_FULL', false), Lm('O'), G(false), J('MV'), J('ES'), J('KB')];
     wk2.lines.push(WAIT('WK1_PASS', true), Lm('B1'), G(true), SET('WK1_PASS', false), J('P21S'), Lm('P21'), G(false), J('P21B'), SET('P21_CLAMP', true),
@@ -401,9 +401,9 @@
     const m = e.doc.machines.find(x => x.id === machineId), r = m && /^local:([^@]+)@(\d+)/.exec(m.ref); if (!r) return [];
     const ent = lib[r[1]], doc = ent && (ent.versions[r[2]] || ent.versions[Object.keys(ent.versions).pop()]); if (!doc) return [];
     const t = m.transform, yaw = t.rotation[2] || 0, a = yaw * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), out = [], mir = !!m.params?.mirror;
-    for (const n of doc.nodes) { const belt = n.blockType === 'belt-conveyor'; if (n.blockType !== 'model-part' && !belt) continue; const q = n.transform.position, qy = mir ? -q[1] : q[1]; // a mirrored cell: its objects mirrored across its X axis
+    for (const n of doc.nodes) { const belt = n.blockType === 'belt-conveyor'; if (n.blockType !== 'model-part' && !belt) continue; const M = mir ? L.mirrorAt(n) : { position: n.transform.position, yaw: n.transform.rotation[2] || 0 }, q = M.position, qy = q[1]; // a mirrored cell: its objects mirrored across its X axis
       const params = belt ? { variant: 'belt', length: n.params.length, w: n.params.w, h: n.params.h, cell: machineId } : Object.assign({}, n.params, { cell: machineId }, mir && n.params.kind !== 'robot' ? { mirror: true } : {}); // robots keep their hand (near symmetric) delete params.tag;
-      out.push(e.exec('add_block', { type: belt ? 'conveyor' : 'model-part', name: n.name, parent: machineId, position: [t.position[0] + q[0] * c - qy * sn, t.position[1] + q[0] * sn + qy * c, (t.position[2] || 0) + q[2]], yaw: yaw + (mir ? -1 : 1) * (n.transform.rotation[2] || 0), params })); }
+      out.push(e.exec('add_block', { type: belt ? 'conveyor' : 'model-part', name: n.name, parent: machineId, position: [t.position[0] + q[0] * c - qy * sn, t.position[1] + q[0] * sn + qy * c, (t.position[2] || 0) + q[2]], yaw: yaw + M.yaw, params })); }
     e.exec('set_param', { id: machineId, key: 'exploded', value: true });
     return out;
   }

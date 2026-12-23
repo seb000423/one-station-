@@ -965,5 +965,11 @@
         return u < -0.02 || u > 1.02 ? null : { u: Math.max(0, Math.min(1, u)), off: r - p.r }; } }; }
   function buildBlock(id, p = {}) { const d = B[id]; if (!d) { const g = new T.Group(); bx(g, 'body', 0.2, 0.2, 0.2); return g; } return d.build(Object.assign({}, d.params, p)); }
 
-  window.OneLibrary = { plantGlb, fingerSet, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, liftSet, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
+  /* where an object of a mirrored machine stands (the machine swapped left and right across its X axis): place and turn (deg). A robot is
+     not built as its mirror image, so one that faces along Y in its model is turned round to face the line again (user 2026-12-23: the
+     white robots of 1-2 stood with their backs to it). x = the model's turning axis off its middle (mm) */
+  const FACE_Y = { P_OTC_fd_v8: { x: -14.7 }, P_OTC_fd_v8_2: { x: -14.7 } };
+  function mirrorAt(n) { const [x, y, z] = n.transform.position, a = n.transform.rotation[2] || 0, f = n.params?.kind === 'robot' && FACE_Y[n.params.node]; if (!f) return { position: [x, -y, z], yaw: -a };
+    const r = a * Math.PI / 180; return { position: [x + 2 * f.x * Math.cos(r), -y - 2 * f.x * Math.sin(r), z], yaw: 180 - a }; }
+  window.OneLibrary = { plantGlb, fingerSet, mirrorAt, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, liftSet, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
 })();
