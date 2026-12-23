@@ -532,7 +532,7 @@
     if (!fork) { const mv = movers.find(x => x.item.kind === 'forklift' && !usedMover.has(x.id)); let g, p, yaw = 0;
       if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; yaw = mv.item.transform.rotation[2] || 0; }
       else { const F0 = s.fur.F[0]; g = L.special.mover('forklift', {}); root.add(g); p = furW(F0, [FUR.in[0] - 4000, FUR.aisle]); }
-      fork = { kind: 'forklift', g, p, yaw, speed: 1200, state: 'go', job: null, h: FUR.forkRest, jig: null }; placeCar(fork); setForks(); }
+      fork = { kind: 'forklift', g, p, yaw, speed: 1200, state: 'go', job: null, h: FUR.forkRest, jig: null, home: mv?.item.params?.station ? { at: p.slice(), yaw } : null }; placeCar(fork); setForks(); }
     // the carts: the flow in sets its carts beside the 투입 jigs (D, D2), the flow out fills its carts beside the 출하 jigs (P, P2)
     const F = s.fur.F;
     for (const k of s.ins) if (k.carts) { const sd = [-k.from.P.dir[1], k.from.P.dir[0]]; if (!k.spots.P2) k.spots.P2 = [k.spots.P[0] - sd[0] * 1400, k.spots.P[1] - sd[1] * 1400]; if (!k.src.includes('P2')) k.src.push('P2'); // a second cart spot at the source: one fills while the emptied one comes home
@@ -606,8 +606,13 @@
       if (F.state === 'fill' && F.jigIn && F.jigIn.parts.length >= F.jigIn.cap && !F.jigIn.lock && !F.inside && !R.jobs.some(j => j.F === F && j.kind === 'load')) { F.state = 'load'; R.jobs.push({ F, kind: 'load' }); } }
     // jobs in order: an unload first (the furnace is the bottleneck), then loads, then jig returns; an unload waits until its 냉각대 is clear
     const ok = j => j.kind !== 'unload' || !j.F.jigOut, rank = { unload: 0, load: 1, return: 2 };
+    /* a forklift with a station (params.station) parks there between jobs: along the aisle, turn, forks first into its place;
+       it backs out again to the aisle. Still on the aisle, it takes a new job at once */
+    const hm = fork.home, off = hm && Math.hypot(fork.p[0] - hm.at[0], fork.p[1] - hm.at[1]) > 50, gate = hm && [hm.at[0], at_(R.F[0], [0, FUR.aisle])[1]];
+    if (fork.job?.park && !fork.job.i && R.jobs.some(ok)) fork.job = null;
+    if (hm && off && !fork.job && !R.jobs.some(ok)) { fork.job = { park: true, steps: [{ go: gate }, { turn: hm.yaw }, { go: hm.at }], i: 0 }; fork.t = 0; }
     if (!fork.job && R.jobs.some(ok)) { R.jobs.sort((a, b) => rank[a.kind] - rank[b.kind]); const j = R.jobs.find(ok); R.jobs.splice(R.jobs.indexOf(j), 1);
-      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0 }; fork.t = 0; }
+      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0 }; if (hm && !off) fork.job.steps.unshift({ back: gate }); fork.t = 0; }
     forkJob(dt);
     const state = R.F.some(F => F.state === 'bake') ? 'busy' : R.F.some(F => F.state === 'load' || F.state === 'wait') ? 'blocked' : 'idle'; s[state] += dt; s.state = state; }
   for (const s of st.values()) if (s.furBlocks?.length) furnaceInit(s);
