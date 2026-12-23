@@ -32,9 +32,12 @@
       const b = new T.Box3().setFromObject(o), h = b.max.y - b.min.y; if (h > LOW) o.scale.y *= LOW / h;
       if (path === 'building.walls') o.traverse(x => { if (x.isMesh) x.material = wallMat; });
     } else if (path === 'nav.paths') routeLook(o); }
-  function routeLook(o) { const c = linear(0x7f9fc6); o.traverse(x => { if (!x.isMesh && !x.isLine) return;
-    if (x.geometry.type === 'CircleGeometry') { x.userData.off = true; x.visible = false; return; } // the round joints show through a see-through band
-    x.material.color.copy(c); Object.assign(x.material, { transparent: true, opacity: 0.45, depthWrite: false }); }); }
+  // AMR routes are drawn together as lanes (drawLanes); a route's own band stays unseen, to be clicked
+  function routeLook(o) { const c = linear(0x7f9fc6), amr = o.userData.lane; o.traverse(x => { if (!x.isMesh && !x.isLine) return;
+    if (x.geometry.type === 'CircleGeometry' || (amr && x.geometry.type !== 'PlaneGeometry')) { x.userData.off = true; x.visible = false; return; } // the round joints show through a see-through band
+    x.material.color.copy(c); Object.assign(x.material, { transparent: true, opacity: amr ? 0 : 0.45, depthWrite: false }); }); }
+  let lanes = null, laneOf = null;
+  function drawLanes() { const paths = tab === 'factory' ? ed().doc.nav?.paths || [] : []; if (paths !== laneOf) { if (lanes) stage.world.remove(lanes); laneOf = paths; lanes = SCN.laneObj(paths); stage.world.add(lanes); } lanes.visible = SHOW.routes; }
   const ov = stage.overlay; // selection marker, machine envelope: not mirrored
   const toS = p => new T.Vector3(...S.storedToScene([p[0], p[1], p[2] ?? 0]));
   const fromS = v => S.sceneToStored([v.x, v.y, v.z]);
@@ -118,6 +121,7 @@
     // every mesh of a hidden line is hidden itself: picking looks at the mesh's own flag
     const set = (o, on) => o.traverse(x => { x.visible = on && !x.userData.off; });
     for (const { obj } of objs.values()) { if (obj.userData.zoneLine) set(obj, !f || SHOW.zones); if (obj.userData.walkLine) set(obj, !f || SHOW.walks); if (obj.userData.routeLine) set(obj, !f || SHOW.routes); obj.traverse(o => { if (o.userData.cell) set(o, !f || SHOW.cells); }); }
+    drawLanes();
     for (const [k, id] of [['zones', 'zoneChip'], ['walks', 'walkChip'], ['routes', 'routeChip'], ['cells', 'cellChip'], ['mtags', 'mtagChip'], ['otags', 'otagChip'], ['flows', 'flowChip']]) { const b = $(id); if (b) { b.hidden = !f; b.classList.toggle('on', SHOW[k]); } } }
   const DOOR = new Map(); // 문 열기 · 닫기 in Factory Builder (stepDoors)
   OneShow.onRoutes(on => { SHOW.routes = on; applyLayers(); if (sel && !shown(objs.get(sel)?.obj)) select(null); });
@@ -131,7 +135,7 @@
       if (prev && prev.data === w.data) { keep.set(w.id, prev); objs.delete(w.id); continue; }
       if (prev) { root.remove(prev.obj); objs.delete(w.id); }
       const obj = tab === 'factory' ? buildFactoryObj(w.it, doc) : buildMachineObj(w.n);
-      if (w.it) dress(obj, w.it.path);
+      if (w.it) { if (w.it.path === 'nav.paths') obj.userData.lane = w.it.item.kind === 'amr'; dress(obj, w.it.path); }
       obj.userData.id = w.id; obj.traverse(o => { o.userData.pick = w.id; });
       if (w.it && w.it.path === 'markings' && w.it.item.kind === 'zone') obj.userData.zoneLine = true;
       if (w.it && w.it.path === 'markings' && w.it.item.kind === 'aisle') obj.userData.walkLine = true;

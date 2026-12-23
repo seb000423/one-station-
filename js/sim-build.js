@@ -81,10 +81,12 @@
     }
   };
   for (const it of items) { if (it.path === 'blocks' && progIds.has(it.item.parent ?? it.item.params?.cell)) continue;
+    if (it.path === 'nav.paths' && it.item.kind === 'amr') continue; // drawn together as lanes (below)
     let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o);
     if (showroom) styleObject(o, it.path);
     root.add(o); objs.set(it.id, { o, it }); }
   if (showroom) setHeights(xr.isPresenting);
+  const lanes = SC.laneObj(fdoc.nav?.paths); root.add(lanes);
 
   // floor: the plant area edged by a painted yellow safety line (100 mm) on the concrete, the stage grid underneath
   const r = SC.slabRect(fdoc), w = (r.x1 - r.x0) / 1000, d = (r.y1 - r.y0) / 1000, c = SC.toS([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0]);
@@ -606,13 +608,13 @@
       if (F.state === 'fill' && F.jigIn && F.jigIn.parts.length >= F.jigIn.cap && !F.jigIn.lock && !F.inside && !R.jobs.some(j => j.F === F && j.kind === 'load')) { F.state = 'load'; R.jobs.push({ F, kind: 'load' }); } }
     // jobs in order: an unload first (the furnace is the bottleneck), then loads, then jig returns; an unload waits until its 냉각대 is clear
     const ok = j => j.kind !== 'unload' || !j.F.jigOut, rank = { unload: 0, load: 1, return: 2 };
-    /* a forklift with a station (params.station) parks there between jobs: along the aisle, turn, forks first into its place;
-       it backs out again to the aisle. Still on the aisle, it takes a new job at once */
+    /* a forklift with a station (params.station) parks there between jobs: along the aisle, forks first into its place, then
+       turned as it was put there; it turns back and backs out to the aisle. Still on the aisle, it takes a new job at once */
     const hm = fork.home, off = hm && Math.hypot(fork.p[0] - hm.at[0], fork.p[1] - hm.at[1]) > 50, gate = hm && [hm.at[0], at_(R.F[0], [0, FUR.aisle])[1]];
     if (fork.job?.park && !fork.job.i && R.jobs.some(ok)) fork.job = null;
-    if (hm && off && !fork.job && !R.jobs.some(ok)) { fork.job = { park: true, steps: [{ go: gate }, { turn: hm.yaw }, { go: hm.at }], i: 0 }; fork.t = 0; }
+    if (hm && off && !fork.job && !R.jobs.some(ok)) { fork.job = { park: true, steps: [{ go: gate }, { turn: face(R.F[0]) }, { go: hm.at }, { turn: hm.yaw }], i: 0 }; fork.t = 0; }
     if (!fork.job && R.jobs.some(ok)) { R.jobs.sort((a, b) => rank[a.kind] - rank[b.kind]); const j = R.jobs.find(ok); R.jobs.splice(R.jobs.indexOf(j), 1);
-      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0 }; if (hm && !off) fork.job.steps.unshift({ back: gate }); fork.t = 0; }
+      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0 }; if (hm && !off) fork.job.steps.unshift({ turn: face(j.F) }, { back: gate }); fork.t = 0; }
     forkJob(dt);
     const state = R.F.some(F => F.state === 'bake') ? 'busy' : R.F.some(F => F.state === 'load' || F.state === 'wait') ? 'blocked' : 'idle'; s[state] += dt; s.state = state; }
   for (const s of st.values()) if (s.furBlocks?.length) furnaceInit(s);
@@ -711,10 +713,25 @@
   function route(s) { if (s.outs.length < 2) return s.outs[0]; let best = null, tot = 0; for (const k of s.outs) { k.credit += k.ratio; tot += k.ratio; if (!best || k.credit > best.credit) best = k; } best.credit -= tot; return best; }
   const free = s => !s.inQ && !s.inRes && !(s.kind === 'store' && s.buf.length >= 40);
 
+  /* the light on the floor ahead of every AMR (user 2026-12-23): along the way it moves (behind a 지게차 that backs out), long while it
+     drives, short ahead of its front while it stands. from = the front edge, go / rest = the length (m) */
+  const BEAM = { amr: { from: 0.4, go: 3, rest: 0.9 }, forklift: { from: 0.6, go: 4, rest: 1.9 }, arms: { from: 0.35, go: 1.3, rest: 0.7 } };
+  let lamps = null;
+  function beamStep(dt) {
+    if (!lamps) { const by = new Map(), put = (g, k) => { if (g && !by.has(g)) by.set(g, { g, k: BEAM[k], b: null, len: BEAM[k].rest, x: g.position.x, z: g.position.z }); };
+      for (const m of movers) if (BEAM[m.item.kind]) put(objs.get(m.id)?.o, m.item.kind);
+      for (const c of [...links.map(k => k.car), ...patrols.map(p => p.c), fork, ...[...st.values()].map(s => s.fork)]) if (c && BEAM[c.kind]) put(c.g, c.kind);
+      for (const s of st.values()) if (s.pc) put(s.pc.am.o, 'arms');
+      lamps = [...by.values()]; for (const e of lamps) { e.b = SC.beamObj(); e.turn = 0; root.add(e.b); } }
+    for (const e of lamps) { const p = e.g.position, dx = p.x - e.x, dz = p.z - e.z, v = Math.hypot(dx, dz) / dt; e.x = p.x; e.z = p.z;
+      const yaw = e.g.rotation.y, on = v > 0.05; if (on) { e.turn = Math.atan2(-dz, dx) - yaw; } else if (e.len <= e.k.rest + 0.01) e.turn = 0;
+      const to = on ? e.k.go : e.k.rest; e.len += Math.sign(to - e.len) * Math.min(Math.abs(to - e.len), 5 * dt);
+      const a = yaw + e.turn; e.b.position.set(p.x + Math.cos(a) * e.k.from, 0.017, p.z - Math.sin(a) * e.k.from); e.b.rotation.y = a; e.b.scale.x = e.len; } }
+
   /* ------------------------------------------------------------------ one step (dt s of factory time) */
   let simT = 0;
   function step(dt) {
-    simT += dt; if (phaseAt < phases.length) phaseStep(); for (const c of cells) cellStep(c, dt);
+    beamStep(dt); simT += dt; if (phaseAt < phases.length) phaseStep(); for (const c of cells) cellStep(c, dt);
     // a cell's finished round: one part out at its outlet, along the conveyor to the next machine (queued at its inlet)
     for (const k of cellLinks) { const c = k.cell; while (c.sent < (c.made || c.rounds) && (k.q.length + 1) * k.pitch < k.len) { c.sent++; const own = c.done.shift(), pt = own || newPart(k.pts[0]), n = k.q.length, u = Math.max(0, 1 - n * k.pitch / k.len); k.q.push(pt);
         animate(pt, [...(own ? [own.p, [own.p[0], own.p[1], 1800], [k.pts[0][0], k.pts[0][1], 1800]] : []), k.pts[0], ...k.pts.slice(1, -1), along(k.pts, u)], Math.max(1, k.len * u / k.v), () => { pt.ready = true; }); }
@@ -847,7 +864,7 @@
   /* 보기 켜고 끄기 (user 2026-12-20, like the builder's): floor lines, routes, cell areas and the name tags, each on its own chip.
      Remembered in this browser; nothing in the saved simulation changes. */
   const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, carts: false }, read('one.sim.view') || {}, { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js); the name tags too (OneHud.mode)
-  const applyShow = () => { for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
+  const applyShow = () => { lanes.visible = SHOW.routes; for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
     if (k) o.visible = SHOW[k]; o.traverse(x => { if (x.userData.cell) x.visible = SHOW.cells; }); } };
   let routeChip = null;
   for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 경로', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'], ['carts', '대차 수량', '대차에 실린 개수 표시']]) {
@@ -1008,7 +1025,7 @@
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; }, get pace() { return pace; }, phaseTimes: () => phaseTimes().map((t, i) => ({ name: phases[i].name, t, real: phases[i].at != null })),
     // for ONE MONITOR (mirror): steps without the panel, whether every model is in, and the figures of this page's panel as data
     hop(n) { for (let i = 0; i < n; i++) step(0.1); }, get disposed() { return disposed; },
-    ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!partReady) wait = true; if (!wait && !ready) { ready = true; cells.forEach(cellStart); } return !wait; },
+    ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!partReady) wait = true; if (!wait && !ready) { ready = true; cells.forEach(cellStart); beamStep(0.1); } return !wait; },
     spots: spotsNow, // the name tags: { id, at (scene, m), name, state, bad, note, card() }
     info() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0);
       return { name: chosen.name, t: simT, cycle: cycleT(), phase: phaseAt === phases.length ? '연속 생산' : phases[phaseAt - 1]?.name || '', phases: phaseTimes().map((t, i) => ({ name: phases[i].name, t })), area: { x: c.x, z: c.z, width: w, depth: d, height: 4 }, made, ng: mstations.reduce((a, s) => a + s.ng, 0), perHour: simT > 600 ? made / simT * 3600 : null, wip: parts.filter(p => !p.ng && !stations.some(s => (s.fin && s.fin.parts.includes(p)) || (s.raw && s.raw.parts.includes(p)))).length,

@@ -334,9 +334,9 @@
     X('set_param', { id: ST['plant-brazing'], key: 'cartSpots', value: inUse.map(x => [x + OUT_CART, BY]) });
     // two kinds of AMR (user 2026-12-19): the lift AMR under the carts (the cart flows), and a 지게차 AMR (fork) at the furnaces,
     // waiting left of 투입 1 facing the furnaces
-    // 구성안 C (user 2026-12-23): its own station beside 적층 입고 대기, where it goes back to between jobs (params.station)
-    if (K) zone('지게차 스테이션', 104950, 14300, 106650, BY + 800, null);
-    X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: K ? [105800, 16300] : opt.autoPaste ? [109300, 20950] : [111000, 15500], yaw: -90, params: { variant: 'amr', ...(K ? { station: true } : {}) } });
+    // 구성안 C (user 2026-12-23): its own station in one row with 적층 입고 대기, lying along it, where it goes back to between jobs (params.station)
+    if (K) zone('지게차 스테이션', 103750, BY - 800, 106800, BY + 800, null);
+    X('add_mover', { kind: 'forklift', name: '지게차 AMR', position: K ? [105750, BY] : opt.autoPaste ? [109300, 20950] : [111000, 15500], yaw: K ? 180 : -90, params: { variant: 'amr', ...(K ? { station: true } : {}) } });
     const route = (name, points, spur) => { const id = X('add_path', { kind: 'amr', name, points, oneway: false }); if (spur) X('set_param', { id, key: 'patrol', value: false }); return id; };
     const DN = K ? 104600 : 104000; // the lane down to the furnaces (구성안 C: 0.6 m further out, clear of the AMRs waiting beside it)
     if (B) { // one way round between the main aisle and the furnaces: down x 104 m with the full carts, up x 132.5 m
