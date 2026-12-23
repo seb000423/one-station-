@@ -393,7 +393,7 @@
     const paste = [[2900, 1], [8000, -1]].map(([x, side], i) => { const cx = x + PASTE_AMR[0], m = station('plant-pastecell', x, 19300, 0, i ? 5 : 2, `2-${i + 1}. 도포`, { area_d: 2600, area_y: 150, cartLoad: CART_LOAD, cartSpots: [[cx - 1300, CART_Y], [cx + 1300, CART_Y]], ngAt: [x + side * 1770, 19100] });
       X('set_card', { id: m, card: { cycle_time: PASTE_CT, mode: 'piece' } }); return m; });
     // 4 검사: beside the line, its inlet toward the aisle
-    zone('4. 검사', 11400, 800, 17000, 20500, 'front'); const insp = station('plant-inspection', 14200, 11750, -90, 4, '4. 검사'); X('set_card', { id: insp, card: { cycle_time: 30 } });
+    zone('4. 검사', 11400, 800, 17000, 20500, 'front'); const IC = [14200, 15600].map(x => [x, CART_Y]), insp = station('plant-inspection', 14200, 11750, -90, 4, '4. 검사', { cartDrop: IC }); X('set_card', { id: insp, card: { cycle_time: 30 } });
     /* 3 브레이징: the first two furnaces of 브레이징 투입 with their support units, doors toward the aisle. Spots in the furnace's frame (js/sim-build.js FUR) */
     const FY = 35700, FX = [6200, 16100], BY = FY - 6201; zone('3. 브레이징', 300, 30900, 21000, 40000, 'back');
     const braz = station('plant-brazing', (FX[0] + FX[1]) / 2, FY, 180, 3, '3. 브레이징', { cartLoad: CART_LOAD, area_w: 20700, area_d: 9100, area_x: 500, area_y: 250 });
@@ -412,6 +412,7 @@
     route('AMR 통로', [[L, AISLE], [R, AISLE]]); route('AMR 브레이징 앞 통로', [[R, FA], [L, FA]]); route('AMR 왼쪽 통로', [[L, AISLE], [L, FA]], true); route('AMR 오른쪽 통로', [[R, FA], [R, AISLE]], true);
     paste.forEach((id, i) => e.doc.machines.find(m => m.id === id).params.cartSpots.forEach(([x, y], j) => route(`AMR 도포 대차 ${2 * i + j + 1}`, [[x, AISLE], [x, y]])));
     FX.forEach((x, i) => { route(`AMR 적층 입고 ${i + 1}`, [[x + 3035, FA], [x + 3035, BY]]); route(`AMR 냉각품 출하 ${i + 1}`, [[x - 3965, FA], [x - 3965, BY]]); });
+    IC.forEach(([x, y], i) => route(`AMR 검사 대차 ${i + 1}`, [[x, AISLE], [x, y]])); // without a lane of their own the AMR would drive over the waiting spots, where the other AMR stands
     const AS = [18300, 19900].map(x => [x, 20800]); set(zone('AMR 대기', 17400, 19900, 20800, 21700, 'front', true), { amrSlots: AS }); AS.forEach(([x, y], i) => route(`AMR 대기 ${i + 1}`, [[x, AISLE], [x, y]]));
     for (const m of paste) { X('connect_flow', { from: `${asm}.outlet`, to: `${m}.inlet`, via: 'conveyor', ratio: 0.5 }); X('connect_flow', { from: `${m}.outlet`, to: `${braz}.inlet`, via: 'amr', ratio: 1 }); }
     X('connect_flow', { from: `${braz}.outlet`, to: `${insp}.inlet`, via: 'amr', ratio: 1 });
