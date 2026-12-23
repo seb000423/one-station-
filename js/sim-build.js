@@ -444,7 +444,8 @@
   // drive to `to`, along the AMR route network when there is one (the way is planned once per goal)
   function travel(c, to, dt) { if (c.kind !== 'amr' || !NET) return driveTo(c, to, dt);
     if (c.no === undefined) c.no = carNo++;
-    if (!c.way || c.wayTo !== to) { c.way = netWay(c.p, to); c.wayTo = to; }
+    // given a new goal between two points of a lane it goes on to the next point first: it does not turn round on a one-way lane
+    if (!c.way || c.wayTo !== to) { const on = c.way && nodeIdx(c.p) < 0 ? nodeIdx(c.way[0]) : -1; c.way = netWay(on < 0 ? c.p : NET.nodes[on], to); c.wayTo = to; }
     const here = nodeIdx(c.p); if (here >= 0) claim(c, here);
     const tgt = c.way[0], ti = nodeIdx(tgt); c.want = ti;
     if (ti >= 0 && !claim(c, ti)) { const o = holdBy.get(ti); c.waitT = (c.waitT || 0) + dt; setWait(c, true); releaseFar(c);
