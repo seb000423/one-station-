@@ -16,7 +16,7 @@
     const limbs = g => g.traverse(o => { if (!o.isMesh || o.children.length || !o.visible || /^st\d_/.test(o.name)) out.add(o); });
     for (const o of root.children) { if (parts.has(o)) continue; if (cells.has(o)) for (const c of o.children) { out.add(c); limbs(c); } else if (!still.has(o)) out.add(o); }
     for (const s of S.st.values()) for (const g of s.rigs || []) limbs(g);
-    root.traverse(o => { if (o.userData.door || o.name === 'forks') out.add(o); });
+    root.traverse(o => { if (o.userData.door || o.name === 'forks' || o.userData.jaw !== undefined) out.add(o); });
     return out;
   }
 
