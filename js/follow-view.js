@@ -27,7 +27,7 @@ window.OneFollow = (cur, stage, o) => {
     return out; }
   const carrier = ct => { for (const k of cur().links) if (k.car && k.car.cart === ct) return k.car; return null; };
   function doing({ kind, c, ct, p }) {
-    if (kind === 'cart') { const by = carrier(ct); return `${by && by.state === 'carry' ? '이동 중 · ' : ''}${ct.parts.length}/${ct.cap}`; }
+    if (kind === 'cart') { const by = carrier(ct); return `${by && ['out', 'spin', 'carry'].includes(by.state) ? '이동 중 · ' : ''}${ct.parts.length}/${ct.cap}`; }
     if (kind === 'arms') return c.am.part ? '운반' : !c.am.job || c.am.job[0].wait ? '대기' : '이동';
     if (c.waiting) return '양보 대기';
     if (p) return p.parked || p.wait > 0 ? '정지' : '운행';
@@ -132,6 +132,7 @@ window.OneFollow = (cur, stage, o) => {
     place(tg, dt); moved = stage.drawn ? stage.drawn(load(tg)) : load(tg); for (const o of moved) o.position.add(shift);
     ring.visible = true; ring.position.set(pos.x, 0.03, pos.z); ring.scale.setScalar(Math.max(1, (big ? 0.1 : 0.035) * camera.position.distanceTo(pos) * tanHalf()));
     const shown = el.offsetWidth > 0, r = host.getBoundingClientRect(), p = pic.getBoundingClientRect(), A = big ? r.width / Math.max(1, r.height) : 16 / 9; if (Math.abs(cam.aspect - A) > 1e-3) { cam.aspect = A; cam.updateProjectionMatrix(); }
+    cam.layers.mask = camera.layers.mask; // X-RAY shows in the followed picture too, also when it is the big one
     if (big) { map.copy(camera, false); map.aspect = 16 / 9; map.updateProjectionMatrix(); map.updateMatrixWorld(); map.layers.enable(MARK); }
     v.set(0, 0, -30).applyMatrix4(cam.projectionMatrix); stage.tagZ = v.z;
     // the name tags lie over the canvas: none over the corner picture
