@@ -5,6 +5,31 @@
 //   OneFollow(cur, stage, o) → { set, pick, list, state, big, view, dispose }   cur() = the run (window.ONE_SIMB), stage = what draws it,
 //   o = { canvas, chipIn (where the switch goes), host (the canvas's box on the page), T (three) }.
 // ONE SIMULATION starts it at the end of this file; ONE MONITOR gives a stage over its own viewer (js/monitor-follow.js).
+// What moves in a run and what it is doing, for this page and ONE MONITOR (js/control-run.js). In a fixed order, so number i is the
+// same object after the run has started again.
+window.OneMovers = {
+  list(S) { const out = [], n = {}, add = (kind, o, sub) => { const w = { amr: 'AMR', forklift: '지게차 AMR', worker: '작업자', cart: '대차', arms: '양팔 AMR' }[kind]; n[w] = (n[w] || 0) + 1; out.push({ kind, ...o, name: `${w} ${n[w]}`, sub }); };
+    for (const k of S.links) if (k.car && k.car.kind === 'amr' && !k.join) add('amr', { c: k.car }, `${k.from.code} → ${k.to.code}`);
+    for (const p of S.patrols) add('amr', { c: p.c, p }, '');
+    if (S.fork) add('forklift', { c: S.fork }, '');
+    for (const s of S.st.values()) if (s.fork) add('forklift', { c: s.fork }, '');
+    for (const k of S.links) if (k.car && k.car.kind !== 'amr' && !k.join) add(k.car.kind, { c: k.car }, `${k.from.code} → ${k.to.code}`);
+    for (const s of S.st.values()) if (s.pc) { const { am, F, W } = s.pc; add('arms', { c: { am, g: am.o, get p() { return W(am.p); }, get yaw() { return F.yaw + am.yaw; }, get part() { return am.part; } } }, ''); }
+    for (const ct of S.carts) add('cart', { ct }, '');
+    for (const t of out) if (n[t.name.replace(/ \d+$/, '')] === 1) t.name = t.name.replace(/ \d+$/, ''); // the only one of its kind: no number
+    return out; },
+  carrier(S, ct) { for (const k of S.links) if (k.car && k.car.cart === ct) return k.car; return null; },
+  doing(S, { kind, c, ct, p }) {
+    if (kind === 'cart') { const by = this.carrier(S, ct); return `${by && ['out', 'spin', 'carry'].includes(by.state) ? '이동 중 · ' : ''}${ct.parts.length}/${ct.cap}`; }
+    if (kind === 'arms') return c.am.part ? '운반' : !c.am.job || c.am.job[0].wait ? '대기' : '이동';
+    if (c.waiting) return S.t - c.waitAt > 600 ? '길 막힘' : '양보 대기'; // ten minutes: the routes leave it no way past
+    if (p) return p.parked || p.wait > 0 ? '정지' : '운행';
+    if (c === S.fork) return c.jig ? `지그 운반 · ${c.jig.parts.length}/${c.jig.cap}` : c.job ? '이동' : '대기';
+    if (c.cart) return ({ align: '대차 들기', raise: '대차 들기', square: '대차 내리기', lower: '대차 내리기' })[c.state] || `대차 운반 · ${c.cart.parts.length}/${c.cart.cap}`;
+    return { wait: '대기', idle: '대기', fetch: '대차로 이동', collect: '빈 대차 대기', load: '싣기', unload: '내리기', go: '운반', back: '복귀' }[c.state] || '';
+  },
+};
+
 window.OneFollow = (cur, stage, o) => {
   'use strict';
   const { canvas, chipIn, T = window.THREE, host = canvas.parentElement } = o, $ = id => document.getElementById(id), app = document.querySelector('.hud-app'), { camera, controls } = stage;
@@ -14,27 +39,7 @@ window.OneFollow = (cur, stage, o) => {
   const DIST = { amr: 4.4, forklift: 6.2, worker: 4, cart: 4.4, arms: 4.4 };
 
   /* ---------------------------------------------------------------- what can be followed */
-  // kept in a fixed order, so number i is the same object after the run has started again
-  function targets() { const S = cur(), out = [], n = {}, add = (kind, o, sub) => { const w = { amr: 'AMR', forklift: '지게차 AMR', worker: '작업자', cart: '대차', arms: '양팔 AMR' }[kind]; n[w] = (n[w] || 0) + 1; out.push({ kind, ...o, name: `${w} ${n[w]}`, sub }); };
-    for (const k of S.links) if (k.car && k.car.kind === 'amr' && !k.join) add('amr', { c: k.car }, `${k.from.code} → ${k.to.code}`);
-    for (const p of S.patrols) add('amr', { c: p.c, p }, '');
-    if (S.fork) add('forklift', { c: S.fork }, '');
-    for (const s of S.st.values()) if (s.fork) add('forklift', { c: s.fork }, '');
-    for (const k of S.links) if (k.car && k.car.kind !== 'amr' && !k.join) add(k.car.kind, { c: k.car }, `${k.from.code} → ${k.to.code}`);
-    for (const s of S.st.values()) if (s.pc) { const { am, F, W } = s.pc; add('arms', { c: { am, g: am.o, get p() { return W(am.p); }, get yaw() { return F.yaw + am.yaw; }, get part() { return am.part; } } }, ''); }
-    for (const ct of S.carts) add('cart', { ct }, '');
-    for (const t of out) if (n[t.name.replace(/ \d+$/, '')] === 1) t.name = t.name.replace(/ \d+$/, ''); // the only one of its kind: no number
-    return out; }
-  const carrier = ct => { for (const k of cur().links) if (k.car && k.car.cart === ct) return k.car; return null; };
-  function doing({ kind, c, ct, p }) {
-    if (kind === 'cart') { const by = carrier(ct); return `${by && ['out', 'spin', 'carry'].includes(by.state) ? '이동 중 · ' : ''}${ct.parts.length}/${ct.cap}`; }
-    if (kind === 'arms') return c.am.part ? '운반' : !c.am.job || c.am.job[0].wait ? '대기' : '이동';
-    if (c.waiting) return cur().t - c.waitAt > 600 ? '길 막힘' : '양보 대기'; // ten minutes: the routes leave it no way past
-    if (p) return p.parked || p.wait > 0 ? '정지' : '운행';
-    if (c === cur().fork) return c.jig ? `지그 운반 · ${c.jig.parts.length}/${c.jig.cap}` : c.job ? '이동' : '대기';
-    if (c.cart) return ({ align: '대차 들기', raise: '대차 들기', square: '대차 내리기', lower: '대차 내리기' })[c.state] || `대차 운반 · ${c.cart.parts.length}/${c.cart.cap}`;
-    return { wait: '대기', idle: '대기', fetch: '대차로 이동', collect: '빈 대차 대기', load: '싣기', unload: '내리기', go: '운반', back: '복귀' }[c.state] || '';
-  }
+  const targets = () => window.OneMovers.list(cur()), carrier = ct => window.OneMovers.carrier(cur(), ct), doing = t => window.OneMovers.doing(cur(), t);
 
   /* ---------------------------------------------------------------- state */
   let clipped = '', on = false, big = false, no = 0, view = 'back', list = [], tg = null;

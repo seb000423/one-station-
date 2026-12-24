@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ONE MONITOR · 관제</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
+<link rel="stylesheet" href="css/control.css">
+</head>
+<body>
+<div class="app" id="app">
+  <div class="stage" id="stage"><canvas id="gl" aria-label="공장 3D. 끌어서 돌리고 휠로 확대합니다."></canvas><div id="tags"></div></div>
+  <div class="top"><div class="crumb" id="crumb">ONE MONITOR</div><button type="button" id="name" aria-expanded="false" aria-controls="list"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><p id="sum"></p><div class="kpi" id="kpi"></div></div>
+  <nav class="rail box" id="rail" aria-label="메뉴"></nav>
+  <main class="board" id="board"><div class="grid-stack" id="grid"></div></main>
+  <div class="tools" id="tools"></div>
+  <div class="ride" id="ride" hidden><div><b></b><span class="seg box"><button type="button" data-ride="back">뒤</button><button type="button" data-ride="ride">탑승</button><button type="button" data-ride="top">위</button></span><span class="seg box"><button type="button" data-ride="big" aria-label="크게 보기">크게</button><button type="button" data-ride="off" aria-label="따라가기 끝내기">닫기</button></span></div></div>
+  <footer class="dock box" id="dock">
+    <div class="ctl"><button type="button" id="play" aria-label="재생"></button><span id="now"></span><select id="sp" aria-label="배속"></select><select id="ph" aria-label="공정 단계로 이동"></select></div>
+    <div class="time" id="time" role="slider" tabindex="0" aria-label="보고 있는 시각"><canvas id="lanes"></canvas><i id="brush" hidden></i></div>
+    <div class="key" id="key"></div>
+    <div class="dockb"><button type="button" class="edge" id="edge" hidden>지금으로</button><button type="button" class="btn" id="zall" hidden></button><button type="button" class="btn" id="more" aria-expanded="false">자세히</button></div>
+  </footer>
+  <div class="pop box" id="list" hidden></div>
+  <div class="pop box" id="note" hidden></div>
+  <div class="bar box" id="desk" hidden></div>
+  <div class="bar box" id="zed" hidden></div>
+  <div class="toast box" id="toast" hidden><span></span><button type="button" class="btn">멈추기</button></div>
+  <div id="load" role="status"><span>관제 화면을 여는 중입니다</span><i></i></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack-all.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/motion@15.0.3/dist/motion.js"></script>
+<script src="js/sim-saves.js"></script>
+<script src="js/one-show.js"></script>
+<script src="js/monitor-sim.js"></script>
+<script src="js/control-run.js"></script>
+<script src="js/control-scene.js"></script>
+<script src="js/control-app.js"></script>
+</body>
+</html>
