@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LineSim, simulateLine, type LineModel } from '../src/line';
-import { buildFactoryLine, factoryCapacity, DAY, type FactoryGraph } from '../src/factory-line';
+import { buildFactoryLine, factoryCapacity, lineYield, DAY, type FactoryGraph } from '../src/factory-line';
 
 const C = (v: number) => ({ kind: 'const' as const, v });
 
@@ -74,5 +74,11 @@ describe('factory line with 공정 조건', () => {
     g.links[0]!.len = 598000; // 1,200 s a trip: 72 trips a day × 32 = 2,304
     const d = perDay(g); expect(d).toBeGreaterThan(2250); expect(d).toBeLessThanOrEqual(2320);
     expect(perDay(g, { carriers: { CAR_A_P: { count: 2 } } })).toBeGreaterThan(2700);
+  });
+  it('the plan counts good parts: raw material is released for the 불량 too, so a line with capacity to spare makes 2,800', () => {
+    const g = graph(320, 5); g.stations[0]!.ok = 0.95; g.stations[1]!.ok = 0.97;
+    const r = simulateLine(buildFactoryLine(g, { targetPerDay: 2800 }), 9 * DAY, { warmup: 3 * DAY, seed: 1 }), d = (r.produced / r.measured) * DAY;
+    expect(d).toBeGreaterThan(2720); expect(d).toBeLessThan(2880);
+    expect(lineYield(g, g.stations[0]!.id)).toBeCloseTo(0.95 * 0.97 * (g.stations.slice(2).filter(s => s.mode !== 'batch').reduce((a, s) => a * (s.ok ?? 1), 1)), 6);
   });
 });
