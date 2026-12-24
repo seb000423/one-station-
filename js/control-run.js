@@ -54,6 +54,14 @@
     const near = (id, back) => S.graph.links.filter(l => (back ? l.to : l.from) === id).map(l => machOf(back ? l.from : l.to)).filter(Boolean);
     for (const m of mach) { const id = m.kind === 'fur' ? m.f.s.id : m.id; m.chain = [...near(id, true), m.kind === 'fur' ? machOf(id) || m : m, ...near(id, false)].filter((x, i, l) => l.indexOf(x) === i); }
 
+    /** the machines a machine's parts come from ('up') and go to ('down'), at most `deep` steps away: [{ a, b, far, step, dir }], a → b the way the parts go */
+    const unit = id => { const h = machOf(id); return !h ? [] : h.hub ? mach.filter(m => m.f && m.f.s.id === id) : [h]; }, idOf = m => m.f ? m.f.s.id : m.id;
+    function linked(m, deep = 2) { const out = [], drawn = new Set(), seen = new Set([m]); for (const dir of ['up', 'down']) { let edge = [m]; for (let step = 1; step <= deep && edge.length; step++) { const next = [];
+        for (const id of new Set(edge.map(idOf))) for (const l of S.graph.links) if ((dir === 'up' ? l.to : l.from) === id) for (const far of unit(dir === 'up' ? l.from : l.to)) { const near_ = edge.find(q => idOf(q) === id), key = dir + near_.i + '>' + far.i; if (far === m || drawn.has(key) || (seen.has(far) && (far.f || !next.includes(far)))) continue; drawn.add(key); if (!seen.has(far)) { seen.add(far); next.push(far); } out.push({ a: dir === 'up' ? far : near_, b: dir === 'up' ? near_ : far, far, step, dir }); } edge = next; } } return out.sort((p, q) => p.step - q.step).slice(0, 8); }
+    /** what a stop at m since `a` did to a linked machine by t, only from what the record holds: 'block' it blocked after, 'starve' it worked before and has stood without a new part for LIMIT s (only a guess: a buffer or a planned wait looks the same), '' nothing seen */
+    function effect(k, a, t) { const m = k.far, s = at(m.seg, t); if (!s || t < a) return ''; if (k.dir === 'up') return !m.f && s.v === 2 && s.a > a ? 'block' : ''; if (m.f || s.v !== 0) return '';
+      const was = m.seg[m.seg.indexOf(s) - 1]?.v === 1 && s.a > a - LIMIT; return was && t - Math.max(a, s.a) > LIMIT && (at(m.made, t)?.v || 0) === (at(m.made, Math.max(a, s.a))?.v || 0) ? 'starve' : ''; }
+
     /* ---- the record ---- */
     const events = [], kpi = [], v = new Float32Array(W); let n = 0, from = 0, trimAt = 600;
     const read = (o, ng) => { const p = o.position, q = o.quaternion, s = o.scale; v[0] = p.x; v[1] = p.y; v[2] = p.z; v[3] = q.x; v[4] = q.y; v[5] = q.z; v[6] = q.w; v[7] = s.x; v[8] = s.y; v[9] = s.z; v[10] = o.visible ? 1 : 0; v[11] = ng ? 1 : 0; return v; };
@@ -80,7 +88,7 @@
         for (const x of tracks.values()) b += x.bytes; for (const x of parts) b += x.bytes; if (b > CAP) { from = Math.max(from, from + (t - from) * 0.35); for (const x of tracks.values()) x.trim(from); for (let i = parts.length; i--;) if (parts[i].dead < from) parts.splice(i, 1); else parts[i].trim(from); if (run.t < from) run.t = from; } } }
     function step(want, ms) { const end = performance.now() + ms; while (S.t + H / 2 < want && performance.now() < end) { S.hop(1); n++; if (n % POSE === 0) pose(); machines(); if (n % STATE === 0) vehicles(); } }
 
-    const run = { id, S, w, T, tracks, parts, partGeo, partMat, mach, cars, events, kpi, LIMIT, info: null, playing: true, speed: 10, t: 0, goal: null, pace: 0, close, at, machOf,
+    const run = { id, S, w, T, tracks, parts, partGeo, partMat, mach, cars, events, kpi, LIMIT, info: null, linked, effect, playing: true, speed: 10, t: 0, goal: null, pace: 0, close, at, machOf,
       get edge() { return S.t; }, get from() { return from; }, phases: () => S.phaseTimes(), live: () => S.t - run.t < 3,
       go(t) { t = Math.max(from, t); run.goal = null; if (t <= S.t - H) run.t = t; else run.goal = t; },
       /** once a frame: the shown time goes on, the run is worked out a little ahead of it */
