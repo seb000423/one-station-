@@ -1837,7 +1837,7 @@
   const flowMatOf = i => flowMats[i % FLOW_COL.length] || (flowMats[i % FLOW_COL.length] = new T.MeshBasicMaterial({ color: FLOW_COL[i % FLOW_COL.length], side: T.DoubleSide, depthWrite: false, transparent: true, opacity: 0.95 }));
   function flowWays(doc, items) { const E = window.OneTwin.engine, paths = (doc.nav?.paths || []).filter(q => q.points.length > 1);
     // buildGraph joins vertices only. Insert branch ends in travel order on a copy of each aisle.
-    const join = 300, ends = paths.flatMap(q => [q.points[0], q.points[q.points.length - 1]].map(p => ({ q, p })));
+    const join = 300, ends = paths.flatMap(q => q.points.map(p => ({ q, p }))); // every route point, as the simulation joins them (NET in sim-build.js)
     const routes = paths.map(q => {
       const points = [q.points[0].slice(0, 2)];
       for (let i = 1; i < q.points.length; i++) {
@@ -1852,13 +1852,13 @@
         for (const { p } of cuts) points.push(p.slice(0, 2));
         points.push(b.slice(0, 2));
       }
-      return { points };
+      return { points, oneway: !!q.oneway };
     });
     const g = routes.length ? E.buildGraph(routes, join) : null, ways = [], use = new Map();
     const dx = d => Math.abs(d[0]) >= Math.abs(d[1]), bend = (from, to, alongX) => (Math.abs(from[0] - to[0]) < 60 || Math.abs(from[1] - to[1]) < 60 ? [] : [alongX ? [to[0], from[1]] : [from[0], to[1]]]);
     const incoming = new Map(), validSpot = p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
     doc.flows.forEach((f, i) => { const a = items.get(f.from.split('.')[0]), b = items.get(f.to.split('.')[0]); if (!a || !b) return;
-      const src = a.item.params, cart = f.via === 'amr' && src?.cartLoad > 0, n = incoming.get(b.id) || 0, into = doc.flows.filter(x => x.to.split('.')[0] === b.id).length; if (cart) incoming.set(b.id, n + 1);
+      const src = a.item.params, cart = f.via === 'amr' && src?.cartLoad > 0, n = incoming.get(b.id) || 0, into = doc.flows.filter(x => x.to.split('.')[0] === b.id && x.via === 'amr' && items.get(x.from.split('.')[0])?.item.params?.cartLoad > 0).length; if (cart) incoming.set(b.id, n + 1);
       const pa = portsF(a), pb = portsF(b); if (!pa || !pb) return;
       const spots = src?.cartSpots, drops = b.item.params?.cartDrop, pick = cart && Array.isArray(spots) && spots[0], drop = cart && Array.isArray(drops) && drops[2 * into <= drops.length ? 2 * n : n % drops.length]; // two spots a flow; more flows than that share the spots, one each
       // params.outAt: where the finished parts really leave the machine (a line that ends at its back, onto the carts there)
