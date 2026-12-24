@@ -18,7 +18,7 @@
 |---|---|---|
 | ONE BUILDER | `/build` | `build.html`, `js/build-app.js`, 화면 틀은 ONE SIMULATION과 같고 빌더만의 모양은 `css/one-build.css` |
 | ONE SIMULATION | `/sim` | `sim.html`, `js/sim-build.js`(3D 실행), `js/sim-lab.js`(시나리오 비교 · 최적화), `css/one-hud.css` · `js/one-hud.js`(화면 틀) |
-| ONE MONITOR | `/monitor` | `console2.html`, 화면 틀은 ONE SIMULATION과 같음 |
+| ONE MONITOR | `/monitor` | `control.html`(새 관제 화면). 예전 저장본(`?save=`)과 예전 화면(`?view=classic`)은 `console2.html` |
 
 운영: https://one-station-beta.vercel.app (`main`에 병합되면 자동 배포)
 
@@ -174,7 +174,16 @@
 - 시뮬레이션 보기 스위치 값은 `one.sim.view`에 남음. 대차 수량은 처음에 꺼져 있음.
 - 따라가기 (2026-12-22, `js/follow-view.js`): `보기 > 따라가기` 또는 움직이는 객체(AMR · 양팔 AMR · 지게차 AMR · 대차)를 누르면 오른쪽 위 작은 화면이 그 객체를 따라감. 시점은 뒤에서 · 탑승 · 위에서, 크게 보기는 전체 화면과 자리를 바꿈. 그리기는 `js/one-stage.js`의 `setInset` · `setView`. 새 움직이는 객체를 만들면 `targets()`에 넣어야 목록에 나옴. 원 모니터에서도 시뮬레이션을 볼 때 같은 화면으로 됨 (`js/monitor-follow.js`: 계산은 숨긴 실행 화면에서, 그리기는 realvirtual 화면 위에. 작은 화면에는 바닥 거울 반사가 없음).
 
-**ONE MONITOR (2026-12-22)**
+**ONE MONITOR 새 관제 화면 (2026-12-24)**
+
+- `control.html` + `css/control.css`, `js/control-run.js`(숨은 `/sim.html?mirror=1` 실행과 기록), `js/control-scene.js`(어두운 3D), `js/control-app.js`(이름표, 카드, 시간 기록, 편집). realvirtual을 쓰지 않습니다.
+- 시계는 하나입니다. 지난 기록을 보는 동안 실행은 멈추고, 재생이 끝까지 오면 이어서 계산합니다. 자세 기록이 160MB를 넘으면 오래된 것부터 지웁니다.
+- 한 번 누르면 고르기만 합니다. 카메라는 `가까이 보기`, `위치로 가기`, `따라가기`에서만 움직입니다.
+- 패널 배치(`one.ctl.panels.v4`)와 구역(`one.ctl.zones.<시뮬레이션>`)은 브라우저에 저장합니다.
+- 이상 기준은 가정입니다: 배출 막힘과 꺼냄 대기 60초, 차량 길 막힘 600초.
+- 값은 모두 시뮬레이션 계산값이고 현장 신호와 연결되어 있지 않습니다.
+
+**ONE MONITOR 예전 화면 (2026-12-22)**
 - 모니터링 목록 맨 위에 예시 공정 A · B(기본 항목, `js/sim-saves.js`. 구성안 C는 목록에 없고 주소 `?sim=example-c`로만 열림)와 ONE BUILDER에서 저장한 시뮬레이션이 나오고, 고르면 realvirtual 화면에서 재생 (`/monitor?sim=<id>`). 같은 브라우저에 저장한 것만 보임.
 - 방식 (`js/monitor-sim.js`): 숨긴 `/sim?sim=<id>&mirror=1`이 계산하고, 3D 장면은 브라우저에서 GLB로 바꿔 한 번 넘긴 뒤 움직이는 객체의 위치 · 회전 · 보임만 매 프레임 복사. 시뮬레이션에 움직이는 객체를 새로 넣으면 `movingNodes`에 걸리는지 확인.
 - 질감 (`js/monitor-look.js`): realvirtual 자체 렌더러 설정(조명 모드, 공장 HDRI, 그림자, 주변광 차폐, 바닥 반사)을 켜고, 시뮬레이션과 같은 밝은 회색 광택 바닥(설비가 비침)과 옅은 선 · 보행로 · AMR 경로 색, 같은 시점 각도와 도장 · 금속 표면의 결을 재질에 더함. 설비 색은 차분하게 낮추고 신호등 · 비상정지 색은 그대로 둠. 바닥 선은 옅은 노랑, AMR 경로는 청회색. 시뮬레이션의 외벽은 모니터에서만 1.1 m로 낮춰 보임. 저장본과 시뮬레이션에 똑같이 적용. 초당 24장보다 느리면 반사 해상도, 차폐, 그림자 · 화면 해상도, 반사 갱신 횟수 순서로 스스로 낮춤. 바닥 반사는 끄지 않음 (2026-12-22 사용자가 설비가 비치는 느낌을 원함) (`MonitorLook.auto`).
@@ -205,7 +214,7 @@
 3. 시나리오 비교에 추이 그래프와 이벤트 기록 (시안 있음, 보류)
 4. 시뮬레이션을 세 개 이상 비교, 기준 선택(생산량 · 시간 · 인건비)
 5. 제품 여러 개와 공용 설비 우선순위(도착 순서 · 고정 순위 · 순차)
-6. ONE MONITOR 화면 교체 (`/monitor`를 교체할지 따로 둘지 결정 필요)
+6. ONE MONITOR 화면 교체: 2026-12-24 `/monitor`를 새 관제 화면으로 교체함
 7. 설비 정렬 기능(왼쪽 · 가운데 · 위 맞춤, 간격 균등)
 8. 디자인 개선(시안 있음, 보류)
 

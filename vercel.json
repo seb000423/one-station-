@@ -4,6 +4,7 @@
   ],
   "rewrites": [
     { "source": "/builder", "destination": "/build.html" },
+    { "source": "/monitor", "missing": [{ "type": "query", "key": "save" }, { "type": "query", "key": "view" }], "destination": "/control.html" },
     { "source": "/monitor", "destination": "/console2.html" },
     { "source": "/sim", "destination": "/sim.html" },
     { "source": "/vr", "destination": "/sim.html" },

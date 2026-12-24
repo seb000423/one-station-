@@ -92,5 +92,5 @@
       session.moving = pairs.length; session.lost = nodes.length - pairs.length; last = performance.now(); sync(); onState(''); return session;
     } catch (e) { close(); throw e; }
   }
-  window.MonitorSim = { open };
+  window.MonitorSim = { open, movingNodes, skipNode };
 })();

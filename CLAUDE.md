@@ -1,7 +1,7 @@
 # ONE_STATION — 작업 규칙
 
 ONE_STATION은 웹에서 설비·생산 라인을 꾸미고 시뮬레이션하는 사이트입니다 (https://one-station-beta.vercel.app).
-ONE BUILDER = `/build.html` (`/build`, `/builder`), ONE MONITOR = `/console2.html` (`/monitor`). 사용자는 한국어로 씁니다.
+ONE BUILDER = `/build.html` (`/build`, `/builder`), ONE MONITOR = `/control.html` (`/monitor`, 예전 저장본과 예전 화면은 `/console2.html`). 사용자는 한국어로 씁니다.
 지금 **ONE Twin 개발 기준서 R1**의 V1으로 단계 이행 중입니다 (현재 사이트를 살린 채 바닥부터 교체).
 
 **이어서 작업할 때는 `docs/handoff.md`를 먼저 읽습니다** (지금까지 만든 것, 시나리오 전제, 화면 문구 규칙과 용어, 남은 일).
