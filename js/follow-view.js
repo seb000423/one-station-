@@ -29,7 +29,7 @@ window.OneFollow = (cur, stage, o) => {
   function doing({ kind, c, ct, p }) {
     if (kind === 'cart') { const by = carrier(ct); return `${by && ['out', 'spin', 'carry'].includes(by.state) ? '이동 중 · ' : ''}${ct.parts.length}/${ct.cap}`; }
     if (kind === 'arms') return c.am.part ? '운반' : !c.am.job || c.am.job[0].wait ? '대기' : '이동';
-    if (c.waiting) return '양보 대기';
+    if (c.waiting) return cur().t - c.waitAt > 600 ? '길 막힘' : '양보 대기'; // ten minutes: the routes leave it no way past
     if (p) return p.parked || p.wait > 0 ? '정지' : '운행';
     if (c === cur().fork) return c.jig ? `지그 운반 · ${c.jig.parts.length}/${c.jig.cap}` : c.job ? '이동' : '대기';
     if (c.cart) return ({ align: '대차 들기', raise: '대차 들기', square: '대차 내리기', lower: '대차 내리기' })[c.state] || `대차 운반 · ${c.cart.parts.length}/${c.cart.cap}`;
