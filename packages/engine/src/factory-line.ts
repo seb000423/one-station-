@@ -21,8 +21,8 @@
  *    `parallel` units (furnaces) take turns loading. One charge can wait in front and one behind (투입 · 출하 자리).
  *  - a carrier link with `load` > 1 carries a cart of that many parts a trip (a batch whose time is the round trip),
  *    `count` carriers work the link; a cart's worth of parts can wait at the far end.
- * `targetPerDay` (목표 생산량): the line's raw material is released at that pace (shared between the line's starts), so
- * a line that could make more makes the plan and no more.
+ * `targetPerDay` (목표 생산량, good parts a day): the line's raw material is released at that pace plus what the 불량 on the
+ * way takes out (shared between the line's starts), so a line that could make more makes the plan and no more.
  * Scenario parameters ({@link LineParams}) override cycle times / OK rates per station and add waiting places in
  * front of a station (`extraBuffer`).
  */
@@ -74,6 +74,14 @@ export function factoryCarriers(g: FactoryGraph): { id: string; from: string; to
   return g.links.filter(k => k.kind === 'car').map(k => ({ id: linkId(k), from: k.from, to: k.to, via: k.via ?? 'AMR', count: Math.max(1, k.count ?? 1), load: Math.max(1, k.load ?? 1), cycle: carrierCycle(k) }));
 }
 
+/** share of the parts started at `id` that leave the line good: the 양품률 of every machine on the way (a furnace charge is not judged) */
+export function lineYield(g: FactoryGraph, id: string, p: LineParams = {}, seen: string[] = []): number {
+  const s = g.stations.find(x => x.id === id); if (!s || seen.includes(id)) return 1;
+  const own = s.kind === 'store' || (s.mode ?? 'piece') === 'batch' ? 1 : Math.max(0, Math.min(1, p.stations?.[id]?.okRate ?? s.ok ?? 1));
+  const out = g.links.filter(k => k.from === id && k.to !== id && g.stations.some(x => x.id === k.to)), tot = out.reduce((a, k) => a + (k.ratio ?? 1), 0);
+  return own * (tot > 0 ? out.reduce((a, k) => a + (k.ratio ?? 1) / tot * lineYield(g, k.to, p, [...seen, id]), 0) : 1);
+}
+
 export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel {
   const det = !!p.deterministic, pitch = g.pitch ?? 420;
   const nodes: NodeDef[] = [], routes: RouteDef[] = [], seen = new Set<string>();
@@ -84,7 +92,9 @@ export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel
   // where a link delivers into a station: its entry node (a waiting place in front of it when the scenario adds some)
   const entry = new Map<string, string>(), exit = new Map<string, string>();
   // where the line starts: machines and cells nothing flows into (they share the plan between them)
-  const starts = Math.max(1, g.stations.filter(s => s.kind !== 'store' && !ins(s.id).length && outs(s.id).length).length);
+  // the plan counts good parts at the end of the line, so each start releases enough more to make up for the 불량 on the way
+  const heads = g.stations.filter(s => s.kind !== 'store' && !ins(s.id).length && outs(s.id).length);
+  const good = det ? Math.max(1, heads.length) : heads.reduce((a, s) => a + lineYield(g, s.id, p), 0) || 1;
   for (const s of g.stations) {
     const o = p.stations?.[s.id] ?? {}, hasIn = ins(s.id).length > 0, hasOut = outs(s.id).length > 0;
     if (!hasIn && !hasOut) continue;
@@ -98,7 +108,7 @@ export function buildFactoryLine(g: FactoryGraph, p: LineParams = {}): LineModel
     const bSize = Math.round(o.batchSize ?? s.batch?.size ?? 0), bTime = o.batchTime ?? s.batch?.time ?? 0;
     // the line's raw material: released at the plan's pace when a target is set
     const source = (to: string) => { const src = `SRC_${s.id}`, paced = !!p.targetPerDay && !hasIn;
-      add(paced ? { kind: 'source', id: src, name: `${s.code} 원자재`, interarrival: { kind: 'const', v: DAY * starts / p.targetPerDay! }, hold: true } : { kind: 'source', id: src, name: `${s.code} 원자재` }); routes.push({ from: src, to }); };
+      add(paced ? { kind: 'source', id: src, name: `${s.code} 원자재`, interarrival: { kind: 'const', v: DAY * good / p.targetPerDay! }, hold: true } : { kind: 'source', id: src, name: `${s.code} 원자재` }); routes.push({ from: src, to }); };
     if ((s.mode ?? 'piece') === 'batch' && bSize >= 1 && bTime > 0) {
       // a furnace: one charge waits in front (투입 자리), one behind (출하 자리)
       const qi = `QIN_${s.id}`, qo = `QOUT_${s.id}`;
@@ -156,6 +166,9 @@ export function factoryCapacity(g: FactoryGraph, p: LineParams = {}): { id: stri
     if (!c) continue;
     if (!worst || c > worst.cycle) worst = { id: n.id, name: n.name ?? n.id, cycle: c, perHour: 3600 / c };
   }
-  if (worst && p.targetPerDay && worst.perHour > p.targetPerDay / 24) return { id: 'PLAN', name: '목표 생산량', cycle: DAY / p.targetPerDay, perHour: p.targetPerDay / 24 };
+  // the plan holds the line back only when the slowest place also keeps up with the extra parts that make up for the 불량
+  const heads = g.stations.filter(x => x.kind !== 'store' && !g.links.some(k => k.to === x.id) && g.links.some(k => k.from === x.id));
+  const good = p.deterministic || !heads.length ? 1 : heads.reduce((a, x) => a + lineYield(g, x.id, p), 0) / heads.length;
+  if (worst && p.targetPerDay && worst.perHour * good > p.targetPerDay / 24) return { id: 'PLAN', name: '목표 생산량', cycle: DAY / p.targetPerDay, perHour: p.targetPerDay / 24 };
   return worst;
 }
