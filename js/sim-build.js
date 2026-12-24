@@ -285,7 +285,7 @@
     const y0 = Math.min(...s.lanes.map(l => l[0][1])) - 1750, tgt = pt ? [pt.p[0], Math.max(pt.p[1] + 1200, y0)] : f.home.slice();
     const d = Math.hypot(tgt[0] - f.p[0], tgt[1] - f.p[1]);
     if (d > 30) { f.state = tgt[1] > f.p[1] + 1 && Math.abs(tgt[0] - f.p[0]) < 300 ? 'back' : 'go'; driveTo(f, tgt, dt); return; }
-    const dy = ((-90 - f.yaw + 540) % 360) - 180; if (Math.abs(dy) > 0.5) { f.yaw += Math.sign(dy) * Math.min(Math.abs(dy), 90 * dt); placeCar(f); } }
+    const dy = ((-90 - f.yaw + 540) % 360) - 180; if (Math.abs(dy) > 0.5) { if (!turnBy(f, Math.sign(dy) * Math.min(Math.abs(dy), 90 * dt))) return; } }
   for (const s of st.values()) { s.src = !s.ins.length && !s.cellIn; s.sink = !s.outs.length;
     if (s.src) { const P = s.P, at = s.kind === 'store' ? [P.outlet[0] + P.dir[0] * 900, P.outlet[1] + P.dir[1] * 900, 0] : [P.inlet[0] - P.dir[0] * 1100, P.inlet[1] - P.dir[1] * 1100, 0]; s.raw = pallet(at, s.it.item.transform.rotation[2] || 0, true); }
     if (s.sink) { const P = s.P, at = s.kind === 'store' ? [P.inlet[0] - P.dir[0] * 900, P.inlet[1] - P.dir[1] * 900, 0] : [P.outlet[0] + P.dir[0] * 1100, P.outlet[1] + P.dir[1] * 1100, 0]; s.fin = pallet(at, s.it.item.transform.rotation[2] || 0, false); }
@@ -396,13 +396,13 @@
       else if (spareCart) { c.job = { cart: spareCart, dest: hole }; c.state = 'fetch'; } // a waiting empty cart onto the 배출 spot left empty
       else if (full && !k.loading && bufFree) { c.job = { cart: full, dest: bufFree }; c.state = 'fetch'; }
       else if (empty && back) { c.job = { cart: empty, dest: back }; c.state = 'fetch'; } // an emptied cart back to the source, from the station
-      else if (k.home && Math.hypot(c.p[0] - k.home[0], c.p[1] - k.home[1]) > 50) travel(c, k.home, dt); }
+      else if (k.home && (c.way || Math.hypot(c.p[0] - k.home[0], c.p[1] - k.home[1]) > 50)) travel(c, k.home, dt); }
     // under the cart the tray rises 60 mm: it meets the cart's lift plate after 24 mm, so the cart's wheels leave the floor by 36 mm
     /* under the cart the AMR first turns in place so its length lies along the cart's length (user 2026-12-21: it lifted the
        cart askew), then lifts; it carries the cart turned with it, and at the spot turns it back square before setting it down */
     else if (c.state === 'fetch') { if (travel(c, c.job.cart.at, dt)) { c.cart = c.job.cart; c.cart.spot = null; const cy_ = c.cart.yaw || 0;
       c.aim = [cy_ + 90, cy_ - 90].sort((a, b) => Math.abs(((a - c.yaw + 540) % 360) - 180) - Math.abs(((b - c.yaw + 540) % 360) - 180))[0]; c.state = 'align'; } }
-    else if (c.state === 'align' || c.state === 'square') { const d = ((c.aim - c.yaw + 540) % 360) - 180, tr = 90 * dt; c.yaw += Math.sign(d) * Math.min(Math.abs(d), tr); placeCar(c);
+    else if (c.state === 'align' || c.state === 'square') { const d = ((c.aim - c.yaw + 540) % 360) - 180, tr = 90 * dt; if (!turnBy(c, Math.sign(d) * Math.min(Math.abs(d), tr))) return;
       if (c.state === 'square') { c.cart.yaw = c.yaw - c.off; placeCart(c.cart); }
       if (Math.abs(d) <= tr) { c.yaw = c.aim; placeCar(c); if (c.state === 'align') { c.off = c.yaw - (c.cart.yaw || 0); c.state = 'raise'; } else { c.cart.yaw = c.yaw - c.off; placeCart(c.cart); c.state = 'lower'; } c.t = 0; } }
     else if (c.state === 'raise' || c.state === 'lower') { c.t += dt; const u = Math.min(1, c.t / 1.2), h = 60 * (c.state === 'raise' ? u : 1 - u);
@@ -410,7 +410,7 @@
       if (u >= 1) { if (c.state === 'raise') c.state = c.job.round ? 'out' : 'carry'; else { c.cart.spot = c.job.dest; c.cart.bufT = simT; c.cart.yaw = wrap(c.cart.yaw || 0); c.cart = null; c.state = SRC.includes(c.job.dest) || (k.buf || []).includes(c.job.dest) || (k.spare || []).includes(c.job.dest) ? 'wait' : 'collect'; } } }
     /* a cart with one side full (자동 도포): out onto the aisle, half a turn there, and back to its spot with the empty side to the 양팔 AMR */
     else if (c.state === 'out') { if (!c.job.out) c.job.out = aisleBy(c.cart.at); const done = travel(c, c.job.out, dt); c.cart.at = c.p.slice(); c.cart.yaw = c.yaw - c.off; placeCart(c.cart); if (done) { c.aim = c.yaw + 180; c.state = 'spin'; } }
-    else if (c.state === 'spin') { const tr = 45 * dt, d = c.aim - c.yaw; c.yaw += Math.min(d, tr); placeCar(c); c.cart.yaw = c.yaw - c.off; placeCart(c.cart); if (d <= tr) { c.cart.turned = true; c.state = 'carry'; } }
+    else if (c.state === 'spin') { const tr = 45 * dt, d = c.aim - c.yaw; if (!turnBy(c, Math.min(d, tr))) return; c.cart.yaw = c.yaw - c.off; placeCart(c.cart); if (d <= tr) { c.cart.turned = true; c.state = 'carry'; } }
     else if (c.state === 'carry') { const done = travel(c, k.spots[c.job.dest], dt); c.cart.at = c.p.slice(); c.cart.yaw = c.yaw - c.off; placeCart(c.cart);
       if (done) { c.cart.at = k.spots[c.job.dest].slice(); placeCart(c.cart); c.aim = c.off + Math.round((c.yaw - c.off) / (c.both ? 180 : 360)) * (c.both ? 180 : 360); c.state = 'square'; } }
     else if (c.state === 'collect') { const e = (k.dSpots || ['D', 'D2']).map(at).find(x => x && !x.parts.length), back = SRC.find(s => !at(s)) || (k.spare || []).find(s => !at(s)); if (e && back) { c.job = { cart: e, dest: back }; c.state = 'fetch'; }
@@ -434,32 +434,69 @@
     for (;;) { let u = -1; for (let i = 0; i < N; i++) if (!done[i] && dist_[i] < Infinity && (u < 0 || dist_[i] < dist_[u])) u = i; if (u < 0 || u === t0) break; done[u] = true;
       for (const [v, w] of NET.adj[u]) if (dist_[u] + w < dist_[v]) { dist_[v] = dist_[u] + w; prev[v] = u; } }
     if (dist_[t0] === Infinity) return [to]; const way = []; for (let v = t0; v >= 0; v = prev[v]) way.unshift(NET.nodes[v].slice()); way.push(to); return way; }
-  /* 교통 관리: route points are the network's nodes; an AMR holds the node it stands on and must claim the next node of
-     its way before it drives on, first come first served. A node held by another AMR → it stops where it is (amber ring
-     = 대기) and goes on once that AMR has moved 1.5 m clear. So AMRs whose routes meet or share a stretch pass one after
-     another and keep at least a node apart on a shared stretch. Head-on meetings are avoided by the layout (one-way
-     lanes, a spur per pick-up point); a mutual wait longer than 20 s is broken by letting the AMR with the lower number go. */
+  /* 교통 관리 (user 2026-12-24: AMRs that gave way still drove through each other). Three rules, designed with Codex:
+     1. 출발 허가 (mayGo): an AMR leaves its spot only when no AMR under way comes against it on a shared stretch and nobody's
+        way or stop lies where it goes; first come, first served. Under way it is never met head-on, so nobody has to back out.
+     2. 교차점 예약 (claim): it holds the node it stands on and claims the next one, with the nodes too close to pass beside.
+     3. 차체 확인 (bump): every drive and turn, the forklift's too, is made only if the bodies (with the cart or jig carried)
+        keep BODY.gap apart. There is no "go anyway" after a time: an AMR that cannot pass waits (amber ring). */
   const holdBy = new Map(), nodeIdx = q => NET ? NET.nodes.findIndex(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300) : -1;
-  function claim(c, i) { const o = holdBy.get(i); if (o && o !== c) return false; holdBy.set(i, c); (c.held || (c.held = new Set())).add(i); return true; }
-  function releaseFar(c) { if (!c.held) return; for (const i of [...c.held]) { const n = NET.nodes[i]; if (i !== c.want && Math.hypot(n[0] - c.p[0], n[1] - c.p[1]) > 1500) { c.held.delete(i); if (holdBy.get(i) === c) holdBy.delete(i); } } }
+  // plan outlines (mm): half length, half width, how far the middle lies ahead; the AMR, a cart, the forklift with its forks, a jig on them
+  const BODY = { amr: [490, 335, 0], cart: [740, 505, 0], forklift: [1395, 485, 367], jig: [1000, 750, 1700], gap: 20, swing: 900 };
+  const roomOf = c => c.kind === 'forklift' ? 1300 : links.some(k => k.car === c && k.carts) ? BODY.swing : 600; // the circle it needs to turn, with what it may carry
+  const near_ = new Map(), NEAR = i => { if (!near_.has(i)) { const n = NET.nodes[i], lane = j => new Set([...NET.adj[j].map(e => e[0]), ...NET.adj.flatMap((l, m) => l.some(e => e[0] === j) ? [m] : [])]).size > 1; near_.set(i, lane(i) ? NET.nodes.map((_, j) => j).filter(j => j !== i && lane(j) && Math.hypot(NET.nodes[j][0] - n[0], NET.nodes[j][1] - n[1]) < BODY.swing * 2) : []); } return near_.get(i); };
+  const drives = c => c && (c.kind === 'amr' || c.kind === 'forklift'), traffic = () => [...new Set([...links.map(k => k.car), ...patrols.map(p => p.c), ...[...st.values()].map(s => s.fork), fork])].filter(drives);
+  const plate = (at, yaw, [l, w, off]) => { const r = yaw * Math.PI / 180, u = [Math.cos(r), Math.sin(r)]; return { c: [at[0] + u[0] * off, at[1] + u[1] * off], u, v: [-u[1], u[0]], l, w }; };
+  function bodyOf(c, p = c.p, yaw = c.yaw) { const out = [plate(p, yaw, BODY[c.kind])]; if (c.jig) out.push(plate(p, yaw, BODY.jig));
+    if (c.cart) { const on = !['align', 'raise', 'lower'].includes(c.state); out.push(plate(on ? p : c.cart.at, (on ? yaw - c.off : c.cart.yaw || 0) + 90, BODY.cart)); } return out; }
+  // how deep two outlines lie in each other (< 0 = that far apart, along the best of their axes)
+  const deep = (A, B) => { let m = Infinity; for (const a of [A.u, A.v, B.u, B.v]) { const h = R => R.l * Math.abs(R.u[0] * a[0] + R.u[1] * a[1]) + R.w * Math.abs(R.v[0] * a[0] + R.v[1] * a[1]); m = Math.min(m, h(A) + h(B) - Math.abs((A.c[0] - B.c[0]) * a[0] + (A.c[1] - B.c[1]) * a[1])); } return m; };
+  function bump(c, p, yaw) { if (!drives(c)) return null; const was = bodyOf(c), next = bodyOf(c, p, yaw);
+    return traffic().find(o => { if (o === c || Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) > 5500) return false; const B = bodyOf(o), d = A => Math.max(...A.flatMap(a => B.map(b => deep(a, b)))), n = d(next); return n > -BODY.gap && n > d(was) + 0.01; }) || null; } // moving apart is always allowed
+  function turnBy(c, d) { const yaw = c.yaw + d; if (bump(c, c.p, yaw)) { setWait(c, true); return false; } setWait(c, false); c.yaw = yaw; placeCar(c); return true; }
+  // the way still ahead of an AMR, from where it stands; under way = c.way, else it stands
+  const ahead = c => [...(c.lap && !c.way ? c.lap.slice(-1) : [c.p]), ...(c.way || []), ...(c.lap || [])], legs = w => w.slice(1).map((q, i) => [w[i], q]), same_ = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 300;
+  const offLeg = (q, [a, b]) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a[0] + t * dx - q[0], a[1] + t * dy - q[1]); };
+  // two ways that must not be driven at the same time: against each other on a stretch, or one ends on (or right beside) the other
+  function against(A, B, room, lap) { const la = legs(A), lb = legs(B), ea = A.at(-1), eb = B.at(-1);
+    return la.some(([a, b]) => lb.some(([p, q]) => facing(a, b, p, q))) || (!lap && (Math.hypot(ea[0] - eb[0], ea[1] - eb[1]) < room || la.some(l => offLeg(eb, l) < room - 500) || lb.some(l => offLeg(ea, l) < room - 500))); }
+  // the two stretches lie on one line, overlap and run opposite ways
+  function facing(a, b, p, q) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 1 || m < 1) return false; const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], on = r => [(r[0] - a[0]) * u[0] + (r[1] - a[1]) * u[1], Math.abs((r[1] - a[1]) * u[0] - (r[0] - a[0]) * u[1])], P = on(p), Q = on(q);
+    return Q[0] < P[0] - 0.7 * m && P[1] < 300 && Q[1] < 300 && Math.min(l, P[0]) - Math.max(0, Q[0]) > 10; }
+  // o, standing, is in the way c would take: on it, or right beside its end (what already stands beside c does not count)
+  const inWay = (o, c, way, room) => { const mine = [c.p, ...way], end = mine.at(-1), d = Math.hypot(o.p[0] - c.p[0], o.p[1] - c.p[1]) - 1;
+    return Math.hypot(o.p[0] - end[0], o.p[1] - end[1]) < Math.min(room, d) || legs(mine).some(l => offLeg(o.p, l) < Math.min(room - 500, d)); };
+  let askNo = 0; // the order in which the AMRs asked to go
+  function mayGo(c, way) { const mine = [c.p, ...way]; c.ask = c.ask || { no: ++askNo }; c.ask.way = way;
+    for (const o of traffic()) { if (o === c || (o === fork && (fork.job || (NET && c.kind === 'amr')))) continue; const room = roomOf(c) + roomOf(o);
+      if (o.way || o.lap) { if (against(mine, ahead(o), room, c.lap || o.lap)) return false; continue; }
+      if (inWay(o, c, way, room)) return false;
+      if (o.ask && o.ask.no < c.ask.no && !inWay(c, o, o.ask.way, room) && against(mine, [o.p, ...o.ask.way], room, c.lap || o.lap)) return false; } // asked first, and this one is not what it waits for
+    c.ask = null; return true; }
+  function claim(c, i) { if ([i, ...NEAR(i)].some(n => holdBy.has(n) && holdBy.get(n) !== c)) return false; holdBy.set(i, c); (c.held || (c.held = new Set())).add(i); return true; }
+  function releaseFar(c, far = BODY.swing * 2) { if (!c.held) return; for (const i of [...c.held]) { const n = NET.nodes[i]; if (i !== c.want && Math.hypot(n[0] - c.p[0], n[1] - c.p[1]) > far) { c.held.delete(i); if (holdBy.get(i) === c) holdBy.delete(i); } } }
   const waitMat = new T.MeshBasicMaterial({ color: 0xffae42, transparent: true, opacity: 0.85, depthWrite: false });
   function setWait(c, w) { if (w && !c.mark) { c.mark = new T.Mesh(new T.RingGeometry(0.7, 0.85, 32).rotateX(-Math.PI / 2), waitMat); c.mark.position.y = 0.02; c.g.add(c.mark); }
-    if (c.mark) c.mark.visible = !!w; if (!w) c.waitT = 0; c.waiting = !!w; }
+    if (c.mark) c.mark.visible = !!w; c.waitAt = w ? c.waitAt ?? simT : null; c.waiting = !!w; }
   let carNo = 0;
   // drive to `to`, along the AMR route network when there is one (the way is planned once per goal)
-  function travel(c, to, dt) { if (c.kind !== 'amr' || !NET) return driveTo(c, to, dt);
-    if (c.no === undefined) c.no = carNo++;
-    // given a new goal between two points of a lane it goes on to the next point first: it does not turn round on a one-way lane
-    if (!c.way || c.wayTo !== to) { const on = c.way && nodeIdx(c.p) < 0 ? nodeIdx(c.way[0]) : -1; c.way = netWay(on < 0 ? c.p : NET.nodes[on], to); c.wayTo = to; }
-    const here = nodeIdx(c.p); if (here >= 0) claim(c, here);
-    const tgt = c.way[0], ti = nodeIdx(tgt); c.want = ti;
-    if (ti >= 0 && !claim(c, ti)) { const o = holdBy.get(ti); c.waitT = (c.waitT || 0) + dt; setWait(c, true); releaseFar(c);
-      if (!(c.waitT > 20 && o.waiting && o.want >= 0 && holdBy.get(o.want) === c && c.no < o.no)) return false;
-      holdBy.set(ti, c); c.held.add(ti); }
-    if (forkBars(c, tgt)) { setWait(c, true); releaseFar(c); return false; }
-    setWait(c, false); const got = driveTo(c, tgt, dt); releaseFar(c); if (!got) return false;
+  function travel(c, to, dt) { if (!drives(c)) return driveTo(c, to, dt);
+    if (!c.way && Math.hypot(c.p[0] - to[0], c.p[1] - to[1]) < 1) { c.ask = null; setWait(c, false); return true; }
+    /* a new goal: the way is planned and driven once mayGo says so. Between two points of a lane it goes on to the next point
+       first (it does not turn round on a one-way lane); may it not go yet, it drives its old way to the end, off the lanes */
+    if (!c.way || c.wayTo !== to) { const net = NET && c.kind === 'amr', on = net && c.way && nodeIdx(c.p) < 0 ? nodeIdx(c.way[0]) : -1, way = net ? netWay(on < 0 ? c.p : NET.nodes[on], to) : [to];
+      const go = [way, ...(net ? [] : roundIt(c, to))].find(w => mayGo(c, w)); if (go) { c.way = go; c.wayTo = to; } else if (!c.way) { setWait(c, true); return false; } }
+    return goOn(c, dt) && c.wayTo === to; }
+  // without routes it drives straight: past one that stands in the way it goes round, on either side
+  const roundIt = (c, to) => { const dx = to[0] - c.p[0], dy = to[1] - c.p[1], l = Math.hypot(dx, dy) || 1; return traffic().filter(o => o !== c && !o.way && offLeg(o.p, [c.p, to]) < roomOf(c) + roomOf(o)).flatMap(o => [1, -1].map(s => { const r = (roomOf(c) + roomOf(o)) * 1.2 * s; return [[o.p[0] - dy / l * r, o.p[1] + dx / l * r], to]; })); };
+  // one step along c.way; true at its end
+  function goOn(c, dt) { const tgt = c.way[0];
+    if (NET && c.kind === 'amr') { const here = nodeIdx(c.p), ti = nodeIdx(tgt); if (here >= 0) claim(c, here); c.want = ti;
+      if (ti >= 0 && !claim(c, ti)) { setWait(c, true); releaseFar(c); return false; }
+      if (forkBars(c, tgt)) { setWait(c, true); releaseFar(c); return false; } }
+    const got = driveTo(c, tgt, dt); releaseFar(c); if (!got) return false;
     if (c.way.length > 1) { c.way.shift(); return false; }
-    c.way = null; return true; }
+    c.way = null; c.want = nodeIdx(c.p); releaseFar(c, 600); c.want = -1; return true; } // on its spot it lets go of the lane in front 
   /* 지게차 and AMR keep apart in front of the furnaces (user 2026-12-23: a cart ran through the jig on the forks). The forklift
      takes the floor it is about to work on (forkNeeds: rectangles x0, x1, y0, y1) once no AMR is on it, all it needs at once;
      an AMR stops at the edge until the forklift has left. The forklift holds nothing while it waits, so neither waits for ever */
@@ -470,17 +507,20 @@
   const aisleBy = at => { const i = NET ? nodeIdx(at) : -1, n = i >= 0 && NET.adj[i][0]; return n ? NET.nodes[n[0]].slice() : [at[0], at[1] + 1400]; };
   function placeCar(c) { SC.placeObj(c.g, [c.p[0], c.p[1], 0], c.yaw); }
   const carryPoint = c => { const r = c.yaw * Math.PI / 180; return [c.p[0] + Math.cos(r) * c.reach, c.p[1] + Math.sin(r) * c.reach, c.lift]; };
-  function driveTo(c, to, dt) { const dx = to[0] - c.p[0], dy = to[1] - c.p[1], dd = Math.hypot(dx, dy); if (dd < 1) return true;
+  function driveTo(c, to, dt) { const dx = to[0] - c.p[0], dy = to[1] - c.p[1], dd = Math.hypot(dx, dy); if (dd < 1) { setWait(c, false); return true; }
     let want = Math.atan2(dy, dx) * 180 / Math.PI; if (c.kind === 'forklift' && c.state === 'back') want += 180; // a forklift backs out
     if (c.both && c.cart && Math.abs(((want - c.yaw + 540) % 360 + 360) % 360 - 180) > 90) want += 180; // under a cart it runs either way, so it does not turn the cart on its spot
-    let dy_ = (((want - c.yaw + 540) % 360) + 360) % 360 - 180; const turn = 180 * dt; if (Math.abs(dy_) > 2) { c.yaw += Math.sign(dy_) * Math.min(Math.abs(dy_), turn); if (Math.abs(dy_) > 30) { placeCar(c); return false; } }
-    const st_ = Math.min(dd, c.speed * dt); c.p[0] += dx / dd * st_; c.p[1] += dy / dd * st_; placeCar(c); return dd - st_ < 1; }
+    let dy_ = (((want - c.yaw + 540) % 360) + 360) % 360 - 180; const turn = 180 * dt; if (Math.abs(dy_) > 2) { if (!turnBy(c, Math.sign(dy_) * Math.min(Math.abs(dy_), turn)) || Math.abs(dy_) > 30) return false; }
+    const st_ = Math.min(dd, c.speed * dt), np = [c.p[0] + dx / dd * st_, c.p[1] + dy / dd * st_]; if (bump(c, np, c.yaw)) { setWait(c, true); return false; }
+    setWait(c, false); c.p[0] = np[0]; c.p[1] = np[1]; placeCar(c); return dd - st_ < 1; }
 
   /* 그린 AMR 경로마다 AMR 한 대가 스스로 다님 (흐름 설정 없이): 시작점에서 출발해 점을 차례로 지나 끝점까지 가고,
      양 끝에서 3초 멈춘 뒤 되돌아옴 (왕복). 끝점이 시작점에 닿은 닫힌 경로는 한 방향으로 계속 돔. 한 방향인 열린 경로는
      끝점에서 경로망을 따라 시작점으로 돌아가고, 돌아갈 길이 없으면 끝점에 서 있음. 시작점 3 m 안에 놓아 둔 AMR이 있으면
      그 AMR이, 없으면 새 AMR이 다님. 흐름을 나르는 AMR이 이미 지나는 경로에는 따로 붙이지 않음. */
   const patrols = [];
+  // the drawn points with the junctions between them, so a patrol holds those too
+  const through = pts => pts.flatMap((a, i) => { const b = pts[i + 1]; if (!b) return [a]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), at = n => Math.hypot(n[0] - a[0], n[1] - a[1]); return [a, ...NET.nodes.filter(n => at(n) >= 300 && at(n) <= l - 300 && offLeg(n, [a, b]) < 300).sort((m, n) => at(m) - at(n))]; });
   if (NET) { const flowNodes = []; for (const k of links) if (k.car?.kind === 'amr') flowNodes.push(...netWay(k.pick, k.drop));
     for (const r of fdoc.nav.paths) { if (r.kind !== 'amr' || r.points.length < 2) continue; const pts = r.points.map(q => [q[0], q[1]]);
       // AMRs given this path in the builder (다닐 경로) run it from its start, one after another (5 s apart)
@@ -488,15 +528,18 @@
       // 다니는 방식 (params.follow: 왕복 / 한 번만 / 순환), 출발 방향 (params.reverse: 마지막 점에서), 끝점 대기 (params.dwell, s)
       if (mine.length) { mine.forEach((mv, j) => { usedMover.add(mv.id); const c = { kind: 'amr', g: objs.get(mv.id).o, p: [mv.item.transform.position[0], mv.item.transform.position[1]], yaw: mv.item.transform.rotation[2] || 0, state: 'run', part: null, speed: 1200, lift: 400, reach: 0 }; placeCar(c);
           const q = mv.item.params, my = q.reverse && !r.oneway ? pts.slice().reverse() : pts;
-          patrols.push({ r, c, pts: my, i: 0, dir: 1, wait: j * 5, mode: q.follow || 'shuttle', dwell: Number.isFinite(+q.dwell) ? +q.dwell : 3, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); }); continue; }
+          patrols.push({ r, c, pts: through(my), i: 0, dir: 1, wait: j * 5, mode: q.follow || 'shuttle', dwell: Number.isFinite(+q.dwell) ? +q.dwell : 3, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); }); continue; }
       if (r.params?.patrol === false || pts.some(q => flowNodes.some(n => Math.hypot(n[0] - q[0], n[1] - q[1]) < 300))) continue; // a spur onto a cart spot or a station is no route of its own
       const mv = movers.find(x => x.item.kind === 'amr' && !usedMover.has(x.id) && !pathOf(x) && Math.hypot(x.item.transform.position[0] - pts[0][0], x.item.transform.position[1] - pts[0][1]) < 3000);
       let g, p; if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; } else { g = L.special.mover('amr', { variant: 'amr' }); root.add(g); p = pts[0].slice(); }
       const c = { kind: 'amr', g, p, yaw: Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]) * 180 / Math.PI, state: 'run', part: null, speed: 1200, lift: 400, reach: 0 }; placeCar(c);
-      patrols.push({ r, c, pts, i: mv ? 0 : 1, dir: 1, wait: 0, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); } }
+      patrols.push({ r, c, pts: through(pts), i: mv ? 0 : 1, dir: 1, wait: 0, closed: Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 300, back: false, parked: false }); } }
+  for (const P of patrols) if (P.closed && (P.mode || 'loop') === 'loop') if (!patrols.some(q => q !== P && q.c.lap && legs([P.pts[0], ...P.pts.slice(1)]).some(([a, b]) => legs([q.pts[0], ...q.c.lap]).some(([m, n]) => facing(a, b, m, n))))) P.c.lap = P.pts.slice(1); // going round: under way from the first moment; one against another's round waits
   function patrolStep(P, dt) { const c = P.c, n = P.pts.length, dwell = P.dwell ?? 3; if (P.parked) return; if (P.wait > 0) { P.wait -= dt; return; }
     if (P.back) { if (travel(c, P.pts[0], dt)) { P.back = false; P.i = 1; P.dir = 1; P.wait = dwell; } return; }
-    if (!driveTo(c, P.pts[P.i], dt)) return;
+    // a run to the end of the route is one way, asked for like any other; going round, it is always under way
+    if (!c.way) { const way = P.dir > 0 ? P.pts.slice(P.i) : P.pts.slice(0, P.i + 1).reverse(); if (!P.on && !mayGo(c, way)) { setWait(c, true); return; } P.on = !!c.lap; c.way = way.map(q => q.slice()); }
+    const left = c.way.length; goOn(c, dt); if ((c.way?.length || 0) === left) return;
     const atEnd = P.dir > 0 ? P.i === n - 1 : P.i === 0; if (!atEnd) { P.i += P.dir; return; }
     P.wait = dwell; const mode = P.mode || (P.closed ? 'loop' : 'shuttle'); // a route nobody was given: closed → round, open → back and forth
     if (mode === 'once') { P.parked = true; return; }
@@ -548,7 +591,7 @@
     if (!fork) { const mv = movers.find(x => x.item.kind === 'forklift' && !usedMover.has(x.id)); let g, p, yaw = 0;
       if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; yaw = mv.item.transform.rotation[2] || 0; }
       else { const F0 = s.fur.F[0]; g = L.special.mover('forklift', {}); root.add(g); p = furW(F0, [FUR.in[0] - 4000, FUR.aisle]); }
-      fork = { kind: 'forklift', g, p, yaw, speed: 1200, state: 'go', job: null, h: FUR.forkRest, jig: null, home: mv?.item.params?.station ? { at: p.slice(), yaw } : null }; placeCar(fork); setForks(); }
+      fork = { kind: 'forklift', g, p, yaw, speed: 1200, state: 'go', job: null, h: FUR.forkRest, jig: null, home: mv ? { at: p.slice(), yaw } : null }; placeCar(fork); setForks(); }
     // the carts: the flow in sets its carts beside the 투입 jigs (D, D2), the flow out fills its carts beside the 출하 jigs (P, P2)
     const F = s.fur.F;
     for (const k of s.ins) if (k.carts) { const sd = [-k.from.P.dir[1], k.from.P.dir[0]]; if (!k.spots.P2) k.spots.P2 = [k.spots.P[0] - sd[0] * 1400, k.spots.P[1] - sd[1] * 1400]; if (!k.src.includes('P2')) k.src.push('P2'); // a second cart spot at the source: one fills while the emptied one comes home
@@ -624,11 +667,11 @@
     for (const F of bays) out.push(rect(...bayX(F))); return out; }
   function forkMay(R) { const c = fork, need = forkNeeds(R), had = c.zones || [], same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1);
     const cars = new Set([...links.map(k => k.car), ...patrols.map(p => p.c)].filter(a => a && a.kind === 'amr')), ok = need.every(r => had.some(h => same(h, r)) || ![...cars].some(a => inRect(r, a.p, reachOf(a))));
-    c.zones = ok ? need : need.filter(r => had.some(h => same(h, r))); setWait(c, !ok); return ok; } // waiting, it keeps no floor it has already left
+    c.zones = ok ? need : need.filter(r => had.some(h => same(h, r))); if (!ok || c.byZone) setWait(c, !ok); c.byZone = !ok; return ok; } // waiting, it keeps no floor it has already left
   function forkJob(dt, R) { const c = fork; if (!c.job) { c.zones = null; return; } const st_ = c.job.steps[c.job.i]; if (!st_) { c.job = null; c.zones = null; return; } if (!forkMay(R)) return;
     const next = () => { c.job.i++; c.t = 0; };
     if (st_.go || st_.back) { c.state = st_.back ? 'back' : 'go'; c.speed = c.jig ? 800 : 1200; if (driveTo(c, st_.go || st_.back, dt)) next(); carryJig(); }
-    else if (st_.turn !== undefined) { const d = ((st_.turn - c.yaw + 540) % 360) - 180, tr = 60 * dt; c.yaw += Math.sign(d) * Math.min(Math.abs(d), tr); placeCar(c); carryJig(); if (Math.abs(d) <= tr) next(); }
+    else if (st_.turn !== undefined) { const d = ((st_.turn - c.yaw + 540) % 360) - 180, tr = 60 * dt; if (!turnBy(c, Math.sign(d) * Math.min(Math.abs(d), tr))) return; carryJig(); if (Math.abs(d) <= tr) next(); }
     else if (st_.lift || st_.lower) { if (!c.t) { if (st_.lift) { c.jig = st_.lift(); if (c.jig) c.jig.lock = true; } } c.t += dt; const k = Math.min(1, c.t / 1.5);
       c.h = st_.lift ? FUR.forkRest + (FUR.forkUp - FUR.forkRest) * k : FUR.forkUp - (FUR.forkUp - FUR.forkRest) * k; setForks();
       if (c.jig) { c.jig.z = st_.lift ? FUR.rest + (FUR.carry - FUR.rest) * k : FUR.carry - (FUR.carry - FUR.rest) * k; placeJig(c.jig); }
@@ -647,7 +690,7 @@
     const ok = j => j.kind !== 'unload' || !j.F.jigOut, rank = { unload: 0, load: 1, return: 2 };
     /* a forklift with a station (params.station) parks there between jobs: along the aisle, forks first into its place, then
        turned as it was put there; it turns back and backs out to the aisle. Still on the aisle, it takes a new job at once */
-    const hm = fork.home, off = hm && Math.hypot(fork.p[0] - hm.at[0], fork.p[1] - hm.at[1]) > 50, gate = hm && [hm.at[0], at_(R.F[0], [0, FUR.aisle])[1]];
+    const hm = fork.home, off = hm && Math.hypot(fork.p[0] - hm.at[0], fork.p[1] - hm.at[1]) > 50, fa = R.F[0].yaw * Math.PI / 180, gate = hm && at_(R.F[0], [(hm.at[0] - R.F[0].at[0]) * Math.cos(fa) + (hm.at[1] - R.F[0].at[1]) * Math.sin(fa), FUR.aisle]);
     if (fork.job?.park && !fork.job.i && R.jobs.some(ok)) fork.job = null;
     if (hm && off && !fork.job && !R.jobs.some(ok)) { fork.job = { park: true, steps: [{ go: gate }, { turn: face(R.F[0]) }, { go: hm.at }, { turn: hm.yaw }], i: 0, enter: 0 }; fork.t = 0; }
     if (!fork.job && R.jobs.some(ok)) { R.jobs.sort((a, b) => rank[a.kind] - rank[b.kind]); const j = R.jobs.find(ok); R.jobs.splice(R.jobs.indexOf(j), 1);
