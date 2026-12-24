@@ -61,10 +61,10 @@
     const boot = async () => { onState('시뮬레이션 여는 중…'); if (frame) frame.remove(); frame = document.createElement('iframe'); frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
       frame.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px;border:0;opacity:0;pointer-events:none;z-index:-1'; frame.src = `/sim?sim=${encodeURIComponent(id)}&mirror=1`; document.body.appendChild(frame);
       await new Promise(r => frame.addEventListener('load', r, { once: true })); w = frame.contentWindow; await ready(); };
-    const session = { playing: true, speed: 10, close, routes(on) { if (w && w.OneShow) w.OneShow.setRoutes(on); stale = true; }, get pairs() { return pairs; }, get t() { return S ? S.t : 0; }, get seeking() { return seekTo; }, info: () => S && S.info(), spots: () => (S ? S.spots() : []),
+    const session = { playing: true, speed: 10, close, routes(on) { if (w && w.OneShow) w.OneShow.setRoutes(on); stale = true; }, get pairs() { return pairs; }, get run() { return S; }, get frac() { return seekTo == null ? acc / H : 1; }, get three() { return w.THREE; }, views, get t() { return S ? S.t : 0; }, get seeking() { return seekTo; }, info: () => S && S.info(), spots: () => (S ? S.spots() : []),
       seek(t) { if (S && t >= S.t) seekTo = t; else session.restart(t); },
       // back in time = the same run again from 0 (it is deterministic); its objects come in the same order, so the viewer's stay
-      async restart(t = 0) { if (!S) return; S = null; seekTo = null; acc = 0; try { await boot(); const ks = [], again = walk(S, () => null, ks), by = new Map(ks.map((k, i) => [k, again[i]])); if (keys.some(k => !by.has(k))) throw new Error('다시 시작하지 못했습니다'); for (const p of pairs) p.s = by.get(keys[p.i]); if (t > 0) seekTo = t; onState(''); } catch (e) { if (!dead) onState(e.message, true); } },
+      async restart(t = 0) { if (!S) return; S = null; seekTo = null; acc = 0; try { await boot(); const ks = [], again = walk(S, () => null, ks), by = new Map(ks.map((k, i) => [k, again[i]])); if (keys.some(k => !by.has(k))) throw new Error('다시 시작하지 못했습니다'); for (const p of pairs) p.s = by.get(keys[p.i]); stale = true; /* drawn at the start even while paused */ if (t > 0) seekTo = t; onState(''); } catch (e) { if (!dead) onState(e.message, true); } },
       tick(now = performance.now()) { if (!S || !pairs.length) { last = now; return; } const real = Math.min(0.25, (now - last) / 1000); last = now; const end = performance.now() + 30;
         if (seekTo != null) { while (S.t + H / 2 < seekTo && performance.now() < end) S.hop(1); if (S.t + H / 2 >= seekTo) seekTo = null; }
         else if (session.playing) { acc = Math.min(acc + real * session.speed, 5); while (acc >= H && performance.now() < end) { S.hop(1); acc -= H; } } else if (!stale) return;
@@ -72,6 +72,9 @@
         sync(); } };
     const put = (v, s) => { if (!v.position.equals(s.position) || !v.quaternion.equals(s.quaternion) || !v.scale.equals(s.scale)) { v.position.copy(s.position); v.quaternion.copy(s.quaternion); v.scale.copy(s.scale); return true; } return false; };
     let holder = null, tpl = {};
+    // the viewer's objects that show these objects of the run (js/monitor-follow.js)
+    function views(list) { const want = new Set(list), out = [], n = { ok: 0, ng: 0 }; for (const { v, s } of pairs) if (want.has(s)) out.push(v);
+      for (const p of S.parts) { const k = p.ng ? 'ng' : 'ok', v = pool[k][n[k]++]; if (v && want.has(p.o)) out.push(v); } return out; }
     function sync() {
       for (const { v, s } of pairs) { if (v.visible !== s.visible) v.visible = s.visible; put(v, s); }
       const used = { ok: 0, ng: 0 };
