@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LineSim, simulateLine, type LineModel } from '../src/line';
 import { buildFactoryLine, factoryCapacity, lineYield, DAY, type FactoryGraph } from '../src/factory-line';
+import { longEnough, meetsTarget, runScenario, runWindow, type LineParams } from '../src/scenario';
 
 const C = (v: number) => ({ kind: 'const' as const, v });
 
@@ -80,5 +81,27 @@ describe('factory line with 공정 조건', () => {
     const r = simulateLine(buildFactoryLine(g, { targetPerDay: 2800 }), 9 * DAY, { warmup: 3 * DAY, seed: 1 }), d = (r.produced / r.measured) * DAY;
     expect(d).toBeGreaterThan(2720); expect(d).toBeLessThan(2880);
     expect(lineYield(g, g.stations[0]!.id)).toBeCloseTo(0.95 * 0.97 * (g.stations.slice(2).filter(s => s.mode !== 'batch').reduce((a, s) => a * (s.ok ?? 1), 1)), 6);
+  });
+});
+
+describe('the measure is long enough for a furnace, and the target is judged on what the line can make', () => {
+  // assembly → a furnace of 320 parts for 8 h × 3 → inspection: 3 × 3 × 320 = 2,880 a day at most
+  const g: FactoryGraph = { stations: [{ id: 'A', name: '조립', code: 'M01', kind: 'mach', ct: 20 }, { id: 'F', name: '진공로', code: 'M03', kind: 'mach', mode: 'batch', parallel: 3, batch: { size: 320, time: 8 * 3600 } }, { id: 'I', name: '검사', code: 'M04', kind: 'mach', ct: 15 }],
+    links: [{ from: 'A', to: 'F', kind: 'direct', len: 0, speed: 1 }, { from: 'F', to: 'I', kind: 'direct', len: 0, speed: 1 }] };
+  const build = (p: LineParams) => buildFactoryLine(g, p), seeds = [1, 2, 3];
+  it('8 h or 16 h of measuring is refused for an 8 h charge, 2 days or more is taken', () => {
+    const H8 = 8 * 3600;
+    expect([8, 48, 120, 240].map(h => longEnough(runWindow(h), H8))).toEqual([false, true, true, true]);
+    expect(longEnough(runWindow(8), 0)).toBe(true); expect(longEnough(runWindow(16), H8)).toBe(true);
+    // the optimiser's old default (6 h after 1 h) ended before the first charge came out
+    expect(simulateLine(build({}), 7 * 3600, { seed: 1, warmup: 3600 }).produced).toBe(0);
+    expect(simulateLine(build({}), runWindow(48).horizon, { seed: 1, warmup: runWindow(48).warmup }).produced).toBeGreaterThan(2500);
+  });
+  it('meets 2,800 and not 2,900; the edge is unsure', () => {
+    const cap = runScenario('x', {}, { ...runWindow(120), seeds }, build), d = cap.kpi.perDay;
+    expect(d.mean).toBeGreaterThan(2800); expect(d.mean).toBeLessThanOrEqual(2880 * 1.02);
+    expect(meetsTarget(cap, 2700)).toBe('yes'); expect(meetsTarget(cap, 3000)).toBe('no');
+    expect(meetsTarget({ ...cap, kpi: { ...cap.kpi, perDay: { mean: 2795, half: 10, min: 0, max: 0 } } }, 2800)).toBe('unsure');
+    expect(meetsTarget({ ...cap, kpi: { ...cap.kpi, perDay: { mean: 2772, half: 10, min: 0, max: 0 } } }, 2800)).toBe('no'); // 99 % is not the target
   });
 });
