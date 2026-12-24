@@ -10,13 +10,13 @@
   const IDX = 'one.build.sims', CUR = 'one.build.sim.current', body = id => 'one.build.sim.' + id;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));   // throws when the browser is full: the caller says so
-  const GV = 3, MV = 3;
+  const GV = 4, MV = 4;
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const list = () => { const l = read(IDX); return Array.isArray(l) ? l.filter(x => x && x.id) : []; };
   const summary = f => ({ machines: (f.machines || []).length, flows: (f.flows || f.process?.flows || []).length });
   // 예시 공정 A · B: always in ONE MONITOR's list, not stored — drawn from js/plant-machines.js when opened (the page that runs it has
   // window.OnePlant). Kept once made, so a run started again gets the same factory
-  const EXAMPLES = [{ id: 'example-a', name: '예시 공정 A', note: '수동 도포', make: 'exampleA' }, { id: 'example-b', name: '예시 공정 B', note: '자동 도포', make: 'exampleB' }], made = {};
+  const EXAMPLES = [{ id: 'example-a', name: '예시 공정 A', note: '수동 도포', make: 'exampleA' }, { id: 'example-b', name: '예시 공정 B', note: '자동 도포', make: 'exampleB' }, { id: 'example-c', name: '구성안 C', note: '조립 · 도포 · 브레이징 · 검사', make: 'exampleC', unlisted: true }], made = {};
   const example = id => { const m = EXAMPLES.find(x => x.id === id); return m && window.OnePlant ? (made[id] = made[id] || { ...m, factory: window.OnePlant[m.make](), machines: {} }) : null; };
   window.OneSimSaves = {
     list, examples: EXAMPLES,

@@ -81,10 +81,12 @@
     }
   };
   for (const it of items) { if (it.path === 'blocks' && progIds.has(it.item.parent ?? it.item.params?.cell)) continue;
+    if (it.path === 'nav.paths' && it.item.kind === 'amr') continue; // drawn together as lanes (below)
     let o; try { o = SC.buildFactoryObj(it, fdoc); } catch (e) { continue; } noPeople(o);
     if (showroom) styleObject(o, it.path);
     root.add(o); objs.set(it.id, { o, it }); }
   if (showroom) setHeights(xr.isPresenting);
+  const lanes = SC.laneObj(fdoc.nav?.paths); root.add(lanes);
 
   // floor: the plant area edged by a painted yellow safety line (100 mm) on the concrete, the stage grid underneath
   const r = SC.slabRect(fdoc), w = (r.x1 - r.x0) / 1000, d = (r.y1 - r.y0) / 1000, c = SC.toS([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0]);
@@ -131,7 +133,7 @@
        joints must keep their hand to reach), the product seats and every program point — so the robots and workers run
        the same program on the other hand */
     const mir = !!it.item.params?.mirror;
-    if (mir) { for (const n of doc.nodes) { n.transform.position[1] = -n.transform.position[1]; n.transform.rotation[2] = -(n.transform.rotation[2] || 0); if (Array.isArray(n.params?.nest)) n.params.nest[1] = -n.params.nest[1];
+    if (mir) { for (const n of doc.nodes) { const M = L.mirrorAt(n); n.transform.position = M.position; n.transform.rotation[2] = M.yaw; if (Array.isArray(n.params?.nest)) n.params.nest[1] = -n.params.nest[1];
         const cv = n.params?.convey; if (cv && +n.params.d > +n.params.w) cv.dir = -(cv.dir || 1); } // a rail running along Y now carries the other way
       for (const pr of doc.programs || []) for (const pt of pr.points || []) if (Array.isArray(pt.tcp)) pt.tcp[1] = -pt.tcp[1]; }
     for (const n of doc.nodes) { let ob; try { ob = L.buildBlock(n.blockType, n.params); } catch (e) { continue; } if (mir && n.params?.kind !== 'robot') ob.scale.z *= -1; SC.placeObj(ob, n.transform.position, n.transform.rotation[2]); ob.userData.node = n; noPeople(ob); g.add(ob); map.set(n.id, { obj: ob }); }
@@ -153,7 +155,7 @@
   // the 작업자 lets go of a finished part over the belt: it is the line's part from there on
   function toBelt(c, id, q) { const B = c.belt, at = cellW(c, [q.p[0], q.p[1], q.z]), to = beltAt(B, B.drop); if (Math.hypot(at[0] - to[0], at[1] - to[1]) > 600) return false;
     const node = c.doc.nodes.find(n => n.id === id), pt = newPart(at, (c.it.item.transform.rotation[2] || 0) + (q.yaw ?? (node.transform.rotation[2] || 0))), e = { pt, s: B.drop, ready: false };
-    c.map.get(id).obj.visible = false; delete c.eng.RUN.works[id]; c.made = (c.made || 0) + 1; B.on.push(e); animate(pt, [at, to], 0.4, () => { e.ready = true; }, B.yaw); return true; }
+    c.map.get(id).obj.visible = false; delete c.eng.RUN.works[id]; c.made = (c.made || 0) + 1; B.on.push(e); animate(pt, [at, to], 0.4, () => { e.ready = true; }, B.yaw + 180); return true; } // its end flange comes last: toward the 양팔 AMR that stands past the belt's end
   function beltStep(c, dt) { const B = c.belt; let moving = false;
     // while a 양팔 AMR lifts the first part off, the next one waits a part's length behind
     B.on.forEach((e, i) => { if (!e.ready) return; const max = i ? B.on[i - 1].s - 430 : B.end - (B.by && B.took ? 430 : 0), s_ = Math.min(max, e.s + B.v * dt); if (s_ > e.s + 0.01) { e.s = s_; moving = true; setPos(e.pt, beltAt(B, e.s)); } });
@@ -195,7 +197,7 @@
   function setPos(pt, p) { pt.p = p; SC.placeObj(pt.o, p, pt.yaw || 0); }
   // where a 불량 is put down: a steel stand with a shallow tray, open on the side the AMR reaches in from. h = the tray floor (m)
   const standMat = new T.MeshStandardMaterial({ color: 0x5f666c, metalness: 0.4, roughness: 0.5 }), trayMat = new T.MeshStandardMaterial({ color: 0xd3d7d9, metalness: 0.2, roughness: 0.55 });
-  function rejectStand(h) { const g = new T.Group(), W = 0.6, D = 0.45, add = (m, w, t, d, x, y, z) => { const o = new T.Mesh(new T.BoxGeometry(w, t, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); };
+  function rejectStand(h, W = 0.6) { const g = new T.Group(), D = 0.45, add = (m, w, t, d, x, y, z) => { const o = new T.Mesh(new T.BoxGeometry(w, t, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); };
     add(trayMat, W, 0.02, D, 0, h - 0.01, 0); add(trayMat, W, 0.07, 0.012, 0, h + 0.035, D / 2 - 0.006); for (const e of [-1, 1]) add(trayMat, 0.012, 0.07, D, e * (W / 2 - 0.006), h + 0.035, 0);
     for (const x of [-1, 1]) { for (const z of [-1, 1]) add(standMat, 0.03, h - 0.02, 0.03, x * (W / 2 - 0.02), (h - 0.02) / 2, z * (D / 2 - 0.02)); add(standMat, 0.025, 0.025, D - 0.07, x * (W / 2 - 0.02), 0.12, 0); }
     add(standMat, W - 0.07, 0.025, 0.025, 0, 0.12, D / 2 - 0.02); return g; }
@@ -240,7 +242,9 @@
   // links: one per flow, with what carries the part
   const links = [];
   const amrSlots = (fdoc.markings || []).flatMap(m => Array.isArray(m.params?.amrSlots) ? m.params.amrSlots : []).map(q => q.slice()); // AMR 스테이션 slots
-  const CART = { L: 958, W: 1210, base: 450, pitch: 303 }, cartSpotsAt = new Map(), allCarts = []; // 대차 운반: cart size (mm); machine id → flows already setting carts down by its inlet
+  /* a line with a 양팔 AMR has carts its arms can fill (js/plant-data-pastecell.js): the hand works from 0.70 to 1.46 m, so the lowest shelf is
+     at 610 mm (not 450) and the shelves are 245 mm apart (not 303). Still 32 parts, 1.64 m high */
+  const CART = (fdoc.blocks || []).some(b => b.params?.trackSrc === 'pastecell') ? { L: 958, W: 1210, base: 550, pitch: 245, low: true } : { L: 958, W: 1210, base: 450, pitch: 303 }, cartSpotsAt = new Map(), allCarts = []; // 대차 운반: cart size (mm); machine id → flows already setting carts down by its inlet
   const VIA = { conveyor: '컨베이어', amr: 'AMR', forklift: '지게차', worker: '작업자' };
   const movers = items.filter(it => it.path === 'movers'), usedMover = new Set();
   /* a cell with its own program feeds the line (TC-001 #158): a flow drawn from it (예시: 1 조립 → 2 도포) gets a conveyor,
@@ -286,7 +290,8 @@
     if (s.src) { const P = s.P, at = s.kind === 'store' ? [P.outlet[0] + P.dir[0] * 900, P.outlet[1] + P.dir[1] * 900, 0] : [P.inlet[0] - P.dir[0] * 1100, P.inlet[1] - P.dir[1] * 1100, 0]; s.raw = pallet(at, s.it.item.transform.rotation[2] || 0, true); }
     if (s.sink) { const P = s.P, at = s.kind === 'store' ? [P.inlet[0] - P.dir[0] * 900, P.inlet[1] - P.dir[1] * 900, 0] : [P.outlet[0] + P.dir[0] * 1100, P.outlet[1] + P.dir[1] * 1100, 0]; s.fin = pallet(at, s.it.item.transform.rotation[2] || 0, false); }
     if (s.kind === 'mach') { const P = s.P, sd = [-P.dir[1], P.dir[0]]; s.ngBin = { at: [P.outlet[0] - P.dir[0] * 300 + sd[0] * 900, P.outlet[1] - P.dir[1] * 300 + sd[1] * 900, 0], n: 0 }; const na = s.belt && s.it.item.params?.ngAt; if (Array.isArray(na)) s.ngBin.at = [na[0], na[1], 0];
-      const bin = rejectStand(na ? 0.47 : 0.4); root.add(bin); SC.placeObj(bin, s.ngBin.at, s.it.item.transform.rotation[2] || 0); } }
+      if (na === false || s.it.item.params?.ngAt === false) continue; // a furnace takes out no 불량
+      const bin = na ? rejectStand(0.65, 0.4) : rejectStand(0.4); root.add(bin); SC.placeObj(bin, s.ngBin.at, s.it.item.transform.rotation[2] || 0); } }
 
   // a conveyor drawn between two machines: straight when they line up, else out → across → in (all square to the line)
   function buildConveyor(k) {
@@ -340,7 +345,7 @@
     return side > CART.L / 2 && side < 1500 && p[2] < 1800 ? [p, out, s] : [p, [p[0], p[1], top], [out[0], out[1], top], out, s]; }
   function cartOutWay(cart, i, to) { const { s, out } = cartFace(cart, i), top = Math.max(1800, to[2] + 200); return [s, out, [out[0], out[1], top], [to[0], to[1], top], to]; }
   function placeCart(cart) { SC.placeObj(cart.g, [cart.at[0], cart.at[1], cart.z], cart.yaw || 0); cart.parts.forEach((pt, i) => { if (!pt.anim) { pt.yaw = (cart.yaw || 0) + (pt.turn || 0); setPos(pt, slotPos(cart, i)); } }); }
-  function newCart(k, spot) { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }); root.add(g); const cart = { g, spot, at: k.spots[spot].slice(), z: 0, parts: [], cap: k.cap }; allCarts.push(cart); placeCart(cart); return cart; }
+  function newCart(k, spot) { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0, ...(CART.low ? { clear: CART.base, pitch: CART.pitch } : {}) }); root.add(g); const cart = { g, spot, at: k.spots[spot].slice(), z: 0, parts: [], cap: k.cap }; allCarts.push(cart); placeCart(cart); return cart; }
   function joinCarts(k, m) { const q = fdoc.machines.find(x => x.id === k.from.id)?.params?.cartSpots; if (!Array.isArray(q) || !q.length) return false;
     m.car.both = true; k.own = q.map(p => { const sp = 'P' + (m.src.length + 1); m.spots[sp] = [p[0], p[1]]; m.src.push(sp); m.carts.push(newCart(m, sp)); return sp; });
     Object.assign(k, { kind: 'join', join: m, car: m.car, cap: m.cap, pick: m.spots[k.own[0]].slice(), drop: m.drop }); return true; }
@@ -444,15 +449,23 @@
   // drive to `to`, along the AMR route network when there is one (the way is planned once per goal)
   function travel(c, to, dt) { if (c.kind !== 'amr' || !NET) return driveTo(c, to, dt);
     if (c.no === undefined) c.no = carNo++;
-    if (!c.way || c.wayTo !== to) { c.way = netWay(c.p, to); c.wayTo = to; }
+    // given a new goal between two points of a lane it goes on to the next point first: it does not turn round on a one-way lane
+    if (!c.way || c.wayTo !== to) { const on = c.way && nodeIdx(c.p) < 0 ? nodeIdx(c.way[0]) : -1; c.way = netWay(on < 0 ? c.p : NET.nodes[on], to); c.wayTo = to; }
     const here = nodeIdx(c.p); if (here >= 0) claim(c, here);
     const tgt = c.way[0], ti = nodeIdx(tgt); c.want = ti;
     if (ti >= 0 && !claim(c, ti)) { const o = holdBy.get(ti); c.waitT = (c.waitT || 0) + dt; setWait(c, true); releaseFar(c);
       if (!(c.waitT > 20 && o.waiting && o.want >= 0 && holdBy.get(o.want) === c && c.no < o.no)) return false;
       holdBy.set(ti, c); c.held.add(ti); }
+    if (forkBars(c, tgt)) { setWait(c, true); releaseFar(c); return false; }
     setWait(c, false); const got = driveTo(c, tgt, dt); releaseFar(c); if (!got) return false;
     if (c.way.length > 1) { c.way.shift(); return false; }
     c.way = null; return true; }
+  /* 지게차 and AMR keep apart in front of the furnaces (user 2026-12-23: a cart ran through the jig on the forks). The forklift
+     takes the floor it is about to work on (forkNeeds: rectangles x0, x1, y0, y1) once no AMR is on it, all it needs at once;
+     an AMR stops at the edge until the forklift has left. The forklift holds nothing while it waits, so neither waits for ever */
+  const inRect = (r, q, m) => q[0] > r[0] - m && q[0] < r[1] + m && q[1] > r[2] - m && q[1] < r[3] + m, reachOf = c => c.cart ? 700 : 500;
+  function forkBars(c, to) { const m = reachOf(c), d = Math.hypot(to[0] - c.p[0], to[1] - c.p[1]) || 1, u = Math.min(d, 200) / d, q = [c.p[0] + (to[0] - c.p[0]) * u, c.p[1] + (to[1] - c.p[1]) * u];
+    return !!fork?.zones && fork.zones.some(r => inRect(r, q, m) && !inRect(r, c.p, m)); }
   // the far end of the spur a cart stands on: the network point next to its spot
   const aisleBy = at => { const i = NET ? nodeIdx(at) : -1, n = i >= 0 && NET.adj[i][0]; return n ? NET.nodes[n[0]].slice() : [at[0], at[1] + 1400]; };
   function placeCar(c) { SC.placeObj(c.g, [c.p[0], c.p[1], 0], c.yaw); }
@@ -535,7 +548,7 @@
     if (!fork) { const mv = movers.find(x => x.item.kind === 'forklift' && !usedMover.has(x.id)); let g, p, yaw = 0;
       if (mv) { usedMover.add(mv.id); g = objs.get(mv.id).o; p = [mv.item.transform.position[0], mv.item.transform.position[1]]; yaw = mv.item.transform.rotation[2] || 0; }
       else { const F0 = s.fur.F[0]; g = L.special.mover('forklift', {}); root.add(g); p = furW(F0, [FUR.in[0] - 4000, FUR.aisle]); }
-      fork = { kind: 'forklift', g, p, yaw, speed: 1200, state: 'go', job: null, h: FUR.forkRest, jig: null }; placeCar(fork); setForks(); }
+      fork = { kind: 'forklift', g, p, yaw, speed: 1200, state: 'go', job: null, h: FUR.forkRest, jig: null, home: mv?.item.params?.station ? { at: p.slice(), yaw } : null }; placeCar(fork); setForks(); }
     // the carts: the flow in sets its carts beside the 투입 jigs (D, D2), the flow out fills its carts beside the 출하 jigs (P, P2)
     const F = s.fur.F;
     for (const k of s.ins) if (k.carts) { const sd = [-k.from.P.dir[1], k.from.P.dir[0]]; if (!k.spots.P2) k.spots.P2 = [k.spots.P[0] - sd[0] * 1400, k.spots.P[1] - sd[1] * 1400]; if (!k.src.includes('P2')) k.src.push('P2'); // a second cart spot at the source: one fills while the emptied one comes home
@@ -552,7 +565,8 @@
       src.forEach((sp, i) => { k.spots[sp] = furW(F[i], FUR.outCart); k.spotF[sp] = F[i]; }); k.pick = k.spots.P.slice();
       // a cart on each furnace's 출하 spot: carts the flow had elsewhere (by the next machine) move there, missing ones are added
       for (const sp of src) if (!k.carts.some(c => c.spot === sp)) { const spare = k.carts.find(c => !src.includes(c.spot)); if (spare) spare.spot = sp;
-        else { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0 }); root.add(g); const cart = { g, spot: sp, at: k.spots[sp].slice(), z: 0, parts: [], cap: k.cap }; allCarts.push(cart); k.carts.push(cart); } }
+        else { const g = L.FACTORY.cart.build({ variant: 'product', levels: 4, cols: 2, rows: 4, fill: 0, ...(CART.low ? { clear: CART.base, pitch: CART.pitch } : {}) }); root.add(g); const cart = { g, spot: sp, at: k.spots[sp].slice(), z: 0, parts: [], cap: k.cap }; allCarts.push(cart); k.carts.push(cart); } }
+      k.car.both = true; // out of the spot the way it came in: beside another cart there is no room to swing the cart round
       k.src = src; for (const c of k.carts) if (k.spots[c.spot]) { c.at = k.spots[c.spot].slice(); placeCart(c); } }
   }
   function setForks() { const f = fork.g.getObjectByName('forks'); if (f) f.position.y = fork.h / 1000 - 0.1; }
@@ -593,7 +607,25 @@
   const unloadJob = F => [...doorIn(F), { lift: () => F.inside }, { back: at_(F, [FUR.door[0], FUR.aisle]) }, { door: F, open: false },
     ...dropAt(F, FUR.out, j => { F.jigOut = j; F.inside = null; F.state = 'fill'; F.out = 'cool'; F.ct = 0; })];
   const returnJob = F => [...pickAt(F, FUR.out, () => F.jigOut), ...dropAt(F, FUR.in, j => { F.jigIn = j; F.jigOut = null; F.out = null; })];
-  function forkJob(dt) { const c = fork; if (!c.job) { return; } const st_ = c.job.steps[c.job.i]; if (!st_) { c.job = null; return; }
+  /* the floor the forklift needs for its step, in furnace frame F0 (X along the aisle): the whole front of the furnace it works at
+     (it swings there with a jig on the forks), its station with the way out of it, and each AMR lane it drives across */
+  const FORK = { fore: 1850, aft: 1050, swing: 2200, y0: 6950, y1: 11600 };
+  function forkNeeds(R) { const c = fork, j = c.job, F0 = R.F[0], q = j.steps[j.i], r = F0.yaw * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+    const loc = p => { const x = p[0] - F0.at[0], y = p[1] - F0.at[1]; return [x * cs + y * sn, -x * sn + y * cs]; };
+    const rect = (x0, x1, y0 = FORK.y0, y1 = FORK.y1) => { const a = furW(F0, [x0, y0]), b = furW(F0, [x1, y1]); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; };
+    const bayX = F => { const x = loc(F.at)[0]; return [x + FUR.in[0] - FORK.swing, x + FUR.out[0] + FORK.swing]; }, has = (b, x) => x > b[0] && x < b[1];
+    if (!R.cross) { R.cross = []; if (NET) NET.adj.forEach((l, i) => l.forEach(([n]) => { const a = loc(NET.nodes[i]), b = loc(NET.nodes[n]), u = (FUR.aisle - a[1]) / (b[1] - a[1]); if (u > 0 && u < 1) { const x = a[0] + (b[0] - a[0]) * u; if (!R.cross.some(v => Math.abs(v - x) < 100)) R.cross.push(x); } })); }
+    const x = loc(c.p)[0], out = [], bays = new Set(), first = j.i === j.enter, turned = Math.abs(Math.sin((c.yaw - F0.yaw) * Math.PI / 180)) > 0.09; // turned = not along the aisle
+    if (j.F && j.i > j.enter) bays.add(j.F);
+    if (first && turned) { const G = R.F.find(F => has(bayX(F), x)); if (G) bays.add(G); else out.push(rect(x - FORK.fore, x + FORK.fore)); }
+    if (c.home) { const g = loc(c.home.at)[0], d = Math.abs(x - g); if (j.park ? j.i > 0 || d < 2 * FORK.fore + 200 : j.i < j.enter || (first && d < 2450)) out.push(rect(g - FORK.fore, g + FORK.fore + 50)); }
+    if (q.go || q.back) { const to = loc(q.go || q.back)[0], s_ = Math.sign(to - x); if (Math.abs(to - x) > 1) for (const v of R.cross) { const d = (v - x) * s_; if (d < -FORK.aft - 650 || d > FORK.fore + 650) continue;
+      out.push(rect(v - 100, v + 100, FUR.aisle - 500, FUR.aisle + 500)); if (j.F && has(bayX(j.F), v)) bays.add(j.F); } } // a lane inside the bay it is going to: both at once
+    for (const F of bays) out.push(rect(...bayX(F))); return out; }
+  function forkMay(R) { const c = fork, need = forkNeeds(R), had = c.zones || [], same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1);
+    const cars = new Set([...links.map(k => k.car), ...patrols.map(p => p.c)].filter(a => a && a.kind === 'amr')), ok = need.every(r => had.some(h => same(h, r)) || ![...cars].some(a => inRect(r, a.p, reachOf(a))));
+    c.zones = ok ? need : need.filter(r => had.some(h => same(h, r))); setWait(c, !ok); return ok; } // waiting, it keeps no floor it has already left
+  function forkJob(dt, R) { const c = fork; if (!c.job) { c.zones = null; return; } const st_ = c.job.steps[c.job.i]; if (!st_) { c.job = null; c.zones = null; return; } if (!forkMay(R)) return;
     const next = () => { c.job.i++; c.t = 0; };
     if (st_.go || st_.back) { c.state = st_.back ? 'back' : 'go'; c.speed = c.jig ? 800 : 1200; if (driveTo(c, st_.go || st_.back, dt)) next(); carryJig(); }
     else if (st_.turn !== undefined) { const d = ((st_.turn - c.yaw + 540) % 360) - 180, tr = 60 * dt; c.yaw += Math.sign(d) * Math.min(Math.abs(d), tr); placeCar(c); carryJig(); if (Math.abs(d) <= tr) next(); }
@@ -613,83 +645,102 @@
       if (F.state === 'fill' && F.jigIn && F.jigIn.parts.length >= F.jigIn.cap && !F.jigIn.lock && !F.inside && !R.jobs.some(j => j.F === F && j.kind === 'load')) { F.state = 'load'; R.jobs.push({ F, kind: 'load' }); } }
     // jobs in order: an unload first (the furnace is the bottleneck), then loads, then jig returns; an unload waits until its 냉각대 is clear
     const ok = j => j.kind !== 'unload' || !j.F.jigOut, rank = { unload: 0, load: 1, return: 2 };
+    /* a forklift with a station (params.station) parks there between jobs: along the aisle, forks first into its place, then
+       turned as it was put there; it turns back and backs out to the aisle. Still on the aisle, it takes a new job at once */
+    const hm = fork.home, off = hm && Math.hypot(fork.p[0] - hm.at[0], fork.p[1] - hm.at[1]) > 50, gate = hm && [hm.at[0], at_(R.F[0], [0, FUR.aisle])[1]];
+    if (fork.job?.park && !fork.job.i && R.jobs.some(ok)) fork.job = null;
+    if (hm && off && !fork.job && !R.jobs.some(ok)) { fork.job = { park: true, steps: [{ go: gate }, { turn: face(R.F[0]) }, { go: hm.at }, { turn: hm.yaw }], i: 0, enter: 0 }; fork.t = 0; }
     if (!fork.job && R.jobs.some(ok)) { R.jobs.sort((a, b) => rank[a.kind] - rank[b.kind]); const j = R.jobs.find(ok); R.jobs.splice(R.jobs.indexOf(j), 1);
-      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0 }; fork.t = 0; }
-    forkJob(dt);
+      fork.job = { steps: j.kind === 'load' ? loadJob(j.F) : j.kind === 'unload' ? unloadJob(j.F) : returnJob(j.F), i: 0, F: j.F, enter: 0 }; if (hm && !off) { fork.job.steps.unshift({ turn: face(j.F) }, { back: gate }); fork.job.enter = 2; } fork.t = 0; }
+    forkJob(dt, R);
     const state = R.F.some(F => F.state === 'bake') ? 'busy' : R.F.some(F => F.state === 'load' || F.state === 'wait') ? 'blocked' : 'idle'; s[state] += dt; s.state = state; }
   for (const s of st.values()) if (s.furBlocks?.length) furnaceInit(s);
   /* ------------------------------------------------------------------ 자동 도포 셀 (예시 공정 B, user 2026-12-22)
-     One paste cell at the end of a 감마 조립 line's belt. Its 양팔 AMR holds a fork in both hands: it takes a cooler off the belt's
-     end, sets it down on jig A, takes the pasted one off jig B and puts it on one of the two carts behind it (불량 → the red bin).
+     One paste cell at the end of a 감마 조립 line's belt. Its 양팔 AMR takes a cooler off the belt's end by hand (its own two-finger
+     grippers: the right one closes on the end flange's upright plate, the left one carries from below), sets it down on jig A, takes the pasted one off jig B and puts it on one of the two carts behind it (불량 → the red bin).
      The 파지 로봇 picks it off A, holds it to the 도포 로봇 and sets it down on B: one 90 s cycle, worked out in
      tools/plant-assets/paste-motion.mjs (js/plant-data-pastecell.js). Two cells share a belt: one AMR at its end at a time.
      Everything below is in the cell's frame: mm, origin = the base's bottom centre, the AMR's side toward +Y. */
   const PCD = (window.ONE_PLANT_DATA || {}).pastecell, pcIn = PCD ? (m => new T.Matrix4().set(...m).multiply(new T.Matrix4().makeRotationX(Math.PI / 2)))(PCD.inHand) : null;
-  const AM = { bar: 260, drop: 200, in: 280, out: 460, back: 350, stand: 720, lane: 1340, lift: 408, v: 700, turn: 75, armV: 250, liftV: 250 }; // bar = part's middle ahead of the fork's bar; drop = its underside below the bar; stand = AMR's middle ↔ the part's when it is set down
+  /* where the 양팔 AMR stands and how it moves (mm, mm/s, deg/s). stand / cart = the AMR's middle ↔ the part's middle ahead of it when the hand
+     closes or opens; near = the hand drawn in; carry = the hand's height on the way, with the left hand under the cooler; rise = the hand comes in this much higher and is lowered over the
+     flange's plate; open / shut = each finger from the middle (the cooler's body is close behind the plate: they open only a little) */
+  const AM = { stand: 780, cart: 710, near: 440, lane: 1400, aside: 70, carry: 1100, rise: 30, open: 15, shut: 5.8, lift: 408, v: 700, turn: 75, armV: 300, liftV: 250, gripV: 60, supV: 0.8 };
   const wrap = a => ((a + 540) % 360 + 360) % 360 - 180;
   function pasteInit(s) { const cp = s.cellParts, t = cp.base.it.item.transform, F = { at: t.position, yaw: t.rotation[2] || 0 }, r = F.yaw * Math.PI / 180, c = Math.cos(r), n = Math.sin(r), k = s.outs.find(x => x.own && x.cap); if (!k) return;
     const W = (p, z = 0) => [F.at[0] + p[0] * c - p[1] * n, F.at[1] + p[0] * n + p[1] * c, z], inv = q => { const x = q[0] - F.at[0], y = q[1] - F.at[1]; return [x * c + y * n, -x * n + y * c]; };
     const at = cp.amr.it.item.transform, home = [PCD.jigA[0], AM.lane], e = beltAt(s.belt, s.belt.end);
     s.pc = { F, W, k: k.join || k, own: k.own, A: null, B: null, done: [], rob: { on: false, t: 0, pt: null }, belt: inv(e), beltZ: e[2], bin: inv(s.ngBin.at),
-      am: { o: cp.amr.o, z: at.position[2] || 0, p: inv(at.position), yaw: wrap((at.rotation[2] || 0) - F.yaw), out: AM.in, h: 1100, part: null, job: null, home } };
-    s.pc.am.p[1] = Math.max(s.pc.am.p[1], AM.lane); s.pc.am.yaw = -90; s.pc.am.g = forkTool(cp.amr.o); placeAm(s); robots(s); }
-  // the fork: a bar the two hands hold, two posts down to the tines. Drawn in the AMR's own frame (scene axes: X = its front)
-  function forkTool(o) { const g = new T.Group(); g.name = 'forks'; const l = [['frame', 0.03, 0.03, 0.32, 0, -0.015, 0]];
-    for (const z of [-0.06, 0.06]) l.push(['steel', 0.012, 0.2, 0.03, 0, -0.2, z], ['steel', 0.46, 0.012, 0.03, 0.23, -0.2, z]);
-    boxes(g, l); o.add(g); return g; }
+      am: { o: cp.amr.o, z: at.position[2] || 0, p: inv(at.position), yaw: wrap((at.rotation[2] || 0) - F.yaw), out: AM.near, h: AM.carry, grip: AM.open, sup: 0, part: null, job: null, home } };
+    s.pc.am.p[1] = Math.max(s.pc.am.p[1], AM.lane); s.pc.am.yaw = -90; placeAm(s); robots(s); }
   const amJoints = am => { if (am.j) return am.j; const f = re => { let n = null; am.o.traverse(x => { if (!n && !x.isMesh && re.test(x.name)) n = x; }); return n; }, j = { l: [], r: [], s2: f(/^lift_stage2(_\d+)?$/), s3: f(/^lift_stage3(_\d+)?$/) };
     for (const s_ of ['l', 'r']) for (let i = 1; i <= 7; i++) { const n = f(new RegExp(`^${s_}_link${i}(_\\d+)?$`)); if (!n) return null; j[s_].push({ n, base: n.quaternion.clone(), ax: new T.Vector3(...PCD.arms.axes[i - 1]) }); }
     if (!j.s2 || !j.s3) return null; j.z2 = j.s2.position.z; j.z3 = j.s3.position.z; return (am.j = j); };
   const amQ = new T.Quaternion();
-  // the AMR as it stands: chassis, lift column, both arms on the fork's bar, the fork, and the part on it
-  function placeAm(s) { const { F, W, am } = s.pc, w = W(am.p); SC.placeObj(am.o, [w[0], w[1], am.z], F.yaw + am.yaw); am.g.position.set(am.out / 1000, (am.h - am.z) / 1000, 0);
-    const j = amJoints(am), A = PCD.arms; if (j) { const h = am.h / 1000, low = Math.max(0, Math.min(AM.lift / 1000, A.shoulder - 0.06 - h)), up = h - (A.shoulder - low); j.s2.position.z = j.z2 - low / 2; j.s3.position.z = j.z3 - low / 2;
-      const at = (l, v) => { let i = 0; while (i < l.length - 2 && l[i + 1] < v) i++; return [i, Math.max(0, Math.min(1, (v - l[i]) / (l[i + 1] - l[i])))]; }, [i, u] = at(A.out, am.out / 1000), [k, v] = at(A.up, up);
-      for (const s_ of ['l', 'r']) j[s_].forEach((q, n) => { const M = A[s_], a = (M[i][k][n] * (1 - v) + M[i][k + 1][n] * v) * (1 - u) + (M[i + 1][k][n] * (1 - v) + M[i + 1][k + 1][n] * v) * u; q.n.quaternion.copy(q.base).multiply(amQ.setFromAxisAngle(q.ax, a * Math.PI / 180)); }); }
-    if (am.part) { const a = am.yaw * Math.PI / 180, d = am.out + AM.bar; am.part.yaw = F.yaw + am.yaw + am.rel; setPos(am.part, W([am.p[0] + Math.cos(a) * d, am.p[1] + Math.sin(a) * d], am.h - AM.drop)); } }
+  // the part in the right hand: its middle in the AMR's own frame (mm ahead, to the left, below the finger tips)
+  const PH = PCD?.arms.neck ? { x: -PCD.arms.neck[0] * 1000, y: (PCD.arms.side - PCD.arms.neck[1]) * 1000, z: PCD.arms.neck[2] * 1000 } : null;
+  // where the AMR stands, facing yaw (deg), for a part at p that is d ahead of it
+  const standAt = (p, yaw, d) => { const a = yaw * Math.PI / 180, c = Math.cos(a), n = Math.sin(a); return [p[0] - d * c + PH.y * n, p[1] - d * n - PH.y * c]; };
+  // the AMR as it stands: chassis, lift column (the shoulders 160 mm above the hand where the column allows), both arms, the fingers, and the part in the hand
+  function placeAm(s) { const { F, W, am } = s.pc, w = W(am.p), A = PCD.arms; SC.placeObj(am.o, [w[0], w[1], am.z], F.yaw + am.yaw);
+    const j = amJoints(am); if (j) { const h = (am.h - am.z) / 1000, low = Math.max(0, Math.min(AM.lift / 1000, A.shoulder - 0.16 - h)), up = h - (A.shoulder - low); j.s2.position.z = j.z2 - low / 2; j.s3.position.z = j.z3 - low / 2;
+      const at = (l, v) => { let i = 0; while (i < l.length - 2 && l[i + 1] < v) i++; return [i, Math.max(0, Math.min(1, (v - l[i]) / (l[i + 1] - l[i])))]; }, mix = (a, b, u) => a.map((v, n) => v + (b[n] - v) * u);
+      const [i, u] = at(A.out, am.out / 1000), [k, v] = at(A.up, up), x = am.sup * (A.l.length - 1), n = Math.min(A.l.length - 2, Math.floor(x));
+      const ang = { r: mix(mix(A.r[i][k], A.r[i][k + 1], v), mix(A.r[i + 1][k], A.r[i + 1][k + 1], v), u), l: mix(A.l[n], A.l[n + 1], x - n) };
+      for (const s_ of ['l', 'r']) { j[s_].forEach((q, n) => q.n.quaternion.copy(q.base).multiply(amQ.setFromAxisAngle(q.ax, ang[s_][n] * Math.PI / 180))); L.fingerSet(j[s_][6].n, s_ === 'r' ? am.grip : 30); } }
+    if (am.part) { const a = am.yaw * Math.PI / 180, x = am.out + PH.x; am.part.yaw = F.yaw + am.yaw + am.rel; setPos(am.part, W([am.p[0] + Math.cos(a) * x - Math.sin(a) * PH.y, am.p[1] + Math.sin(a) * x + Math.cos(a) * PH.y], am.h - PH.z)); } }
   // the two arms at this moment of their cycle, and the cooler in the 파지 로봇's hand
   const pcM = new T.Matrix4(), pcS = new T.Vector3();
   function robots(s) { const { rob } = s.pc, x = Math.min(rob.t, PCD.cycle) * (PCD.tracks.hold.length - 1) / PCD.cycle, i = Math.min(PCD.tracks.hold.length - 2, Math.floor(x)), f = x - i;
     for (const [nm, tr] of [['hold', PCD.tracks.hold], ['disp', PCD.tracks.disp]]) { const rig = s.cellParts[nm].o.userData.rig; if (rig) L.rigSet(rig, tr[i].map((v, n) => v + (tr[i + 1][n] - v) * f)); }
+    const J = PCD.jaws, u = Math.min(1, Math.max(0, rob.t < 40 ? (PCD.grip - rob.t) / 0.4 : (rob.t - PCD.release) / 0.4)); L.jawSet(s.cellParts.hold.o, J.shut + (J.open - J.shut) * u); // round the end flange, between its bolt lobes
     const pt = rob.pt; if (!pt) return; let fl = s.pc.flange; if (!fl) { s.cellParts.hold.o.traverse(o => { if (!fl && /^hold_flange/.test(o.name)) fl = o; }); s.pc.flange = fl; } if (!fl) return;
     root.updateWorldMatrix(true, false); fl.updateWorldMatrix(true, false); pcM.copy(root.matrixWorld).invert().multiply(fl.matrixWorld).multiply(pcIn).decompose(pt.o.position, pt.o.quaternion, pcS); const q = pt.o.position; pt.p = [q.x * 1000, -q.z * 1000, q.y * 1000]; }
   const layDown = (s, pt, jig) => { pt.o.rotation.set(0, 0, 0); pt.yaw = s.pc.F.yaw + PCD.jigYaw; setPos(pt, s.pc.W(jig, jig[2])); };
   // the cart of this cell to load: the one already begun, else an empty one
   const halfDone = x => x.first !== undefined && !x.turned && x.parts.length === x.cap / 2; // one side is full: the lift AMR turns the cart round
   const pasteCart = pc => pc.own.map(sp => pc.k.carts.find(x => x.spot === sp)).filter(x => x && x.parts.length < x.cap && !halfDone(x) && pc.k.car.job?.cart !== x).sort((a, b) => b.parts.length - a.parts.length)[0] || null;
-  // the seconds of the cycle the 파지 로봇 is over jig B. It stops before them, not in them: the AMR keeps out while they last, so the two would wait for each other
-  const AT_B = [74, 86];
-  /* the AMR's jobs as lists of steps: go (x, y; it drives sideways as well), yaw, out / h (the fork), together in one step when given
-     together; run = something done at that moment; wait = until true */
-  const reach = (x, y, h) => [{ go: [x, y + AM.back], out: AM.in, h }, { go: [x, y], out: AM.out }], leave = (x, y) => [{ go: [x, y + AM.back], out: AM.in }];
-  function loadJobAm(s) { const pc = s.pc, am = pc.am, B = s.belt, [bx, by] = pc.belt, y = by + AM.stand, z = pc.beltZ + AM.drop, [ax, ay, az] = PCD.jigA, jy = ay + AM.stand, sd = Math.sign(bx - ax), off = bx - sd * 650;
-    return [{ go: [ax, AM.lane], h: z + 240 }, { wait: () => !B.by || B.by === s, then: () => { B.by = s; B.took = false; } }, { go: [off, y] }, { go: [bx, y] }, { go: [bx, y + AM.back] }, { h: z }, { wait: () => B.on.length && B.on[0].ready && B.on[0].s >= B.end - 1 }, { go: [bx, y], out: AM.out },
-      { run: () => { const e = B.on.shift(); B.took = true; am.part = e.pt; am.rel = wrap(e.pt.yaw - pc.F.yaw - am.yaw); } }, { h: z + 60 }, { go: [bx, y], out: AM.in }, { go: [off, y] }, { run: () => { B.by = null; B.took = false; } }, { go: [ax, AM.lane], h: az + AM.drop + 40 },
-      { wait: () => !pc.A && (!pc.rob.on || pc.rob.t > 8) }, { go: [ax, jy], out: AM.out }, { h: az + AM.drop }, { run: () => { const pt = am.part; am.part = null; pc.A = pt; pc.Aok = false; layDown(s, pt, PCD.jigA); } }, ...leave(ax, jy), { run: () => { pc.Aok = true; } }]; }
-  function unloadJobAm(s, cart) { const pc = s.pc, am = pc.am, [x, y0, z0] = PCD.jigB, y = y0 + AM.stand, h = z0 + AM.drop, clear = () => !pc.rob.on || pc.rob.t < AT_B[0] || pc.rob.t > AT_B[1];
-    const take = [{ go: [x, AM.lane], h }, { wait: clear }, { run: () => { pc.atB = true; } }, ...reach(x, y, h), { run: () => { const pt = pc.B; pc.B = null; am.part = pt; am.rel = wrap(pt.yaw - pc.F.yaw - am.yaw); } }, { h: h + 40 }, ...leave(x, y), { run: () => { pc.atB = false; } }];
-    if (!cart) { const [bx, by] = pc.bin, b = s.ngBin, n = b.n % 8, z = 470 + Math.floor(n / 2) * 165, px = bx + (n % 2 ? 130 : -130), sy = by + AM.stand;
-      return [...take, { go: [px, AM.lane + 130], h: z + AM.drop + 40 }, { go: [px, sy], out: AM.out }, { h: z + AM.drop }, { run: () => { if (!n) { for (const q of b.pile || []) { root.remove(q.o); parts.splice(parts.indexOf(q), 1); } b.pile = []; } b.pile.push(am.part); am.part = null; b.n++; } }, ...leave(px, sy), { go: [px, AM.lane] }]; } // a full bin is emptied
+  /* the seconds of the cycle the 파지 로봇 works at the jigs' AMR side: it takes the cooler by the flange that faces the AMR. pc.over = it is there now, the AMR keeps
+     out of both jigs; pc.atA / atB = the AMR is there, the robot waits before it starts and before AT_B. While it waits it is not over: the two never wait for each other */
+  const AT_A = 9, AT_B = [77, 87];
+  /* the AMR's jobs as lists of steps: go (x, y: it turns to where it is going, then drives ahead; straight back where that is behind it. It never slides sideways), yaw, out / h (the right hand), grip (its fingers), sup (the left hand: 0 beside the
+     chest … 1 under the cooler), together in one step when given together; run = something done at that moment; wait = until true.
+     The right hand picks and sets down by itself (a pocket has room for one arm); the left one holds from below while the AMR drives */
+  const grab = (s, take) => [{ grip: AM.shut }, { run: () => { const pt = take(), am = s.pc.am; am.part = pt; am.rel = wrap(pt.yaw - s.pc.F.yaw - am.yaw); } }];
+  const both = [{ h: AM.carry }, { sup: 1 }], one = [{ sup: 0 }];
+  // in to a part (or a place for one) at p straight ahead, and back out: [in, out]
+  const inOut = (p, back, d = AM.stand) => { const q = standAt(p, -90, d), b = [q[0], back ? q[1] + back : AM.lane]; return { q, b, in: { go: q, out: d - PH.x }, back: { go: b, out: AM.near } }; }, face_ = { yaw: -90 };
+  function loadJobAm(s) { const pc = s.pc, am = pc.am, B = s.belt, z = pc.beltZ + PH.z, a = inOut(PCD.jigA), b = inOut(pc.belt, 210), az = PCD.jigA[2] + PH.z, d = Math.hypot(a.b[0] - b.b[0], a.b[1] - b.b[1]), off = b.b.map((v, i) => v + (a.b[i] - v) * 650 / d); // off = clear of the belt's end, on its way to jig A
+    return [{ h: z + AM.rise, out: AM.near, grip: AM.open }, { wait: () => !B.by || B.by === s, then: () => { B.by = s; B.took = false; } }, { go: b.b }, face_, { wait: () => B.on.length && B.on[0].ready && B.on[0].s >= B.end - 1 }, b.in, { h: z },
+      ...grab(s, () => { const e = B.on.shift(); B.took = true; return e.pt; }), { h: z + 60 }, b.back, ...both, { go: off }, { run: () => { B.by = null; B.took = false; } }, { go: a.b }, face_,
+      ...one, { h: az + 40 }, { wait: () => !pc.A && !pc.over, then: () => { pc.atA = true; } }, a.in, { h: az }, { run: () => { const pt = am.part; am.part = null; pc.A = pt; pc.Aok = false; layDown(s, pt, PCD.jigA); } }, { grip: AM.open }, { h: az + AM.rise }, a.back, { run: () => { pc.Aok = true; pc.atA = false; } }]; }
+  function unloadJobAm(s, cart) { const pc = s.pc, am = pc.am, b = inOut(PCD.jigB), h = PCD.jigB[2] + PH.z, end = { go: inOut(PCD.jigA).b, h: AM.carry };
+    const take = [{ go: b.b, h: h + AM.rise, out: AM.near, grip: AM.open }, face_, { wait: () => !pc.over, then: () => { pc.atB = true; } }, b.in, { h }, ...grab(s, () => { const pt = pc.B; pc.B = null; return pt; }), { h: h + 40 }, b.back, { run: () => { pc.atB = false; } }, ...both];
+    if (!cart) { const nb = s.ngBin, n = nb.n % 4, z = 650 + n * 165 + PH.z, g = inOut(pc.bin, 400, AM.cart);
+      return [...take, { go: g.b }, face_, ...one, { h: z + 40 }, g.in, { h: z }, { run: () => { if (!n) { for (const q of nb.pile || []) { root.remove(q.o); parts.splice(parts.indexOf(q), 1); } nb.pile = []; } nb.pile.push(am.part); am.part = null; nb.n++; } }, { grip: AM.open }, { h: z + AM.rise }, g.back, end]; } // a full stand is emptied
     const c = pc.toCart(cart), i = cart.parts.length, sd = c.side; if (!i) { cart.first = c.col; cart.turned = false; }
-    const { l, row } = pocket(cart, i), flip = Math.cos((cart.yaw || 0) * Math.PI / 180 - pc.F.yaw * Math.PI / 180) < 0 ? 3 - row : row, py = c.p[1] - CART.W / 2 + 170 + flip * 290, zs = CART.base + l * CART.pitch + 30, cx = c.mid, px = c.p[0] - sd * (227 + AM.stand);
-    return [...take, { go: [cx, AM.lane], h: zs + AM.drop + 40 }, { go: [cx, py] }, { yaw: sd > 0 ? 0 : 180 }, { go: [px, py], out: AM.out }, { h: zs + AM.drop },
-      { run: () => { const pt = am.part; am.part = null; pt.turn = wrap(pt.yaw - (cart.yaw || 0)); cart.parts.push(pt); placeCart(cart); s.made++; } }, { go: [cx, py], out: AM.in }, { run: () => { if (cart.parts.length >= cart.cap) cart.fullT = simT; cart.busy = false; } }, { yaw: -90 }, { go: [cx, AM.lane] }]; }
+    const { l, row } = pocket(cart, i), flip = Math.cos((cart.yaw || 0) * Math.PI / 180 - pc.F.yaw * Math.PI / 180) < 0 ? 3 - row : row, yaw = sd > 0 ? 0 : 180, q = standAt([c.p[0] - sd * 227, c.p[1] - CART.W / 2 + 170 + flip * 290], yaw, AM.cart), zs = CART.base + l * CART.pitch + 30 + PH.z, mid = [c.mid - sd * AM.aside, q[1]]; // it backs into the aisle, a little toward the other cart: room to turn with the cooler ahead of it
+    return [...take, { go: mid }, { yaw }, ...one, { h: zs + AM.rise }, { go: q, out: AM.cart - PH.x }, { h: zs },
+      { run: () => { const pt = am.part; am.part = null; pt.turn = wrap(pt.yaw - (cart.yaw || 0)); cart.parts.push(pt); placeCart(cart); s.made++; } }, { grip: AM.open }, { h: zs + AM.rise }, { go: mid, out: AM.near }, { run: () => { if (cart.parts.length >= cart.cap) cart.fullT = simT; cart.busy = false; } }, end]; }
   function amStep(s, dt) { const am = s.pc.am; if (!am.job) return false; const q = am.job[0]; let done = true, moved = false;
     if (q.wait && !q.wait()) return true; if (q.then) q.then(); if (q.run) q.run();
     const to = (key, v, rate) => { const d = v - am[key]; if (Math.abs(d) < 1e-6) return; const m = Math.min(Math.abs(d), rate * dt); am[key] += Math.sign(d) * m; moved = true; if (Math.abs(d) > m + 1e-6) done = false; };
-    if (q.go) { const dx = q.go[0] - am.p[0], dy = q.go[1] - am.p[1], d = Math.hypot(dx, dy); if (d > 1e-6) { const m = Math.min(d, AM.v * dt); am.p[0] += dx / d * m; am.p[1] += dy / d * m; moved = true; if (d > m + 1e-6) done = false; } }
-    if (q.out !== undefined) to('out', q.out, AM.armV); if (q.h !== undefined) to('h', q.h, AM.liftV);
+    if (q.go) { const dx = q.go[0] - am.p[0], dy = q.go[1] - am.p[1], d = Math.hypot(dx, dy), f = d > 1 ? wrap(Math.atan2(dy, dx) * 180 / Math.PI - am.yaw) : 0, w = Math.abs(f) > 135 ? wrap(f + 180) : f;
+      if (Math.abs(w) > 0.2) { am.yaw = wrap(am.yaw + Math.sign(w) * Math.min(Math.abs(w), AM.turn * dt)); moved = true; done = false; }
+      else if (d > 1e-6) { const m = Math.min(d, AM.v * dt); am.p[0] += dx / d * m; am.p[1] += dy / d * m; moved = true; if (d > m + 1e-6) done = false; } }
+    if (q.out !== undefined) to('out', q.out, AM.armV); if (q.h !== undefined) to('h', q.h, AM.liftV); if (q.grip !== undefined) to('grip', q.grip, AM.gripV); if (q.sup !== undefined) to('sup', q.sup, AM.supV);
     if (q.yaw !== undefined) { const d = wrap(q.yaw - am.yaw), m = Math.min(Math.abs(d), AM.turn * dt); if (m > 1e-6) { am.yaw = wrap(am.yaw + Math.sign(d) * m); moved = true; if (Math.abs(d) > m + 1e-6) done = false; } }
     if (moved) placeAm(s); if (q.on) q.on(); if (done) { am.job.shift(); if (!am.job.length) am.job = null; } return true; }
   function pasteStep(s, dt) { const pc = s.pc, { rob } = pc;
     // the robots: a cooler on A → one cycle; they stop before B while the last one is still there
-    if (!rob.on && pc.A && pc.Aok) { rob.on = true; rob.t = 0; }
+    if (!rob.on && pc.A && pc.Aok && !pc.atB) { rob.on = true; rob.t = 0; }
     let state = 'idle';
-    if (rob.on) { const hold = rob.t >= AT_B[0] - 0.5 && rob.t < PCD.release && (pc.B || pc.atB); state = hold ? 'blocked' : 'busy';
+    if (rob.on) { const hold = rob.t >= AT_B[0] && rob.t < AT_B[0] + 0.2 && (pc.B || pc.atB || pc.atA); state = hold ? 'blocked' : 'busy';
       if (!hold) { const t0 = rob.t; rob.t += dt; const past = v => t0 < v && rob.t >= v;
         if (past(PCD.grip)) { rob.pt = pc.A; pc.A = null; }
         if (past(PCD.release)) { const pt = rob.pt; rob.pt = null; layDown(s, pt, PCD.jigB); pc.B = pt; if (rng() > s.ok) { markNg(pt); s.ng++; s.alarmAt = performance.now(); } }
         robots(s); if (rob.t >= PCD.cycle) { rob.on = false; rob.t = 0; robots(s); } } }
+    pc.over = rob.on && (rob.t < AT_A || (rob.t >= AT_B[0] && rob.t < AT_B[1])) && state !== 'blocked';
     s.cur = rob.pt; s.t = rob.on ? rob.t : 0; s[state] += dt; s.state = state;
     if (!pc.am.j) placeAm(s); // its model has just arrived
     if (!pc.am.job) { const cart = pasteCart(pc), out = pc.B && (pc.B.ng || cart), stuck = rob.on && rob.t > 60;
@@ -705,10 +756,25 @@
   function route(s) { if (s.outs.length < 2) return s.outs[0]; let best = null, tot = 0; for (const k of s.outs) { k.credit += k.ratio; tot += k.ratio; if (!best || k.credit > best.credit) best = k; } best.credit -= tot; return best; }
   const free = s => !s.inQ && !s.inRes && !(s.kind === 'store' && s.buf.length >= 40);
 
+  /* the light on the floor ahead of every AMR (user 2026-12-23): along the way it moves (behind a 지게차 that backs out), long while it
+     drives, short ahead of its front while it stands. from = the front edge, go / rest = the length (m) */
+  const BEAM = { amr: { from: 0.4, go: 3, rest: 0.9 }, forklift: { from: 0.6, go: 4, rest: 1.9 }, arms: { from: 0.35, go: 1.3, rest: 0.7 } };
+  let lamps = null;
+  function beamStep(dt) {
+    if (!lamps) { const by = new Map(), put = (g, k) => { if (g && !by.has(g)) by.set(g, { g, k: BEAM[k], b: null, len: BEAM[k].rest, x: g.position.x, z: g.position.z }); };
+      for (const m of movers) if (BEAM[m.item.kind]) put(objs.get(m.id)?.o, m.item.kind);
+      for (const c of [...links.map(k => k.car), ...patrols.map(p => p.c), fork, ...[...st.values()].map(s => s.fork)]) if (c && BEAM[c.kind]) put(c.g, c.kind);
+      for (const s of st.values()) if (s.pc) put(s.pc.am.o, 'arms');
+      lamps = [...by.values()]; for (const e of lamps) { e.b = SC.beamObj(); e.turn = 0; root.add(e.b); } }
+    for (const e of lamps) { const p = e.g.position, dx = p.x - e.x, dz = p.z - e.z, v = Math.hypot(dx, dz) / dt; e.x = p.x; e.z = p.z;
+      const yaw = e.g.rotation.y, on = v > 0.05; if (on) { e.turn = Math.atan2(-dz, dx) - yaw; } else if (e.len <= e.k.rest + 0.01) e.turn = 0;
+      const to = on ? e.k.go : e.k.rest; e.len += Math.sign(to - e.len) * Math.min(Math.abs(to - e.len), 5 * dt);
+      const a = yaw + e.turn; e.b.position.set(p.x + Math.cos(a) * e.k.from, 0.017, p.z - Math.sin(a) * e.k.from); e.b.rotation.y = a; e.b.scale.x = e.len; } }
+
   /* ------------------------------------------------------------------ one step (dt s of factory time) */
   let simT = 0;
   function step(dt) {
-    simT += dt; if (phaseAt < phases.length) phaseStep(); for (const c of cells) cellStep(c, dt);
+    beamStep(dt); simT += dt; if (phaseAt < phases.length) phaseStep(); for (const c of cells) cellStep(c, dt);
     // a cell's finished round: one part out at its outlet, along the conveyor to the next machine (queued at its inlet)
     for (const k of cellLinks) { const c = k.cell; while (c.sent < (c.made || c.rounds) && (k.q.length + 1) * k.pitch < k.len) { c.sent++; const own = c.done.shift(), pt = own || newPart(k.pts[0]), n = k.q.length, u = Math.max(0, 1 - n * k.pitch / k.len); k.q.push(pt);
         animate(pt, [...(own ? [own.p, [own.p[0], own.p[1], 1800], [k.pts[0][0], k.pts[0][1], 1800]] : []), k.pts[0], ...k.pts.slice(1, -1), along(k.pts, u)], Math.max(1, k.len * u / k.v), () => { pt.ready = true; }); }
@@ -841,7 +907,7 @@
   /* 보기 켜고 끄기 (user 2026-12-20, like the builder's): floor lines, routes, cell areas and the name tags, each on its own chip.
      Remembered in this browser; nothing in the saved simulation changes. */
   const SHOW = Object.assign({ zones: true, walks: true, routes: true, cells: true, carts: false }, read('one.sim.view') || {}, { routes: OneShow.routes }); // AMR 경로 is one setting for all three pages (js/one-show.js); the name tags too (OneHud.mode)
-  const applyShow = () => { for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
+  const applyShow = () => { lanes.visible = SHOW.routes; for (const { o, it } of objs.values()) { const k = it.path === 'markings' ? (it.item.kind === 'aisle' ? 'walks' : 'zones') : it.path === 'nav.paths' ? 'routes' : null;
     if (k) o.visible = SHOW[k]; o.traverse(x => { if (x.userData.cell) x.visible = SHOW.cells; }); } };
   let routeChip = null;
   for (const [k, txt, tip] of [['zones', '구역선', '바닥 구역선과 구역 이름'], ['walks', '보행로', '보행로 · 통로선과 그 이름'], ['routes', 'AMR 경로', 'AMR · 지게차가 다니는 노선'], ['cells', '설비 범위', '바닥의 설비 영역 표시'], ['carts', '대차 수량', '대차에 실린 개수 표시']]) {
@@ -1001,7 +1067,7 @@
     stage, SC, root, objs, solids: cells.map(c => c.g), rect: r, get playing() { return playing; }, get speed() { return speed; }, get pace() { return pace; }, phaseTimes: () => phaseTimes().map((t, i) => ({ name: phases[i].name, t, real: phases[i].at != null })),
     // for ONE MONITOR (mirror): steps without the panel, whether every model is in, and the figures of this page's panel as data
     tags: updateTags, hop(n) { for (let i = 0; i < n; i++) step(0.1); }, get disposed() { return disposed; },
-    ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!partReady) wait = true; if (!wait && !ready) { ready = true; cells.forEach(cellStart); } return !wait; },
+    ready() { let wait = false; root.traverse(o => { if (o.name === 'placeholder') wait = true; }); if (!partReady) wait = true; if (!wait && !ready) { ready = true; cells.forEach(cellStart); beamStep(0.1); } return !wait; },
     spots: spotsNow, // the name tags: { id, at (scene, m), name, state, bad, note, card() }
     info() { const made = stations.filter(s => s.sink).reduce((a, s) => a + s.made, 0);
       return { name: chosen.name, t: simT, cycle: cycleT(), phase: phaseAt === phases.length ? '연속 생산' : phases[phaseAt - 1]?.name || '', phases: phaseTimes().map((t, i) => ({ name: phases[i].name, t })), area: { x: c.x, z: c.z, width: w, depth: d, height: 4 }, made, ng: mstations.reduce((a, s) => a + s.ng, 0), perHour: simT > 600 ? made / simT * 3600 : null, wip: parts.filter(p => !p.ng && !stations.some(s => (s.fin && s.fin.parts.includes(p)) || (s.raw && s.raw.parts.includes(p)))).length,

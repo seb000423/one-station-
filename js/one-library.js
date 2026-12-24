@@ -262,7 +262,7 @@
       with two columns the middle is closed by a panel and products go in from both long sides, one column each; the two
       ends are closed and partitions split each shelf into one pocket per product (user 2026-12-19) */
   function productCart(p) { const g = new T.Group(), cols = Math.max(1, p.cols | 0 || 2), rows = Math.max(1, p.rows | 0 || 4), lv = Math.max(1, p.levels | 0 || 4);
-    const pw = mm(p.pw || 404), pd = mm(p.pd || 240), ph = mm(p.ph || 163), gap = 0.05, L = cols * pw + (cols + 1) * gap, W = rows * pd + (rows + 1) * gap, pitch = ph + 0.14, base = p.clear != null ? mm(p.clear) : 0.45; // bottom shelf 0.45 m up: a lift AMR (0.4 m) drives under it
+    const pw = mm(p.pw || 404), pd = mm(p.pd || 240), ph = mm(p.ph || 163), gap = 0.05, L = cols * pw + (cols + 1) * gap, W = rows * pd + (rows + 1) * gap, pitch = p.pitch ? mm(p.pitch) : ph + 0.14, base = p.clear != null ? mm(p.clear) : 0.45; // bottom shelf 0.45 m up: a lift AMR (0.4 m) drives under it
     const fill = p.fill == null ? cols * rows * lv : Math.max(0, p.fill | 0);
     /* the legs stand on swivel casters right under them (user 2026-12-21: the wheels sat beside the legs); a frame with a
        plate under the bottom shelf, 278 mm up, is what the lift AMR (250 mm, lift 60) pushes on — the cart rises 36 mm */
@@ -282,7 +282,7 @@
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (n++ < fill) bx(g, 'steel', pw * 0.98, ph, pd * 0.98, -L / 2 + gap + pw / 2 + c * (pw + gap), y + 0.03, -W / 2 + gap + pd / 2 + r * (pd + gap)); }
     // push handle on one short (closed) end (user 2026-12-21): the cart is pushed from its narrow side, not from a loading face
     bx(g, 'frame', L, 0.03, 0.03, 0, H - 0.25, -W / 2 - 0.12); for (const sx of [-1, 1]) bx(g, 'frame', 0.03, 0.03, 0.14, sx * (L / 2 - 0.05), H - 0.25, -W / 2 - 0.06);
-    return p.levels === 4 && p.cols === 2 && p.rows === 4 && p.fill === 0 && pw === 0.404 && pd === 0.24 && ph === 0.163 && base === 0.45 ? upgradeMover(g, 'cart') : g; }
+    return p.levels === 4 && p.cols === 2 && p.rows === 4 && p.fill === 0 && pw === 0.404 && pd === 0.24 && ph === 0.163 && base === 0.45 && !p.pitch ? upgradeMover(g, 'cart') : g; }
   function cabinet(w, d, h) { const g = new T.Group(); cabinetAt(g, 0, w, d, h); return g; }
   function cabinetAt(g, x, w, d, h) { bx(g, 'frame', w, 0.1, d, x); bx(g, 'light', w, h - 0.1, d, x, 0.1); bx(g, 'body', 0.01, h * 0.7, 0.02, x + w * 0.3, h * 0.2, d / 2 + 0.01); bx(g, 'dark', w * 0.5, 0.25, 0.01, x, h * 0.7, d / 2 + 0.005); }
   function opPanel() { const g = new T.Group(); opPanelAt(g, 0, 0, 0); return g; }
@@ -658,6 +658,31 @@
     else { const ph = new T.Group(); ph.name = 'placeholder'; g.add(ph);
       entry.pending.then(root => { g.remove(ph); swap(root); }); }
     return g; }
+  /* the 양팔 AMR's hands: the model file ends at the arms' last link, so its two-finger parallel gripper is drawn here, once, on
+     every arm (the same in the builder, the simulation and the monitor). Link frame: Z = out of the hand, Y = the way the fingers
+     slide, X = the hand's flat side. Finger tips 180 mm from the wrist, 0–44 mm each from the middle (the arm's own gripper opens
+     88 mm). fingerSet(o, mm) moves a pair. */
+  function amrHands(sc) { const at = []; sc.traverse(o => { if (!o.isMesh && /^[lr]_link7(_\d+)?$/.test(o.name)) at.push(o); });
+    for (const o of at) { if (o.getObjectByName('hand')) continue; const h = new T.Group(); h.name = 'hand';
+      const add = (g, role, x, y, z, px, py, pz) => { const m = new T.Mesh(new T.BoxGeometry(x, y, z), mat(role)); m.position.set(px, py, pz + z / 2); m.castShadow = m.receiveShadow = true; g.add(m); };
+      add(h, 'body', 0.05, 0.056, 0.02, 0, 0, 0.044); add(h, 'dark', 0.054, 0.112, 0.034, 0, 0, 0.064); add(h, 'steel', 0.018, 0.108, 0.006, 0, 0, 0.098);
+      for (const [n, s] of [['finger_a', 1], ['finger_b', -1]]) { const f = new T.Group(); f.name = n; f.userData.side = s;
+        add(f, 'dark', 0.03, 0.02, 0.014, 0, s * 0.013, 0.102); add(f, 'body', 0.022, 0.01, 0.066, 0, s * 0.008, 0.114); add(f, 'rubber', 0.022, 0.003, 0.034, 0, s * 0.0015, 0.146); f.position.y = s * 0.02; h.add(f); }
+      o.add(h); } }
+  /* 자동 도포 셀: the two jig plates (받침 · 클램프 · 노란 테두리) where the 파지 로봇 reaches the flange of the cooler on either of them (tools/plant-assets/paste-motion.mjs JIG):
+     plate A 140 mm toward B, the rear clamps 25 mm forward, clear of the arm. Then the 파지 로봇's hand: its three jaws as parts of their own, to open and close */
+  function pasteCell(sc) { sc.updateMatrixWorld(true); const done = new Set(), v = new T.Vector3();
+    sc.traverse(o => { if (!o.isMesh || !/^cell_[3-7](_\d+)?$/.test(o.name) || done.has(o.geometry)) return; let b = o; while (b && !/^P_cell_base/.test(b.name)) b = b.parent; if (!b) return; done.add(o.geometry);
+      const m = b.matrixWorld.clone().invert().multiply(o.matrixWorld), back = m.clone().invert(), P = o.geometry.attributes.position, clamps = /^cell_[56]/.test(o.name);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); if (clamps && -v.z > 0.005 && -v.z < 0.06) v.z -= 0.025; if (v.x < 0.12) v.x += 0.14; v.applyMatrix4(back); P.setXYZ(i, v.x, v.y, v.z); }
+      P.needsUpdate = true; o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere(); });
+    const hands = []; sc.traverse(o => { if (!o.isMesh || !/^hold_flange/.test(o.name)) return; const g = o.geometry; g.computeBoundingBox(); if (g.boundingBox.min.z > 0.045 && g.index) hands.push(o); });
+    for (const o of hands) { const g = o.geometry, P = g.attributes.position, ix = [[], [], []], at = [17, 137, 257].map(a => a * Math.PI / 180), of = i => { const a = [0, 1, 2].map(k => P.getX(i) * Math.cos(at[k]) + P.getY(i) * Math.sin(at[k])); return a.indexOf(Math.max(...a)); };
+      for (let i = 0; i < g.index.count; i += 3) { const t = [0, 1, 2].map(k => g.index.getX(i + k)); ix[of(t[0])].push(...t); }
+      const box = new T.Group(); box.name = 'jaws'; ix.forEach((l, k) => { const q = g.clone(); q.setIndex(l); const m = new T.Mesh(q, o.material); m.name = 'jaw_' + k; m.userData.jaw = at[k]; m.castShadow = m.receiveShadow = true; box.add(m); }); o.parent.add(box); o.parent.remove(o); } }
+  // the jaws `out` mm further from the middle than the model has them
+  const jawSet = (o, out) => o.traverse(f => { const a = f.userData.jaw; if (a !== undefined) f.position.set(Math.cos(a) * out / 1000, Math.sin(a) * out / 1000, 0); });
+  const fingerSet = (o, open) => o.traverse(f => { if (f.userData.side && /^finger_/.test(f.name)) f.position.y = f.userData.side * open / 1000; });
   function plantGlb(src) {
     if (GLB[src]) return GLB[src];
     if (!T.GLTFLoader) return (GLB[src] = Promise.reject(new Error('GLTFLoader missing')));
@@ -666,7 +691,7 @@
     const code = window.ONE_PLANT_CODE?.[src]; if (code) { const sc = code(); GLB_READY[src] = sc; return (GLB[src] = Promise.resolve(sc)); }
     const original = () => new Promise((ok, bad) => loader().load(`assets/models/plant/${src}.glb`, g => ok(g.scene), undefined, bad));
     const scene = mirror && (src === 'brazing' || src === 'autopaste') ? monitorFile(src).catch(original) : original();
-    return (GLB[src] = scene.then(sc => { sc.updateMatrixWorld(true); flatGlowOff(sc); GLB_READY[src] = sc; return sc; }));
+    return (GLB[src] = scene.then(sc => { if (src === 'autopaste') { amrHands(sc); pasteCell(sc); } sc.updateMatrixWorld(true); flatGlowOff(sc); GLB_READY[src] = sc; return sc; }));
   }
   /* ---- 내 GLB: a model file the user loads from their own computer. The file stays in this browser (IndexedDB
      'one-station-uploads'), it is never sent to the site, so a customer's product can be used without publishing it.
@@ -953,5 +978,11 @@
         return u < -0.02 || u > 1.02 ? null : { u: Math.max(0, Math.min(1, u)), off: r - p.r }; } }; }
   function buildBlock(id, p = {}) { const d = B[id]; if (!d) { const g = new T.Group(); bx(g, 'body', 0.2, 0.2, 0.2); return g; } return d.build(Object.assign({}, d.params, p)); }
 
-  window.OneLibrary = { plantGlb, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, liftSet, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
+  /* where an object of a mirrored machine stands (the machine swapped left and right across its X axis): place and turn (deg). A robot is
+     not built as its mirror image, so one that faces along Y in its model is turned round to face the line again (user 2026-12-23: the
+     white robots of 1-2 stood with their backs to it). x = the model's turning axis off its middle (mm) */
+  const FACE_Y = { P_OTC_fd_v8: { x: -14.7 }, P_OTC_fd_v8_2: { x: -14.7 } };
+  function mirrorAt(n) { const [x, y, z] = n.transform.position, a = n.transform.rotation[2] || 0, f = n.params?.kind === 'robot' && FACE_Y[n.params.node]; if (!f) return { position: [x, -y, z], yaw: -a };
+    const r = a * Math.PI / 180; return { position: [x + 2 * f.x * Math.cos(r), -y - 2 * f.x * Math.sin(r), z], yaw: 180 - a }; }
+  window.OneLibrary = { plantGlb, fingerSet, jawSet, mirrorAt, importGlb, doorSet, doorStep, hasDoor: g => !!doorHolder(g), uploads: UPLOADS, poseModel, setFx, unitOf: (rig, i) => rig?.[i]?.lin ? 'mm' : '°', rigSet, rigTcp, rigIk, rigReach, limitsOf, onModel: f => modelListeners.add(f), curveGeom, mat, lampMat, FACTORY: F, FACTORY_GROUPS, liftSet, buildFactory, special, BLOCKS: B, MACHINE_CATS, buildBlock, conveyorShape, workShape, arm, person };
 })();
