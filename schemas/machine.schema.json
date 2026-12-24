@@ -857,6 +857,10 @@
                 "rail": {
                   "description": "travel on the rail (7th axis) mm from where the robot is placed; robots on a rail only",
                   "type": "number"
+                },
+                "yaw": {
+                  "description": "작업자 only: the turn (deg, machine frame) the carried product has when the hand gets there",
+                  "type": "number"
                 }
               },
               "required": [
