@@ -1644,21 +1644,24 @@
   const bareOf = d => JSON.stringify(Object.assign({}, d, { meta: Object.assign({}, d.meta, { id: '' }), building: Object.assign({}, d.building, { slabs: d.building.slabs.map(s => Object.assign({}, s, { id: '' })) }) }));
   const hasContent = d => { try { return !!d && (factoryItems(d).length > 0 || bareOf(S.Factory.parse(d)) !== bareOf(newFactory())); } catch { return false; } };
   // the factory on screen goes into the slot before another one replaces it; false = it could not be kept and the user stopped
-  const keepFactory = next => { const doc = ED.factory.doc; if (!hasContent(doc)) return true;
+  // an example opened and not changed since is not the user's work: it does not push the kept factory out of the slot (always: the swap in restoreKept)
+  const EX = KEPT + '.example', stamp = d => { const t = JSON.stringify(d); let h = 0; for (let i = 0; i < t.length; i++) h = Math.imul(h, 31) + t.charCodeAt(i) | 0; return t.length + ':' + h; };
+  const toKeep = d => hasContent(d) && LS.get(EX, null) !== stamp(d);
+  const keepFactory = (next, always) => { const doc = ED.factory.doc; if (!(always ? hasContent(doc) : toKeep(doc))) return true;
     if (LS.set(KEPT, doc)) return true;
     return confirm(`이 브라우저에 '${doc.meta.name}'을(를) 보관하지 못했습니다. 계속하면 되돌릴 수 없습니다.\n그래도 '${next}'을(를) 열까요? (취소한 뒤 내보내기로 파일을 받아 둘 수 있습니다)`); };
   let keptMemo = [undefined, ''];   // the panel asks on every refresh: read the slot once per change
   const keptName = () => { let raw = null; try { raw = localStorage.getItem(KEPT); } catch { /* */ } if (raw !== keptMemo[0]) { let d = null; try { d = raw && JSON.parse(raw); } catch { /* */ } keptMemo = [raw, hasContent(d) ? d.meta?.name || '공장' : '']; } return keptMemo[1]; };
   const keptFactory = () => { const d = LS.get(KEPT, null); if (!hasContent(d)) return null; try { return S.Factory.parse(d); } catch { return null; } };
-  function loadExample(which = 'A') { const doc = ED.factory.doc, keep = hasContent(doc);
-    if (keep && !confirm(`'${doc.meta.name}' 대신 예시 공정 ${which}를 엽니다. 지금 공장은 '이전 공장 다시 열기'로 되돌릴 수 있습니다 (1개까지 보관). 계속할까요?`)) return;
+  function loadExample(which = 'A') { const doc = ED.factory.doc, keep = toKeep(doc), old = keptName();
+    if (keep && !confirm(`'${doc.meta.name}' 대신 예시 공정 ${which}를 엽니다. 지금 공장은 '이전 공장 다시 열기'로 되돌릴 수 있습니다 (1개까지 보관).${old ? ` 앞서 보관한 '${old}'은(는) 지워집니다.` : ''} 계속할까요?`)) return;
     if (!keepFactory(`예시 공정 ${which}`)) return;
     const next = which === 'B' ? window.OnePlant.exampleB() : window.OnePlant.defaultFactory();
-    openDoc('factory', next); dirty.factory = false; switchTab('factory', true);
-    toast(`${next.meta.name}를 열었습니다`, false, keep ? { label: '되돌리기', run: restoreKept } : null); }
+    openDoc('factory', next); LS.set(EX, stamp(ED.factory.doc)); dirty.factory = false; switchTab('factory', true);
+    toast(`${next.meta.name}를 열었습니다`, false, keptName() ? { label: '되돌리기', run: restoreKept } : null); }
   // the kept factory back on screen; the one on screen takes its place in the slot, so pressing it again swaps back
   function restoreKept() { const prev = keptFactory(); if (!prev) { toast('보관한 공장이 없습니다', true); return; }
-    const cur = ED.factory.doc; if (!hasContent(cur)) LS.set(KEPT, null); else if (!keepFactory(prev.meta.name || '공장')) return;
+    const cur = ED.factory.doc; if (!hasContent(cur)) LS.set(KEPT, null); else if (!keepFactory(prev.meta.name || '공장', true)) return;
     openDoc('factory', prev); dirty.factory = false; switchTab('factory', true); toast(`${prev.meta.name || '공장'}를 다시 열었습니다`); }
   /* 설비 카드 저장: a dialog first, with the card from the right panel to check or change, what the save does (new version,
      placed copies follow) and what the design check found; nothing is stored until 저장 is pressed */
