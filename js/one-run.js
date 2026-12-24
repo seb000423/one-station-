@@ -5,7 +5,9 @@
 //   doc()            the machine document (nodes, io, joints, programs, sequence)
 //   objs()           Map node id → { obj } (the 3D objects, in the machine's own frame: stored mm ↔ scene via toS / fromS)
 //   nodeDef, nodeCode, placeObj, log, ov (group for the weld arc light)
+//   onDrop(id, work, node)  a 작업자 let a work go (before it settles); true = the caller took it over (optional)
 //   drawPend, drawSeq, setAuto  (UI hooks, optional), rng (0..1, default Math.random), hits (false = no arm collision check)
+//   fixed (true = the document does not change while it runs: what is looked up in it is kept, ONE SIMULATION)
 (() => {
   'use strict';
   function create(env) {
@@ -188,12 +190,13 @@
           w.seg = { kind: 'walk', from: w.pos.slice(), to: [to[0], to[1]], y0: w.yaw, turn, tTurn: Math.abs(turn) / 240, t: 0, dur: Math.abs(turn) / 240 + d / (WALK * (l.speed || 50) / 50) }; }
         else if (l.op === 'MOVL') { const head = Math.atan2(to[1] - w.pos[1], to[0] - w.pos[0]) * 180 / Math.PI, turn = angTo(w.yaw, head), far = Math.hypot(to[0] - w.pos[0], to[1] - w.pos[1]);
           if (far > 1000) log(`${P} ${pt.id}: 손이 ${Math.round(far)} mm 떨어진 곳까지 닿지 않습니다 · 더 가까이 걸어가는 점을 넣으세요`);
-          w.seg = { kind: 'reach', y0: w.yaw, turn, tTurn: Math.abs(turn) / 240, to: to.slice(), k0: w.k, t: 0, dur: Math.abs(turn) / 240 + REACH / 1000 }; }
+          w.seg = { kind: 'reach', y0: w.yaw, turn, tTurn: Math.abs(turn) / 240, to: to.slice(), k0: w.k, t: 0, dur: Math.abs(turn) / 240 + REACH / 1000 };
+          const q = w.carry && RUN.works[w.carry]; if (q && Number.isFinite(pt.yaw)) { q.yaw = q.yaw ?? (ED.machine.doc.nodes.find(x => x.id === w.carry)?.transform.rotation[2] || 0); Object.assign(w.seg, { q, qy: q.yaw, qt: angTo(q.yaw, pt.yaw) }); } }
         else if (l.op === 'GRIP') { const h = +(n.params.h || 1750), hand = wkHand(w, h);
           if (l.on) { let best = null, bd = 450; for (const id in RUN.works) { const q = RUN.works[id]; if (q.held && q.held !== n.id) continue; const d = Math.hypot(q.p[0] - hand[0], q.p[1] - hand[1], q.z - hand[2]); if (d < bd) { bd = d; best = id; } }
             if (!best) { log(`${P} 손 닿는 곳에 워크가 없습니다 · 작업을 멈춥니다 (↺ 워크 다시 투입)`); w.on = false; w.line = -1; if (AUTO.on) setAuto(false); return 0; }
             w.carry = best; w.gdz = RUN.works[best].z - hand[2]; log(`${P} 워크 집음`); }
-          else if (w.carry) { const q = RUN.works[w.carry]; if (q) { delete q.held; q.z = landZ(q.p, Math.max(q.z, hand[2]), w.carry); seatAt(q); } log(`${P} 워크 놓음`); w.carry = null; }
+          else if (w.carry) { const q = RUN.works[w.carry]; if (q) delete q.held; if (q && !(env.onDrop && env.onDrop(w.carry, q, n))) { q.z = landZ(q.p, Math.max(q.z, hand[2]), w.carry); seatAt(q); } log(`${P} 워크 놓음`); w.carry = null; }
           w.seg = { kind: 'back', k0: w.k, t: 0, dur: 0.6, wait: 0.25 }; }
         else if (l.op === 'WAIT') w.seg = w.manual ? { kind: 'D', t: 0, dur: 0 } : { kind: 'W', tag: l.tag, value: l.value, t: 0 }; // a run from the teach panel does not wait for the auto run's signals
         else if (l.op === 'SET') { tags[l.tag] = l.value; w.seg = { kind: 'D', t: 0, dur: 0 }; }
@@ -206,7 +209,7 @@
       if (sg.kind === 'walk' || sg.kind === 'reach') { const kt = sg.tTurn > 0 ? Math.min(1, sg.t / sg.tTurn) : 1; w.yaw = sg.y0 + sg.turn * ease(kt);
         const rest = Math.max(0, sg.t - sg.tTurn), span = sg.dur - sg.tTurn, km = span > 0 ? Math.min(1, rest / span) : 1;
         if (sg.kind === 'walk') w.pos = [sg.from[0] + (sg.to[0] - sg.from[0]) * km, sg.from[1] + (sg.to[1] - sg.from[1]) * km];
-        else { w.tgt = sg.to; w.k = sg.k0 + (1 - sg.k0) * ease(km); } }
+        else { w.tgt = sg.to; w.k = sg.k0 + (1 - sg.k0) * ease(km); if (sg.q) sg.q.yaw = sg.qy + sg.qt * ease(km); } }
       else if (sg.kind === 'back') { const k = Math.max(0, (sg.t - sg.wait) / (sg.dur - sg.wait)); w.k = sg.k0 * (1 - ease(Math.min(1, k))); if (sg.t >= sg.dur) { w.k = 0; w.tgt = null; } }
       if (sg.t >= sg.dur) w.seg = null;
       return left; }
@@ -227,7 +230,7 @@
     function seatAt(w) { const doc = ED.machine.doc; for (const b of doc.nodes) { const ns = b.params?.nest; if (!ns) continue; const o = objs.get(b.id)?.obj; if (!o) continue; o.updateMatrixWorld(true);
         const c = fromS(o.localToWorld(toS(ns))); if (Math.hypot(c[0] - w.p[0], c[1] - w.p[1]) < 200 && Math.abs(c[2] - w.z) < 300) { w.p = [Math.round(c[0]), Math.round(c[1])]; w.z = Math.round(c[2]); if (b.params.seatStage) w.stage = Math.max(w.stage || 0, +b.params.seatStage); return true; } } return false; }
     function landZ(p, z, wid, skip) { const doc = ED.machine.doc, meshes = []; for (const b of doc.nodes) { const d = nodeDef(b); if (!d || d.work || d.operator || b.id === skip) continue; const o = objs.get(b.id)?.obj; if (o) o.traverse(m => { if (m.isMesh && m.visible && m.name !== 'placeholder') meshes.push(m); }); }
-      const wn = wid && doc.nodes.find(x => x.id === wid), hw = wn ? (+wn.params.w || 300) * 0.35 : 0, hd = wn ? (+wn.params.d || 200) * 0.35 : 0, yaw = wn ? (wn.transform.rotation[2] || 0) * Math.PI / 180 : 0, c = Math.cos(yaw), s = Math.sin(yaw);
+      const wn = wid && doc.nodes.find(x => x.id === wid), hw = wn ? (+wn.params.w || 300) * 0.35 : 0, hd = wn ? (+wn.params.d || 200) * 0.35 : 0, yaw = wn ? (RUN.works[wid]?.yaw ?? (wn.transform.rotation[2] || 0)) * Math.PI / 180 : 0, c = Math.cos(yaw), s = Math.sin(yaw);
       let best = 0; for (const [a, b] of [[0, 0], [hw, hd], [-hw, hd], [hw, -hd], [-hw, -hd]]) { rcLand.set(toS([p[0] + a * c - b * s, p[1] + a * s + b * c, z + 30]), new T.Vector3(0, -1, 0)); rcLand.far = (z + 30) / 1000 + 0.001;
         const h = rcLand.intersectObjects(meshes, false)[0]; if (h) best = Math.max(best, Math.round(h.point.y * 1000)); }
       return best; }
@@ -242,20 +245,23 @@
         else if (on && m[1] === 'STOP_PB' && AUTO.on) { setAuto(false); log(`${t.tag} 정지 버튼 · 자동 운전 정지`); }
         else if (on && m[1] === 'START_PB' && !AUTO.on && !doc.io.some(x => /_ESTOP$/.test(x.tag) && tags[x.tag])) { setAuto(true); log(`${t.tag} 시작 버튼 · 자동 운전`); } }
       return doc.io.some(x => /_ESTOP$/.test(x.tag) && tags[x.tag]); }
+    // lookups in the machine document, by the object they are for: kept when it does not change (env.fixed), else made again each time
+    const kept = () => { const m = new Map(); return (k, make) => { if (!env.fixed) return make(k); let v = m.get(k); if (v === undefined) m.set(k, v = make(k) ?? null); return v; }; };
+    const listOf = kept(), jointOut = kept(), sensorNode = kept(), startOf = kept(), jointsOf = kept();
     function stepRun(dt) {
       const doc = ED.machine.doc, tags = RUN.tags, byNode = new Map(doc.nodes.map(n => [n.id, n]));
       if (panelButtons(doc, tags)) return;
       RUN.t += dt;
       for (const j of doc.joints) {
-        const t = doc.io.find(x => x.dir === 'out' && x.binding?.kind === 'joint' && x.binding.target === j.id); let v = RUN.v[j.id] ?? j.min;
+        const t = jointOut(j, () => doc.io.find(x => x.dir === 'out' && x.binding?.kind === 'joint' && x.binding.target === j.id)); let v = RUN.v[j.id] ?? j.min;
         const sv = `${j.id.replace(/_[A-Z0-9]+$/, '')}_SERVO_ON`; if (sv in tags && !tags[sv]) continue; // a servo axis holds still until its servo is on
         if (j.mode === 'continuous') { const P = j.id.replace(/_[A-Z0-9]+$/, ''); const sp = tags[`${P}_SPEED`] > 0 ? tags[`${P}_SPEED`] : j.vmax; RUN.v[j.id] = v + (t && tags[t.tag] ? (tags[`${P}_DIR`] ? -1 : 1) * sp * dt : 0); continue; }
         const target = !t ? v : j.mode === 'onoff' ? (tags[t.tag] ? j.max : j.min) : Math.min(j.max, Math.max(j.min, +tags[t.tag] || 0));
         const step = j.vmax * dt; v = Math.abs(target - v) <= step ? target : v + Math.sign(target - v) * step; RUN.v[j.id] = v; RUN.v[j.id + ':target'] = target;
       }
       // works ride on running conveyors and stop at raised stoppers
-      const convs = doc.nodes.filter(n => nodeDef(n)?.conveyor), stops = doc.nodes.filter(n => nodeDef(n)?.stops), corners = doc.nodes.filter(n => nodeDef(n)?.corner);
-      const curves = doc.nodes.filter(n => nodeDef(n)?.curve).map(n => ({ n, g: L.curveGeom(n) }));
+      const convs = listOf('conveyor', k => doc.nodes.filter(n => nodeDef(n)?.[k])), stops = listOf('stops', k => doc.nodes.filter(n => nodeDef(n)?.[k])), corners = listOf('corner', k => doc.nodes.filter(n => nodeDef(n)?.[k]));
+      const curves = listOf('curve', k => doc.nodes.filter(n => nodeDef(n)?.[k]).map(n => ({ n, g: L.curveGeom(n) })));
       const onCurve = (p, top, tol = 1) => { for (const c of curves) { if (Math.abs(c.g.top - top) > 60) continue; const l = c.g.locate(p); if (l && Math.abs(l.off) <= c.g.W / 2 + tol) return { c, l }; } return null; };
       const cframe = c => { const q = c.transform.position, r = c.transform.rotation[2] * Math.PI / 180; return { q, a: [Math.cos(r), Math.sin(r)], nrm: [-Math.sin(r), Math.cos(r)], wh: (c.params.w || 500) / 2, top: q[2] + (c.params.h || 900) }; };
       const inCorner = (p, top) => corners.find(c => { const f = cframe(c); if (Math.abs(f.top - top) > 60) return false; const dx = p[0] - f.q[0], dy = p[1] - f.q[1]; return Math.abs(dx * f.a[0] + dy * f.a[1]) <= f.wh + 1 && Math.abs(dx * f.nrm[0] + dy * f.nrm[1]) <= f.wh + 1; });
@@ -290,7 +296,7 @@
       // sensors, processes, robots
       for (const t of doc.io) {
         if (t.dir !== 'in' || !t.binding) continue; const b = t.binding;
-        if (b.kind === 'sensor' && b.target === 'work') { const sn = doc.nodes.find(n => t.tag.startsWith(nodeCode(n) + '_')); if (!sn) continue; const sp = sn.transform.position, range = sn.params.range || 500;
+        if (b.kind === 'sensor' && b.target === 'work') { const sn = sensorNode(t, () => doc.nodes.find(n => t.tag.startsWith(nodeCode(n) + '_'))); if (!sn) continue; const sp = sn.transform.position, range = sn.params.range || 500;
           if (nodeDef(sn)?.lift) { const f = frame(sn); tags[t.tag] = doc.nodes.some(n => { const w = RUN.works[n.id]; if (!w) return false; const [lx, ly] = loc(f, w.p); return Math.abs(lx) < f.Lh + (n.params.w || 300) / 2 - 10 && Math.abs(ly) <= f.wh && Math.abs(w.z - f.top) < 60; }); continue; }
           tags[t.tag] = doc.nodes.some(n => { const w = RUN.works[n.id]; if (!w) return false; const hw = (n.params.w || 300) / 2; const pc = convs.find(c => c.id === sn.parent), f = pc ? frame(pc) : { q: [0, 0], a: [1, 0], nrm: [0, 1] }, [sx, sy] = loc(f, sp), [wx, wy] = loc(f, w.p);
             if (pc && Math.abs(w.z - f.top) > 60) return false;
@@ -298,7 +304,7 @@
         else if (b.kind === 'sensor') { const [jid, end] = b.target.split(':'), j = doc.joints.find(x => x.id === jid); if (!j) continue; const v = RUN.v[jid];
           tags[t.tag] = end === 'max' ? Math.abs(v - j.max) < 0.5 : end === 'min' ? Math.abs(v - j.min) < 0.5 : Math.abs(v - (RUN.v[jid + ':target'] ?? v)) < 0.5; }
       }
-      for (const n of doc.nodes) { const P = nodeCode(n), d = nodeDef(n); if (!d || progOf(n.id)) continue; const start = doc.io.find(t => t.tag === `${P}_START` || t.tag === `${P}_TRIG` || t.tag === `${P}_ON` && t.dir === 'out' || (t.tag === `${P}_RUN` || t.tag === `${P}_NEXT`) && !d.conveyor && !d.corner); if (!start) continue;
+      for (const n of doc.nodes) { const P = nodeCode(n), d = nodeDef(n); if (!d || progOf(n.id)) continue; const start = startOf(n, () => doc.io.find(t => t.tag === `${P}_START` || t.tag === `${P}_TRIG` || t.tag === `${P}_ON` && t.dir === 'out' || (t.tag === `${P}_RUN` || t.tag === `${P}_NEXT`) && !d.conveyor && !d.corner)); if (!start) continue;
         const pr = RUN.procs[P] || (RUN.procs[P] = { busy: false, t0: 0, prev: false }), on = !!tags[start.tag], cyc = Math.max(0.2, +(n.params.cycle || d.params.cycle || (start.tag.endsWith('_TRIG') ? 0.5 : 1)));
         if (on && !pr.prev) { pr.busy = true; pr.t0 = RUN.t; if (`${P}_DONE` in tags) tags[`${P}_DONE`] = false; }
         if (!on) { pr.busy = false; if (`${P}_DONE` in tags) tags[`${P}_DONE`] = false; }
@@ -309,10 +315,10 @@
       RUN.stg = RUN.stg || {}; for (const n of doc.nodes) { const sa = n.params?.stageAt; if (!sa) continue; const k = `${nodeCode(n)}_${sa.on}`, v = !!tags[k]; if (v && !RUN.stg[k]) stageUp(n, +sa.stage); RUN.stg[k] = v; }
       // pose
       for (const n of doc.nodes) { const o = objs.get(n.id)?.obj, d = nodeDef(n); if (!o || !d) continue; const P = nodeCode(n), vals = {};
-        for (const j of doc.joints) if (j.node === n.id) vals[j.id.slice(P.length + 1)] = RUN.v[j.id];
+        for (const j of jointsOf(n, () => doc.joints.filter(j => j.node === n.id))) vals[j.id.slice(P.length + 1)] = RUN.v[j.id];
         vals.RUN = RUN.procs[P]?.run || 0;
         if (d.pose) d.pose(o, Object.assign({}, d.params, n.params), vals, tg => !!tags[tg], P);
-        if (RUN.works[n.id]) { placeObj(o, [RUN.works[n.id].p[0], RUN.works[n.id].p[1], RUN.works[n.id].z], n.transform.rotation[2]); stageFx(o, RUN.works[n.id].stage ?? 6, n); } }
+        if (RUN.works[n.id]) { placeObj(o, [RUN.works[n.id].p[0], RUN.works[n.id].p[1], RUN.works[n.id].z], RUN.works[n.id].yaw ?? n.transform.rotation[2]); stageFx(o, RUN.works[n.id].stage ?? 6, n); } }
     }
 
     /** one step of the whole machine, as 동작 시험 runs it each frame */

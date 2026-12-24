@@ -282,7 +282,7 @@
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (n++ < fill) bx(g, 'steel', pw * 0.98, ph, pd * 0.98, -L / 2 + gap + pw / 2 + c * (pw + gap), y + 0.03, -W / 2 + gap + pd / 2 + r * (pd + gap)); }
     // push handle on one short (closed) end (user 2026-12-21): the cart is pushed from its narrow side, not from a loading face
     bx(g, 'frame', L, 0.03, 0.03, 0, H - 0.25, -W / 2 - 0.12); for (const sx of [-1, 1]) bx(g, 'frame', 0.03, 0.03, 0.14, sx * (L / 2 - 0.05), H - 0.25, -W / 2 - 0.06);
-    return g; }
+    return p.levels === 4 && p.cols === 2 && p.rows === 4 && p.fill === 0 && pw === 0.404 && pd === 0.24 && ph === 0.163 && base === 0.45 ? upgradeMover(g, 'cart') : g; }
   function cabinet(w, d, h) { const g = new T.Group(); cabinetAt(g, 0, w, d, h); return g; }
   function cabinetAt(g, x, w, d, h) { bx(g, 'frame', w, 0.1, d, x); bx(g, 'light', w, h - 0.1, d, x, 0.1); bx(g, 'body', 0.01, h * 0.7, 0.02, x + w * 0.3, h * 0.2, d / 2 + 0.01); bx(g, 'dark', w * 0.5, 0.25, 0.01, x, h * 0.7, d / 2 + 0.005); }
   function opPanel() { const g = new T.Group(); opPanelAt(g, 0, 0, 0); return g; }
@@ -351,7 +351,7 @@
     const fk = new T.Group(); fk.name = 'forks'; g.add(fk);
     bx(fk, 'dark', 0.05, 0.75, 0.78, MX + 0.12, 0.1); for (const y of [0.2, 0.55, 0.82]) bx(fk, 'dark', 0.07, 0.04, 0.8, MX + 0.15, y);
     for (const s of [-1, 1]) { const z = s * 0.2415; bx(fk, 'steel', 1.07, 0.04, 0.137, 1.225, 0.1, z); bx(fk, 'steel', 0.04, 0.6, 0.137, 0.67, 0.1, z); bx(fk, 'lens', 0.02, 0.012, 0.05, 1.75, 0.114, z); }
-    return g; }
+    return upgradeMover(g, 'forklift', fk); }
   function amr(v) { if (v !== 'agv' && v !== 'rgv') return liftAmr(); const g = new T.Group(); if (v === 'rgv') { bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, -0.35); bx(g, 'frame', 1.6, 0.06, 0.08, 0, 0, 0.35); }
     bx(g, 'light', 1.0, 0.3, 0.7, 0, 0.04); bx(g, 'glowA', 1.0, 0.03, 0.01, 0, 0.18, 0.355); bx(g, 'dark', 0.12, 0.08, 0.2, 0.5, 0.15); if (v === 'agv') bx(g, 'body', 0.8, 0.05, 0.6, 0, 0.34); else cy(g, 'body', 0.3, 0.05, 0, 0.34, 0); return g; }
   /* 리프트 AMR (user 2026-12-21, sized to a 600 kg low lift AMR: 950 × 650 × 250 mm, tray 850 × 650, lift 60 mm): it drives
@@ -574,6 +574,9 @@
   bdef('wood-pallet', { name: '적재 파렛트 (목재)', cat: 'structure', code: 'WP', params: { w: 1200, d: 1000, h: 144 }, fields: [num('w', '가로'), num('d', '세로')], top: p => mm(p.h),
     build: p => { const g = new T.Group(), w = mm(p.w), d = mm(p.d), h = mm(p.h); for (const z of [-0.45, 0, 0.45]) bx(g, 'wood', w, h * 0.7, 0.1, 0, 0, z * d);
       for (let i = 0; i < 7; i++) bx(g, 'wood', 0.12 * w / 1.2, h * 0.3 - 0.002, d, (i - 3) * (w - 0.12) / 6, h * 0.7); return g; } });
+  // 제품 적재 대차: the cart finished works go onto (32 pockets); _FULL = no free pocket. In the simulation the line's own carts stand there
+  bdef('product-cart', { name: '제품 적재 대차', cat: 'structure', code: 'CT', params: { w: 958, d: 1210, h: 1712 }, fields: [], top: p => mm(p.h),
+    io: P => [inn(`${P}_FULL`)], build: () => productCart({ fill: 0 }) });
   bdef('bowl-feeder', { name: '보울 피더', cat: 'feeder', code: 'FD', params: { d: 400 }, fields: [num('d', '보울 지름', 'mm', 10)],
     io: P => [out(`${P}_RUN`), inn(`${P}_READY`, 'bool', { kind: 'process', target: `${P}_RUN` })],
     build: p => { const g = new T.Group(), r = mm(p.d) / 2; legs(g, r * 2, r * 2, 0.7, 0.04, 0.04); bx(g, 'body', r * 2, 0.03, r * 2, 0, 0.7); cy(g, 'dark', r * 0.5, 0.15, 0, 0.73); const b = new T.Mesh(new T.CylinderGeometry(r, r * 0.6, 0.18, 32, 1, true), mat('steel')); b.position.y = 0.97; g.add(b); bx(g, 'steel', r * 1.4, 0.03, 0.06, r * 1.0, 0.95, 0); return g; } });
@@ -601,13 +604,69 @@
   function loader() {
     if (!gltfLoader) { gltfLoader = new T.GLTFLoader(); if (T.DRACOLoader) { const dl = new T.DRACOLoader(); dl.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/draco/gltf/'); gltfLoader.setDRACOLoader(dl); } }
     return gltfLoader; }
+  const mirror = !!new URLSearchParams(location.search).get('mirror'), movers = {};
+  // A timed-out request must never publish a late scene into either cache.
+  function monitorFile(src) { return new Promise((ok, bad) => {
+    const timer = setTimeout(() => bad(Error('Monitor model timeout')), 20000);
+    const finish = fn => v => { clearTimeout(timer); fn(v); };
+    loader().load(`assets/models/plant/${src}-monitor.glb`, finish(g => g?.scene?.children.length ? ok(g.scene) : bad(Error('Empty monitor scene'))), undefined, finish(bad));
+  }); }
+  const moverRoles = group => group.children.filter(o => o.isMesh).map(o => o.material.userData.role).sort().join(',');
+  // Textured parts bypass the viewer's solid-colour batching. Combine by role once
+  // per rigid group. export-movers bakes transforms into the vertex coordinates.
+  function batchMover(group) {
+    const batches = new Map();
+    for (const o of group.children) if (o.isMesh && o.material.aoMap) {
+      if (!batches.has(o.material)) batches.set(o.material, []);
+      batches.get(o.material).push(o); }
+    for (const list of batches.values()) { if (list.length < 2) continue;
+      const geo = new T.BufferGeometry(), indices = [], count = list.reduce((n, o) => n + o.geometry.attributes.position.count, 0);
+      for (const key of ['position', 'normal', 'uv', 'uv2']) { const size = list[0].geometry.attributes[key].itemSize, data = new Float32Array(count * size);
+        let at = 0; for (const o of list) { const a = o.geometry.attributes[key]; data.set(a.array, at); at += a.array.length; }
+        geo.setAttribute(key, new T.BufferAttribute(data, size)); }
+      let base = 0; for (const o of list) { for (const i of o.geometry.index.array) indices.push(base + i); base += o.geometry.attributes.position.count; }
+      geo.setIndex(indices); list[0].geometry = geo; group.remove(...list.slice(1)); } }
+  function preloadMover(src) {
+    const entry = movers[src] = {}, materials = new Map();
+    entry.pending = monitorFile(src).then(sc => {
+      const root = sc.getObjectByName(src), fk = root?.getObjectByName('forks');
+      if (!root || (src === 'forklift' && (!fk || fk.parent !== root))) throw Error('Missing mover group');
+      root.traverse(o => { if (o === root || o === fk) return;
+        const role = o.material?.userData?.role, aoMap = o.material?.aoMap;
+        if (!o.isMesh || !ROLE[role] || !o.geometry.index?.count || !o.geometry.attributes.position?.count || !o.geometry.attributes.normal) throw Error('Invalid mover mesh');
+        // Keep steel in the viewer's solid-colour batch: the AO path reduces metalness and makes steel too bright.
+        if (['glowA', 'lens', 'estop', 'estopBase', 'glass', 'steel'].includes(role)) o.material = mat(role);
+        else { if (!aoMap || !o.geometry.attributes.uv || !o.geometry.attributes.uv2) throw Error('Missing mover AO');
+          if (!materials.has(role)) materials.set(role, Object.assign(mat(role).clone(), { aoMap }));
+          o.material = materials.get(role); }
+        o.castShadow = o.receiveShadow = true; });
+      // Decoding order can vary across requests. Keep the fork carriage last.
+      const order = (a, b) => a === fk ? 1 : b === fk ? -1 : a.name.localeCompare(b.name);
+      root.children.sort(order); entry.body = moverRoles(root); batchMover(root);
+      if (fk) { fk.children.sort(order); entry.forks = moverRoles(fk); batchMover(fk); }
+      entry.root = root; return root;
+    }).catch(() => { entry.failed = true; return null; }); }
+  if (mirror) { preloadMover('forklift'); preloadMover('cart'); }
+  function upgradeMover(g, src, fk) {
+    const entry = movers[src]; if (!entry || entry.failed) return g;
+    const swap = root => { if (!root) return;
+      if (entry.body !== moverRoles(g) || (fk && entry.forks !== moverRoles(fk))) return;
+      const copy = root.clone(), forks = copy.getObjectByName('forks');
+      if (fk) { fk.clear(); fk.add(...forks.children.slice()); }
+      g.clear(); g.add(...copy.children.map(o => o === forks ? fk : o)); };
+    if (entry.root) swap(entry.root);
+    else { const ph = new T.Group(); ph.name = 'placeholder'; g.add(ph);
+      entry.pending.then(root => { g.remove(ph); swap(root); }); }
+    return g; }
   function plantGlb(src) {
     if (GLB[src]) return GLB[src];
     if (!T.GLTFLoader) return (GLB[src] = Promise.reject(new Error('GLTFLoader missing')));
     if (String(src).startsWith('up:')) return (GLB[src] = uploadedGlb(src).then(r => r.scene));
     // a station drawn in code (js/plant-code-*.js): its scene in the same form as a converted GLB
     const code = window.ONE_PLANT_CODE?.[src]; if (code) { const sc = code(); GLB_READY[src] = sc; return (GLB[src] = Promise.resolve(sc)); }
-    return (GLB[src] = new Promise((ok, bad) => loader().load(`assets/models/plant/${src}.glb`, g => { g.scene.updateMatrixWorld(true); flatGlowOff(g.scene); GLB_READY[src] = g.scene; ok(g.scene); }, undefined, bad)));
+    const original = () => new Promise((ok, bad) => loader().load(`assets/models/plant/${src}.glb`, g => ok(g.scene), undefined, bad));
+    const scene = mirror && (src === 'brazing' || src === 'autopaste') ? monitorFile(src).catch(original) : original();
+    return (GLB[src] = scene.then(sc => { sc.updateMatrixWorld(true); flatGlowOff(sc); GLB_READY[src] = sc; return sc; }));
   }
   /* ---- 내 GLB: a model file the user loads from their own computer. The file stays in this browser (IndexedDB
      'one-station-uploads'), it is never sent to the site, so a customer's product can be used without publishing it.
@@ -845,8 +904,9 @@
     // extras.open = the opening angle (deg). k = 0 closed … 1 open
     let dn = null; c.traverse(o => { if (!dn && /^door(_\d+)?$/.test(o.name)) dn = o; }); if (dn) { g.userData.door = { node: dn, open: +dn.userData.open || -90, k: 0 }; }
     g.add(fit); g.userData.rig = p.kind === 'robot' || p.kind === 'rotary' ? rigOf(c, p.kind, p.node) : null; if (g.userData.rig && p.toolPitch != null) g.userData.rig.pitch = +p.toolPitch; g.userData.kind = p.kind; g.userData.cycle = +p.cycle || 6;
-    // params.track: a recorded cycle of this robot (ONE_PLANT_DATA[src].tracks[name]: J1…J6 in deg from the built pose, row by row), played in place of the stock swing
-    g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.src]?.tracks?.[p.track] || null) : null; g.userData.phase = +p.phase || 0; // phase 0…1: where in the cycle this one starts
+    // params.track: a recorded cycle of this robot (ONE_PLANT_DATA[trackSrc or src].tracks[name]: J1…J6 in deg from the built pose, row by row), played in place of the stock swing
+    g.userData.track = p.track ? ((window.ONE_PLANT_DATA || {})[p.trackSrc || p.src]?.tracks?.[p.track] || null) : null; if (p.trackSrc) c.traverse(o => { if (/^work(_\d+)?$/.test(o.name)) o.visible = false; }); // the cooler modelled in the hand: the line's own part is there instead
+    g.userData.phase = +p.phase || 0; // phase 0…1: where in the cycle this one starts
     for (const f of modelListeners) f(g);
   }
   /* 문 (a vacuum furnace's door): doorSet puts it at k (0 closed … 1 open); doorStep swings it toward open / closed over
