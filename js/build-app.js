@@ -1237,7 +1237,13 @@
   /* ◎ 3D에서 찍기: a click on an object puts the TCP there (joints by inverse kinematics) and records it as a point named after
      the object. A small object (work, tray, jig … up to 800 mm) snaps to its top centre (the grip point); a larger one or Alt+click
      takes the exact surface point. Stays on until pressed again or Esc. */
-  function setPick(on) { ROB.pick = !!on && mode === 'run'; const b = $('pPick'); if (b) b.classList.toggle('pri', ROB.pick); renderer.domElement.style.cursor = ROB.pick ? 'crosshair' : ''; if (ROB.pick) $('hint').textContent = '점 찍기 · 3D에서 물체를 누르면 손끝이 그 자리로 가고 점이 기록됩니다 (Esc: 끝)'; else updateHint(); }
+  // a point is taken on a short press, never while something runs: a drag turns the view (user 2026-12-24: turning it left points behind)
+  const robBusy = () => { const r = robState(ROB.sel), n = workerNodes().find(x => x.id === ROB.sel); return AUTO.on || !!(r?.on && !r.pause) || !!(n && wkState(n).on); };
+  let press0 = null;
+  function pickDown(e) { if (e.isPrimary) press0 = { id: e.pointerId, x: e.clientX, y: e.clientY, busy: robBusy() }; else if (press0) press0.off = true; } // a second finger = zooming or panning
+  function pickUp(e) { const p = press0; if (!p || p.id !== e.pointerId) return; press0 = null; if (p.off || !ROB.pick || mode !== 'run' || tab !== 'machine') return;
+    if (p.busy || robBusy()) { setPick(false); toast('동작 중에는 점을 찍지 않습니다 · 멈춘 뒤 다시 눌러 주세요', true); return; } pickPoint(e); }
+  function setPick(on) { if (on && robBusy()) { toast('동작 중에는 점을 찍지 않습니다 · 멈춘 뒤 다시 눌러 주세요', true); on = false; } ROB.pick = !!on && mode === 'run'; const b = $('pPick'); if (b) b.classList.toggle('pri', ROB.pick); renderer.domElement.style.cursor = ROB.pick ? 'crosshair' : ''; if (ROB.pick) $('hint').textContent = '점 찍기 · 3D에서 물체를 짧게 누르면 점이 기록됩니다 · 끌면 화면이 돌아갑니다 (Esc: 끝)'; else updateHint(); }
   function pickPoint(e) { if (!rigFor(ROB.sel)) { wkPickPoint(e); return; } const id = ROB.sel, r = robState(id), rig = rigFor(id), o = robObj(id); if (!r) return; setNdc(e);
     const me = new Set(); o.traverse(x => me.add(x)); const hits = ray.intersectObjects([...objs.values()].map(v => v.obj), true).filter(h => !me.has(h.object) && h.object.visible !== false && !h.object.isSprite);
     let tgt = null, name = '', h = hits[0];
@@ -1460,7 +1466,7 @@
   $('olList').addEventListener('click', e => { const b = e.target.closest('[data-oid]'); if (!b) return; if (e.shiftKey || e.ctrlKey || e.metaKey) toggleSel(b.dataset.oid); else select(b.dataset.oid); drawObjList(); focusSel(); });
   renderer.domElement.addEventListener('pointerdown', e => {
     if (placing) { if (e.button === 0) { trackPlace(e); commitPlace(e.shiftKey); } else if (e.button === 2) { e.preventDefault(); endPlace(); toast('놓기를 취소했습니다'); } return; }
-    if (e.button === 0 && ROB.pick && mode === 'run' && tab === 'machine') { pickPoint(e); return; }
+    if (e.button === 0 && ROB.pick && mode === 'run' && tab === 'machine') { pickDown(e); return; }
     if (e.button === 0 && teleopStart(e)) return;
     if (e.button === 0 && !xray && tab === 'factory' && mode === 'edit') { const port = pickPort(e); if (port && port.kind === 'outlet' && startLink(e, port)) return; }
     if (e.button !== 0 || xray) return; press(e, pick(e)); // X-ray is a view-only mode: dragging only turns the view
@@ -1538,6 +1544,7 @@
       const sx = (v3.x + 1) / 2 * b.r.width, sy = (1 - v3.y) / 2 * b.r.height; if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1 && !got.includes(id)) got.push(id); }
     selectMany(got); if (got.length > 1) toast(`${got.length}개 선택 · 끌거나 조작 패드로 한꺼번에 움직입니다`); });
   renderer.domElement.addEventListener('pointerup', endDrag); renderer.domElement.addEventListener('pointercancel', endDrag);
+  renderer.domElement.addEventListener('pointermove', e => { if (press0 && Math.hypot(e.clientX - press0.x, e.clientY - press0.y) >= 6) press0.off = true; }); renderer.domElement.addEventListener('pointerup', pickUp); renderer.domElement.addEventListener('pointercancel', () => { press0 = null; });
   renderer.domElement.addEventListener('pointerup', teleopEnd); renderer.domElement.addEventListener('pointercancel', teleopEnd);
 
   function toggleSel(id) { if (!id || isSlab(id)) return select(id);
