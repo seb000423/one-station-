@@ -272,7 +272,7 @@
       ...win, evalSeeds: Array.from({ length: setv('seeds') }, (_, i) => 11 + i),
       costPerUnit: Object.fromEntries(sel.map(g => [g.gene.key, g.cost])), build,
     };
-    ga = { it: E.optimizeSteps(opts), gens: [], all: new Map(), sel, opts, timer: null, stopped: false, t0: performance.now() };
+    ga = { hours: $('ga_hours').value, it: E.optimizeSteps(opts), gens: [], all: new Map(), sel, opts, timer: null, stopped: false, t0: performance.now() };
     $('runOpt').disabled = true; $('stopOpt').disabled = false;
     const step = () => {
       if (!ga || ga.stopped) return;
@@ -302,13 +302,14 @@
     body += dot(F.X(lb.index), F.Y(lb.best.score), 4.5, C_BEST, `세대 ${lb.index + 1} 최고 ${f1(lb.best.score)}`);
     $('gaChart').innerHTML = `<div class="bar" style="font-size:11.5px;color:var(--mute);margin-bottom:6px"><span><span style="color:${C_B}">━</span> 세대 최고</span><span><span style="color:${C_A}">┅</span> 세대 평균</span><span><span style="color:${C_DOT}">●</span> 후보</span></div>` + F.svg(body);
 
-    const best = lb.best, base = [...ga.all.values()].find(c => c.genes.every(v => v === 0));
-    if (!(best.throughput > 0)) { $('bestBox').innerHTML = '<span class="busy">측정 시간 안에 완성품이 나오지 않아 고를 수 없습니다 · 측정을 늘려 주세요</span>'; return; }
+    // the pick is the best score among the candidates that make anything: a line that makes nothing is never recommended, however cheap
+    const able = [...ga.all.values()].filter(c => c.throughput > 0), best = lb.best.throughput > 0 || !able.length ? lb.best : able.reduce((a, c) => (c.score > a.score ? c : a)), base = [...ga.all.values()].find(c => c.genes.every(v => v === 0));
+    if (!able.length) { $('bestBox').innerHTML = '<span class="busy">측정 시간 안에 완성품이 나오지 않아 고를 수 없습니다 · 측정을 늘려 주세요</span>'; return; }
     $('bestBox').innerHTML = `<div class="gv">${ga.sel.map((g, i) => `<span>${esc(g.gene.label)}</span><span>${esc(g.show(best.genes[i]))}</span>`).join('')}</div>
       <div class="gv" style="border-top:1px solid var(--line);padding-top:6px"><span>시간당 생산</span><span>${f1(best.throughput)} 개/h</span><span>투자 비용 (환산)</span><span>${f1(best.cost)}</span><span>점수</span><span style="color:var(--accent)">${f1(best.score)}</span>${base ? `<span>현재안 (개선 없음)</span><span>${f1(base.throughput)} 개/h · 점수 ${f1(base.score)}</span>` : ''}</div>
       <div class="bar" style="margin-top:6px"><button class="btn pri" id="bestCmp">시나리오 비교에 넣기</button></div>`;
     // both sides = the saved simulation open now: A as saved, B with the best candidate's values on top
-    $('bestCmp').onclick = () => { const [A, B] = SIDES, d = sideData(G), p = paramsOf(ga.sel, best.genes); for (const sd of [A, B]) { sd.my = ++pickSeq; sd.id = curId(); sd.d = d; sd.note = ''; drawSide(sd); } writeSide('B', p); $('svA').value = $('svB').value = curId() || ''; $('condFold').open = true; setMode('cmp'); runCompare(); };
+    $('bestCmp').onclick = () => { const [A, B] = SIDES, d = sideData(G), p = paramsOf(ga.sel, best.genes); for (const sd of [A, B]) { sd.my = ++pickSeq; sd.id = curId(); sd.d = d; sd.note = ''; drawSide(sd); } writeSide('B', p); $('svA').value = $('svB').value = curId() || ''; $('condFold').open = true; $('shift').value = ga.hours; shiftPicked = true; /* measured as long as the optimiser did */ setMode('cmp'); runCompare(); };
 
     const all = [...ga.all.values()], xx = nice(0, Math.max(1, ...all.map(c => c.cost))), ty = nice(Math.min(...all.map(c => c.throughput)), Math.max(...all.map(c => c.throughput)));
     const P = frame({ w: 1100, h: 260, x: [xx.lo, xx.hi], y: [ty.lo, ty.hi], xTicks: xx.ticks, yTicks: ty.ticks, xFmt: v => v.toFixed(0), yFmt: v => v.toFixed(0), xLabel: '투자 비용 (시간당 생산 환산)', yLabel: '개/h' });
