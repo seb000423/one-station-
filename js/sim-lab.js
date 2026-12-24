@@ -165,36 +165,38 @@
   function runCompare() {
     if (!G) return;
     const reps = +$('reps').value, shift = +$('shift').value, target = Math.max(0, +$('target').value || 0);
-    // a furnace that runs for hours needs days: the first day (two of ten) fills the empty plant and is left out
-    const warm = shift >= 240 ? 48 : shift >= 48 ? 24 : 1, run = { horizon: (shift >= 48 ? shift : shift + 1) * 3600, warmup: warm * 3600, seeds: Array.from({ length: reps }, (_, i) => i + 1), target };
+    const run = { ...E.runWindow(shift), seeds: Array.from({ length: reps }, (_, i) => i + 1), target };
     const [A, B] = SIDES; if (!A.d || !B.d) { $('cmpBusy').textContent = '시뮬레이션의 라인을 아직 불러오는 중입니다'; return; }
     const pa = readSide('A'), pb = readSide('B');
     // named by the saved simulations; values changed here are said so, and the same save twice is told apart
     let na = nameOf(A.id) + (changed(pa) ? ' · 값 변경' : ''), nb = nameOf(B.id) + (changed(pb) ? ' · 값 변경' : ''); if (na === nb) { na += ' (A)'; nb += ' (B)'; }
     if (target) { pa.targetPerDay = target; pb.targetPerDay = target; }
     const longest = Math.max(0, ...[[A, pa], [B, pb]].flatMap(([sd, p]) => sd.d.TUN.map(s => (s.mode === 'batch' ? Math.max(s.batchTime, p.stations[s.id]?.batchTime || 0) : 0))));
-    if (longest * 2 > run.horizon - run.warmup) { $('cmpBusy').textContent = `한 번에 ${(longest / 3600).toFixed(1)}시간 도는 설비가 있습니다 · 측정을 일 단위(2일 이상)로 골라 주세요`; return; }
+    if (!E.longEnough(run, longest)) { $('cmpBusy').textContent = `한 번에 ${(longest / 3600).toFixed(1)}시간 도는 설비가 있습니다 · 측정을 일 단위(2일 이상)로 골라 주세요`; return; }
     $('runCmp').disabled = true; $('cmpBusy').textContent = `계산 중… (${reps}회 × 2안, ${(run.horizon / 3600)}시간씩)`;
     setTimeout(() => {
       try {
         const t0 = performance.now();
         const a = E.runScenario(na, pa, run, p => E.buildFactoryLine(A.d.G, p)), b = E.runScenario(nb, pb, run, p => E.buildFactoryLine(B.d.G, p)), rows = E.compare(a, b);
-        renderCompare(a, b, rows, run, pa, pb);
+        // whether a save can make the target is read from a run that is not held to it (E.meetsTarget)
+        const free = (nm, p, sd) => (target ? E.runScenario(nm, { ...p, targetPerDay: undefined }, run, q => E.buildFactoryLine(sd.d.G, q)) : null), cap = { A: free(na, pa, A), B: free(nb, pb, B) };
+        renderCompare(a, b, rows, run, pa, pb, cap);
         $('cmpBusy').textContent = `완료 · ${((performance.now() - t0) / 1000).toFixed(1)}초`;
       } catch (e) { console.error(e); $('cmpBusy').textContent = '계산하지 못했습니다: ' + e.message; }
       $('runCmp').disabled = false;
     }, 30);
   };
 
-  function renderCompare(a, b, rows, run, pa, pb) {
+  function renderCompare(a, b, rows, run, pa, pb, cap) {
     $('cmpOut').hidden = false;
     const noLt = r => r.runs.every(x => !x.leadTime.n);
     const pm = (s, k, r) => (k.k === 'leadTime' && noLt(r) ? '–' : k.fmt(s.mean));
     const [SA, SB] = SIDES, lab = (sd, id) => (id === 'PLAN' ? '목표 생산량' : sd.d.NAMES[id] || id);
     /* the headline: what each save makes a day, against the plan, and what holds it back; the difference between them */
-    { const side = (r, sd, col) => { const v = r.kpi.perDay.mean, ok = run.target ? v >= run.target * 0.99 : null;
+    { const side = (r, sd, col) => { const v = r.kpi.perDay.mean, max = cap[sd.key]?.kpi.perDay, met = max ? E.meetsTarget(cap[sd.key], run.target) : null;
+        const say = { yes: ['good', 'busy', '목표 달성'], no: ['bad', 'down', max ? `목표 미달 (${f0(Math.max(1, run.target - max.mean))}개 부족)` : ''], unsure: ['', 'blocked', '판단 보류 (오차 범위 안) · 반복을 늘려 보세요'] }[met];
         return `<div class="side" style="--c:${col}"><div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="big">${f0(v)}<small>(개/일)</small></div>
-          ${run.target ? `<div class="meter"><i style="width:${Math.min(100, v / run.target * 100)}%;background:var(--${ok ? 'busy' : 'down'})"></i></div><div class="st ${ok ? 'good' : 'bad'}"><b>${ok ? '목표 달성' : `목표 미달 (${f0(run.target - v)}개 부족)`}</b></div>` : ''}
+          ${run.target ? `<div class="meter"><i style="width:${Math.min(100, v / run.target * 100)}%;background:var(--${say[1]})"></i></div><div class="st ${say[0]}"><b>${say[2]}</b> · 최대 ${f0(max.mean)}개/일</div>` : ''}
           <div class="bn">병목 <b>${esc(lab(sd, r.bottleneck))}</b></div></div>`; };
       const d = rows.find(x => x.kpi === 'perDay'), sg = d.delta > 0 ? '+' : d.delta < 0 ? '−' : '';
       $('hero').innerHTML = side(a, SA, C_A) + `<div class="mid"><span>차이 (개/일)</span><b class="${!d.significant ? '' : d.delta > 0 ? 'good' : 'bad'}">${sg}${f0(Math.abs(d.delta))}</b><span>${!d.significant ? '차이 없음' : `${d.pct >= 0 ? '+' : ''}${d.pct.toFixed(1)}%`}</span></div>` + side(b, SB, C_B); }
@@ -245,11 +247,16 @@
     for (const s of sl.filter(x => x.mode !== 'batch')) GENES.push({ on: top.has(s.id), gene: E.ctGene(s.id, `${s.code} 사이클 단축`, s.ct), cost: cost(0.05), unit: '1단계 (−10%)', show: v => (v ? `−${v * 10}% (${(s.ct * (1 - 0.1 * v)).toFixed(1)} s)` : '그대로') });
     for (const s of sl.slice(0, 3)) GENES.push({ on: s.id === sl[0].id, gene: E.bufferGene(s.id, `${s.code} 앞 대기 자리`, 4), cost: cost(0.01), unit: '자리 1개', show: v => `${v}개` });
     $('genes').innerHTML = GENES.map((g, i) => `<span class="lab"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-g="${i}" ${g.on ? 'checked' : ''} style="width:auto">${esc(g.gene.label)} <span style="color:var(--dim)">(${g.gene.min}–${g.gene.max}) · 비용/${esc(g.unit)}</span></label></span><input type="number" step="any" min="0" data-gc="${i}" value="${g.cost}">`).join('');
+    if (!hoursPicked) $('ga_hours').value = longestBatch() >= 3600 ? '120' : '8';
     if (ga) { clearTimeout(ga.timer); ga = null; } $('runOpt').disabled = false; $('stopOpt').disabled = true;
     $('optBusy').textContent = ''; $('gaChart').innerHTML = ''; $('paretoChart').innerHTML = ''; $('bestBox').innerHTML = '<span class="busy">시작하면 표시됩니다</span>';
   }
-  const SET = [{ k: 'population', label: '세대당 후보 수', v: 12, min: 4, max: 40 }, { k: 'generations', label: '세대 수', v: 10, min: 2, max: 40 }, { k: 'seeds', label: '후보마다 시뮬 반복', v: 2, min: 1, max: 5 }, { k: 'hours', label: '시뮬 시간 (h, 워밍업 1h 별도)', v: 6, min: 2, max: 16 }, { k: 'seed', label: '탐색 난수 시드', v: 1, min: 1, max: 99 }];
+  const SET = [{ k: 'population', label: '세대당 후보 수', v: 12, min: 4, max: 40 }, { k: 'generations', label: '세대 수', v: 10, min: 2, max: 40 }, { k: 'seeds', label: '후보마다 시뮬 반복', v: 2, min: 1, max: 5 }, { k: 'seed', label: '탐색 난수 시드', v: 1, min: 1, max: 99 }];
   $('gaSet').innerHTML = SET.map(s => `<span class="lab">${s.label}</span><input type="number" min="${s.min}" max="${s.max}" step="1" id="ga_${s.k}" value="${s.v}">`).join('');
+  // the same measures as scenario compare; a line with a furnace that runs for hours starts at 5 days (buildGenes)
+  $('gaSet').insertAdjacentHTML('beforeend', `<span class="lab">측정</span><select id="ga_hours">${[...$('shift').options].map(o => `<option value="${o.value}">${o.textContent}</option>`).join('')}</select>`);
+  const longestBatch = () => Math.max(0, ...TUN.map(t => (t.mode === 'batch' ? t.batchTime : 0)));
+  let hoursPicked = false; $('ga_hours').addEventListener('change', () => { hoursPicked = true; });
   const setv = k => { const s = SET.find(x => x.k === k); return Math.max(s.min, Math.min(s.max, Math.round(+$('ga_' + k).value || s.v))); };
 
   let ga = null;
@@ -258,12 +265,14 @@
     if (!G) return;
     const sel = GENES.filter((g, i) => (g.cost = Math.max(0, +document.querySelector(`[data-gc="${i}"]`).value || 0), document.querySelector(`[data-g="${i}"]`).checked));
     if (!sel.length) { $('optBusy').textContent = '찾을 항목을 하나 이상 고르세요'; return; }
+    const win = E.runWindow(+$('ga_hours').value), longest = longestBatch();
+    if (!E.longEnough(win, longest)) { $('optBusy').textContent = `한 번에 ${(longest / 3600).toFixed(1)}시간 도는 설비가 있습니다 · 측정을 일 단위(2일 이상)로 골라 주세요`; return; }
     const opts = {
       genes: sel.map(g => g.gene), base: {}, population: setv('population'), generations: setv('generations'), seed: setv('seed'),
-      horizon: setv('hours') * 3600 + 3600, warmup: 3600, evalSeeds: Array.from({ length: setv('seeds') }, (_, i) => 11 + i),
+      ...win, evalSeeds: Array.from({ length: setv('seeds') }, (_, i) => 11 + i),
       costPerUnit: Object.fromEntries(sel.map(g => [g.gene.key, g.cost])), build,
     };
-    ga = { it: E.optimizeSteps(opts), gens: [], all: new Map(), sel, opts, timer: null, stopped: false, t0: performance.now() };
+    ga = { hours: $('ga_hours').value, it: E.optimizeSteps(opts), gens: [], all: new Map(), sel, opts, timer: null, stopped: false, t0: performance.now() };
     $('runOpt').disabled = true; $('stopOpt').disabled = false;
     const step = () => {
       if (!ga || ga.stopped) return;
@@ -293,12 +302,14 @@
     body += dot(F.X(lb.index), F.Y(lb.best.score), 4.5, C_BEST, `세대 ${lb.index + 1} 최고 ${f1(lb.best.score)}`);
     $('gaChart').innerHTML = `<div class="bar" style="font-size:11.5px;color:var(--mute);margin-bottom:6px"><span><span style="color:${C_B}">━</span> 세대 최고</span><span><span style="color:${C_A}">┅</span> 세대 평균</span><span><span style="color:${C_DOT}">●</span> 후보</span></div>` + F.svg(body);
 
-    const best = lb.best, base = [...ga.all.values()].find(c => c.genes.every(v => v === 0));
+    // the pick is the best score among the candidates that make anything: a line that makes nothing is never recommended, however cheap
+    const able = [...ga.all.values()].filter(c => c.throughput > 0), best = lb.best.throughput > 0 || !able.length ? lb.best : able.reduce((a, c) => (c.score > a.score ? c : a)), base = [...ga.all.values()].find(c => c.genes.every(v => v === 0));
+    if (!able.length) { $('bestBox').innerHTML = '<span class="busy">측정 시간 안에 완성품이 나오지 않아 고를 수 없습니다 · 측정을 늘려 주세요</span>'; return; }
     $('bestBox').innerHTML = `<div class="gv">${ga.sel.map((g, i) => `<span>${esc(g.gene.label)}</span><span>${esc(g.show(best.genes[i]))}</span>`).join('')}</div>
       <div class="gv" style="border-top:1px solid var(--line);padding-top:6px"><span>시간당 생산</span><span>${f1(best.throughput)} 개/h</span><span>투자 비용 (환산)</span><span>${f1(best.cost)}</span><span>점수</span><span style="color:var(--accent)">${f1(best.score)}</span>${base ? `<span>현재안 (개선 없음)</span><span>${f1(base.throughput)} 개/h · 점수 ${f1(base.score)}</span>` : ''}</div>
       <div class="bar" style="margin-top:6px"><button class="btn pri" id="bestCmp">시나리오 비교에 넣기</button></div>`;
     // both sides = the saved simulation open now: A as saved, B with the best candidate's values on top
-    $('bestCmp').onclick = () => { const [A, B] = SIDES, d = sideData(G), p = paramsOf(ga.sel, best.genes); for (const sd of [A, B]) { sd.my = ++pickSeq; sd.id = curId(); sd.d = d; sd.note = ''; drawSide(sd); } writeSide('B', p); $('svA').value = $('svB').value = curId() || ''; $('condFold').open = true; setMode('cmp'); runCompare(); };
+    $('bestCmp').onclick = () => { const [A, B] = SIDES, d = sideData(G), p = paramsOf(ga.sel, best.genes); for (const sd of [A, B]) { sd.my = ++pickSeq; sd.id = curId(); sd.d = d; sd.note = ''; drawSide(sd); } writeSide('B', p); $('svA').value = $('svB').value = curId() || ''; $('condFold').open = true; $('shift').value = ga.hours; shiftPicked = true; /* measured as long as the optimiser did */ setMode('cmp'); runCompare(); };
 
     const all = [...ga.all.values()], xx = nice(0, Math.max(1, ...all.map(c => c.cost))), ty = nice(Math.min(...all.map(c => c.throughput)), Math.max(...all.map(c => c.throughput)));
     const P = frame({ w: 1100, h: 260, x: [xx.lo, xx.hi], y: [ty.lo, ty.hi], xTicks: xx.ticks, yTicks: ty.ticks, xFmt: v => v.toFixed(0), yFmt: v => v.toFixed(0), xLabel: '투자 비용 (시간당 생산 환산)', yLabel: '개/h' });

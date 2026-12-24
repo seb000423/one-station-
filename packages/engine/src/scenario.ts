@@ -22,6 +22,17 @@ import { simulateLine, type LineResult, type LineModel } from './line';
 
 export interface RunSettings { horizon: number; warmup: number; seeds: number[] }
 export const DEFAULT_RUN: RunSettings = { horizon: 8 * 3600 + 3600, warmup: 3600, seeds: [1, 2, 3, 4, 5] };
+/**
+ * The run for a measure of `hours` (scenario compare and the optimiser use the same one). A line with a furnace needs days:
+ * the first day (two of ten) fills the empty plant and is left out; a short measure warms up for an hour on top of it.
+ */
+export function runWindow(hours: number): { horizon: number; warmup: number } {
+  const warm = hours >= 240 ? 48 : hours >= 48 ? 24 : 1;
+  return { horizon: (hours >= 48 ? hours : hours + 1) * 3600, warmup: warm * 3600 };
+}
+/** the measured time holds at least two charges of the longest batch (s); a shorter run says nothing about the line */
+export const longEnough = (w: { horizon: number; warmup: number }, longestBatch: number): boolean => longestBatch * 2 <= w.horizon - w.warmup;
+
 export interface Stat { mean: number; half: number; min: number; max: number }
 export interface ScenarioResult {
   name: string; params: LineParams; runs: LineResult[];
@@ -63,6 +74,16 @@ export function runScenario(name: string, params: LineParams, run: RunSettings =
       ngRate: stat(runs.map(ngRate)),
     },
   };
+}
+
+/**
+ * Can the line make `target` good parts a day? Judged on a run whose raw material is NOT held to the plan (`capacity`): with
+ * the plan on, the output only wobbles around the plan and falls under it by chance. 'unsure' = the target lies inside the
+ * 95 % interval, so the repeats do not decide it.
+ */
+export function meetsTarget(capacity: ScenarioResult, target: number): 'yes' | 'no' | 'unsure' {
+  const { mean, half } = capacity.kpi.perDay;
+  return mean - half >= target ? 'yes' : mean + half < target ? 'no' : 'unsure';
 }
 
 export interface CompareRow { kpi: keyof ScenarioResult['kpi']; a: number; b: number; delta: number; half: number; pct: number; significant: boolean }
